@@ -27,6 +27,11 @@
     "prisma:seed": "ts-node prisma/seed.ts",
     "db:clear": "ts-node scripts/clear-db.ts",
     "db:clear-safe": "ts-node scripts/clear-db-safe.ts",
+    "db:clear-keep-users": "ts-node scripts/clear-db-keep-users.ts",
+    "db:clear-cash": "ts-node scripts/clear-cash-in-hand.ts",
+    "fix:cash-opening": "ts-node scripts/fix-cash-opening-balance.ts",
+    "fix:cash-direct": "ts-node scripts/fix-cash-opening-direct.ts",
+    "fix:cash-auto": "ts-node scripts/fix-cash-values-auto.ts",
     "migrate:enhanced-products": "ts-node scripts/migrate-enhanced-products.ts",
     "setup:logs": "ts-node scripts/setup-logs.ts"
   },

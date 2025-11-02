@@ -34,10 +34,15 @@ export default function PaymentModal({
   const [saleNotes, setSaleNotes] = useState('');
   const [isCreditSale, setIsCreditSale] = useState(false);
 
+  // Helper function to round to 2 decimal places
+  const roundToTwoDecimals = (value: number): number => {
+    return Math.round(value * 100) / 100;
+  };
+
   // Calculate change when amount paid changes
   useEffect(() => {
     if (amountPaid >= totalAmount) {
-      setChangeGiven(amountPaid - totalAmount);
+      setChangeGiven(roundToTwoDecimals(amountPaid - totalAmount));
     } else {
       setChangeGiven(0);
     }
@@ -54,14 +59,19 @@ export default function PaymentModal({
   }, [paymentMethod]);
 
   const handleSubmit = async () => {
+    // Round both amounts for accurate comparison (fix floating point precision issues)
+    const roundedAmountPaid = roundToTwoDecimals(amountPaid);
+    const roundedTotalAmount = roundToTwoDecimals(totalAmount);
+    
     // Allow partial payments or credit sales
-    if (amountPaid < totalAmount && !isCreditSale) {
+    // Use rounded values and small epsilon tolerance for comparison
+    if (roundedAmountPaid < roundedTotalAmount - 0.01 && !isCreditSale) {
       return;
     }
 
     await onProcessPayment({
       method: paymentMethod,
-      amount: amountPaid,
+      amount: roundedAmountPaid,
       notes: saleNotes,
       isCreditSale
     });
@@ -134,7 +144,18 @@ export default function PaymentModal({
                   } else {
                     const numValue = parseFloat(value);
                     if (!isNaN(numValue)) {
-                      setAmountPaid(numValue);
+                      // Round to 2 decimal places to prevent validation errors
+                      setAmountPaid(roundToTwoDecimals(numValue));
+                    }
+                  }
+                }}
+                onBlur={(e) => {
+                  // Ensure rounding on blur as well
+                  const value = e.target.value;
+                  if (value !== '') {
+                    const numValue = parseFloat(value);
+                    if (!isNaN(numValue)) {
+                      setAmountPaid(roundToTwoDecimals(numValue));
                     }
                   }
                 }}
@@ -153,7 +174,7 @@ export default function PaymentModal({
               />
               {!isCreditSale && (
                 <Button
-                  onClick={() => setAmountPaid(totalAmount)}
+                  onClick={() => setAmountPaid(roundToTwoDecimals(totalAmount))}
                   variant="outline"
                   className="px-3"
                   title="Set exact amount (Enter key)"
@@ -202,7 +223,14 @@ export default function PaymentModal({
           </Button>
           <Button
             onClick={handleSubmit}
-            disabled={(!isCreditSale && amountPaid < totalAmount) || isProcessing || amountPaid < 0}
+            disabled={(() => {
+              // Use rounded values for comparison to avoid floating point precision issues
+              const roundedAmountPaid = roundToTwoDecimals(amountPaid);
+              const roundedTotalAmount = roundToTwoDecimals(totalAmount);
+              // Allow if credit sale, or if amount paid is at least total (with small tolerance)
+              const isAmountSufficient = isCreditSale || roundedAmountPaid >= roundedTotalAmount - 0.01;
+              return !isAmountSufficient || isProcessing || roundedAmountPaid < 0;
+            })()}
             className={`px-6 py-2 ${
               isCreditSale 
                 ? 'bg-orange-600 hover:bg-orange-700 text-white' 

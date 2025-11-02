@@ -431,15 +431,13 @@ export default function CategoriesPage() {
                   <Tag className="h-5 w-5" />
                   {category.name}
                 </CardTitle>
-                <CardDescription>
-                  <div className="flex items-center gap-2">
-                    <Badge variant="secondary" className="text-xs">
-                      {category._count?.products || 0} product{(category._count?.products || 0) !== 1 ? 's' : ''}
-                    </Badge>
-                    <Badge variant={category.isActive ? 'default' : 'outline'} className="text-xs">
-                      {category.isActive ? 'Active' : 'Inactive'}
-                    </Badge>
-                  </div>
+                <CardDescription className="flex items-center gap-2">
+                  <Badge variant="secondary" className="text-xs">
+                    {category._count?.products || 0} product{(category._count?.products || 0) !== 1 ? 's' : ''}
+                  </Badge>
+                  <Badge variant={category.isActive ? 'default' : 'outline'} className="text-xs">
+                    {category.isActive ? 'Active' : 'Inactive'}
+                  </Badge>
                 </CardDescription>
               </CardHeader>
               <CardContent>

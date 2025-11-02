@@ -3,13 +3,13 @@
 import { Button } from '@/components/ui/button';
 import { 
   CreditCard, 
-  Pause, 
   FileText, 
   Calculator, 
   RefreshCw, 
   X, 
   MapPin, 
-  Settings 
+  Settings,
+  Archive
 } from 'lucide-react';
 import { Location } from '@/hooks/pos/useLocations';
 
@@ -17,12 +17,16 @@ interface POSHeaderProps {
   selectedLocation: Location | null;
   onLocationSwitch: () => void;
   onNavigateToDashboard: () => void;
+  onHoldInvoice?: () => void;
+  onViewHeldInvoices?: () => void;
 }
 
 export default function POSHeader({ 
   selectedLocation, 
   onLocationSwitch, 
-  onNavigateToDashboard 
+  onNavigateToDashboard,
+  onHoldInvoice,
+  onViewHeldInvoices,
 }: POSHeaderProps) {
   return (
     <div className="bg-blue-600 px-6 py-4 flex items-center justify-between shadow-md">
@@ -48,9 +52,6 @@ export default function POSHeader({
         <Button className="bg-green-600 hover:bg-green-700 text-white flex items-center gap-2">
           <CreditCard className="w-4 h-4" /> Payment
         </Button>
-        <Button className="bg-gray-200 text-gray-800 flex items-center gap-2">
-          <Pause className="w-4 h-4" /> Hold
-        </Button>
         <Button className="bg-orange-500 text-white flex items-center gap-2">
           <FileText className="w-4 h-4" /> View Invoice
         </Button>
@@ -60,8 +61,34 @@ export default function POSHeader({
         <Button className="bg-cyan-500 text-white flex items-center gap-2">
           <RefreshCw className="w-4 h-4" /> Refresh
         </Button>
-        <Button className="bg-green-600 text-white flex items-center gap-2">
+        <Button 
+          className="bg-green-600 hover:bg-green-700 text-white flex items-center gap-2"
+          onClick={() => {
+            console.log('Hold Invoice button clicked');
+            if (onHoldInvoice) {
+              onHoldInvoice();
+            } else {
+              console.error('onHoldInvoice handler is undefined');
+            }
+          }}
+          disabled={!onHoldInvoice}
+        >
           <FileText className="w-4 h-4" /> Hold Invoice
+        </Button>
+        <Button 
+          className="bg-purple-600 hover:bg-purple-700 text-white flex items-center gap-2"
+          onClick={() => {
+            console.log('View Held Invoices button clicked');
+            if (onViewHeldInvoices) {
+              onViewHeldInvoices();
+            } else {
+              console.error('onViewHeldInvoices handler is undefined');
+            }
+          }}
+          disabled={!onViewHeldInvoices}
+          title="View held invoices"
+        >
+          <Archive className="w-4 h-4" /> Held Invoices
         </Button>
         <Button 
           className="bg-red-600 text-white flex items-center gap-2"

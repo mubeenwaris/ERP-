@@ -67,13 +67,20 @@ export const authOptions: NextAuthOptions = {
   ],
   session: {
     strategy: 'jwt',
+    maxAge: 365 * 24 * 60 * 60, // 1 year in seconds (session persists until manual sign-out)
   },
   callbacks: {
-    async jwt({ token, user }) {
+    async jwt({ token, user, trigger }) {
+      // Initial sign in
       if (user) {
         token.accessToken = user.accessToken
         token.role = user.role
+        // Set token expiration to match session maxAge (1 year)
+        token.exp = Math.floor(Date.now() / 1000) + (365 * 24 * 60 * 60)
       }
+      
+      // Always return token - no automatic expiration checks
+      // This ensures the session persists until manual sign-out
       return token
     },
     async session({ session, token }) {

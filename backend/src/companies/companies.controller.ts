@@ -13,12 +13,22 @@ export class CompaniesController {
   @Get()
   @ApiOperation({ summary: 'List companies' })
   findAll(
-    @Query('page') page?: number,
-    @Query('limit') limit?: number,
+    @Query('page') page?: string,
+    @Query('limit') limit?: string,
     @Query('search') search?: string,
     @Query('isActive') isActive?: string,
   ) {
-    return this.companiesService.findAll({ page: Number(page) || 1, limit: Number(limit) || 10, search, isActive: isActive === undefined ? undefined : isActive === 'true' });
+    // Convert query params: only convert to number if provided and not empty
+    // Empty strings and undefined should both be treated as undefined
+    const pageNum = page && page.trim() !== '' ? Number(page) : undefined;
+    const limitNum = limit && limit.trim() !== '' ? Number(limit) : undefined;
+    
+    return this.companiesService.findAll({ 
+      page: pageNum,
+      limit: limitNum,
+      search, 
+      isActive: isActive === undefined || isActive === '' ? undefined : isActive === 'true' 
+    });
   }
 
   @Post()

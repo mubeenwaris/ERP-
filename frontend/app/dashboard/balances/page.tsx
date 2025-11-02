@@ -8,11 +8,13 @@ import { Input } from '@/components/ui/input'
 import { Label } from '@/components/ui/label'
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select'
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from '@/components/ui/dialog'
+import { Popover, PopoverContent, PopoverTrigger } from '@/components/ui/popover'
+import { Command, CommandEmpty, CommandGroup, CommandInput, CommandItem, CommandList } from '@/components/ui/command'
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@/components/ui/table'
 import { Alert, AlertDescription } from '@/components/ui/alert'
 import { Toast } from '@/components/ui/toast'
 import { apiClient } from '@/lib/api-client'
-import { Package, MapPin, Plus, Edit, ArrowRightLeft, Search, Filter, X, RefreshCw, Settings, TrendingUp, TrendingDown } from 'lucide-react'
+import { Package, MapPin, Plus, Edit, ArrowRightLeft, Search, Filter, X, RefreshCw, Settings, TrendingUp, TrendingDown, ChevronDown } from 'lucide-react'
 import { useForm } from 'react-hook-form'
 
 // Types
@@ -100,6 +102,9 @@ export default function BalancesPage() {
     type: 'success',
     isVisible: false
   })
+  const [productSearch, setProductSearch] = useState('')
+  const [productSelectOpen, setProductSelectOpen] = useState(false)
+  const [selectedProductId, setSelectedProductId] = useState<string>('')
 
   const debouncedSearch = useDebounce(search, 300)
 
@@ -153,6 +158,8 @@ export default function BalancesPage() {
       queryClient.invalidateQueries({ queryKey: ['stock-balances'] })
       setIsAdjustmentOpen(false)
       resetAdjustment()
+      setProductSearch('') // Clear product search
+      setSelectedProductId('') // Clear selected product
       setToast({
         message: '✅ Stock adjusted successfully!',
         type: 'success',
@@ -513,7 +520,13 @@ export default function BalancesPage() {
       </Card>
 
       {/* Stock Adjustment Dialog */}
-      <Dialog open={isAdjustmentOpen} onOpenChange={setIsAdjustmentOpen}>
+      <Dialog open={isAdjustmentOpen} onOpenChange={(open) => {
+        setIsAdjustmentOpen(open)
+        if (!open) {
+          setProductSearch('') // Clear search when modal closes
+          setSelectedProductId('') // Clear selected product
+        }
+      }}>
         <DialogContent>
           <DialogHeader>
             <DialogTitle>Adjust Stock</DialogTitle>
@@ -524,18 +537,70 @@ export default function BalancesPage() {
           <form onSubmit={handleAdjustmentSubmit(handleAdjustment)} className="space-y-4">
             <div>
               <Label htmlFor="adjustment-product">Product *</Label>
-              <Select onValueChange={(value) => setAdjustmentValue('productId', value)}>
-                <SelectTrigger>
-                  <SelectValue placeholder="Select product" />
-                </SelectTrigger>
-                <SelectContent>
-                  {(products?.data || products)?.map((product: Product) => (
-                    <SelectItem key={product.id} value={product.id}>
-                      {product.name} ({product.sku})
-                    </SelectItem>
-                  ))}
-                </SelectContent>
-              </Select>
+              <Popover open={productSelectOpen} onOpenChange={setProductSelectOpen}>
+                <PopoverTrigger asChild>
+                  <Button
+                    variant="outline"
+                    role="combobox"
+                    aria-expanded={productSelectOpen}
+                    className="w-full justify-between"
+                  >
+                    {selectedProductId 
+                      ? (() => {
+                          const selected = (products?.data || products || []).find((p: Product) => p.id === selectedProductId)
+                          return selected ? `${selected.name} (${selected.sku})` : 'Select product...'
+                        })()
+                      : 'Select product...'}
+                    <ChevronDown className="ml-2 h-4 w-4 shrink-0 opacity-50" />
+                  </Button>
+                </PopoverTrigger>
+                <PopoverContent className="w-[var(--radix-popover-trigger-width)] p-0" align="start">
+                  <div className="p-2">
+                    <Input
+                      placeholder="Search products..."
+                      value={productSearch}
+                      onChange={(e) => setProductSearch(e.target.value)}
+                      className="mb-2"
+                    />
+                    <div className="max-h-[300px] overflow-y-auto">
+                      {(() => {
+                        const allProducts = Array.isArray(products) ? products : (products?.data || [])
+                        const filteredProducts = allProducts.filter((product: Product) => {
+                          if (!productSearch || !productSearch.trim()) return true
+                          const searchLower = productSearch.toLowerCase().trim()
+                          return (
+                            product.name?.toLowerCase().includes(searchLower) ||
+                            product.sku?.toLowerCase().includes(searchLower)
+                          )
+                        })
+                        
+                        if (filteredProducts.length === 0 && productSearch) {
+                          return <div className="px-3 py-2 text-sm text-muted-foreground">No products found</div>
+                        }
+                        
+                        if (filteredProducts.length === 0) {
+                          return <div className="px-3 py-2 text-sm text-muted-foreground">No products available</div>
+                        }
+                        
+                        return filteredProducts.map((product: Product) => (
+                          <div
+                            key={product.id}
+                            className="px-3 py-2 cursor-pointer hover:bg-accent rounded-sm text-sm"
+                            onClick={() => {
+                              setAdjustmentValue('productId', product.id)
+                              setSelectedProductId(product.id)
+                              setProductSearch('') // Clear search after selection
+                              setProductSelectOpen(false)
+                            }}
+                          >
+                            {product.name} ({product.sku})
+                          </div>
+                        ))
+                      })()}
+                    </div>
+                  </div>
+                </PopoverContent>
+              </Popover>
               {adjustmentErrors.productId && (
                 <p className="text-sm text-red-600 mt-1">{adjustmentErrors.productId.message}</p>
               )}

@@ -16,24 +16,46 @@ export const useLocations = () => {
 
   const loadLocations = async () => {
     try {
-      // Check cache first
-      if (locationsCache) {
-        console.log('🚀 Using cached locations');
-        setLocations(locationsCache);
-        setIsLoading(false);
-        return;
-      }
-
       setIsLoading(true);
-      // Use optimized POS endpoint
+      // Always fetch fresh locations from API to validate cached location
       const response = await apiClient.get('/locations/pos');
-      const data = response.data;
-      console.log('⚡ Loaded locations from API:', data?.length);
-      setLocations(data || []);
-      setLocationsCache(data || []); // Cache the result
+      const data = response.data || [];
+      console.log('⚡ Loaded locations from API:', data.length);
+      setLocations(data);
+      setLocationsCache(data); // Cache the result
+      
+      // Validate and restore cached location if it exists
+      const cachedLocationStr = sessionStorage.getItem('pos-selected-location');
+      if (cachedLocationStr) {
+        try {
+          const cachedLocation = JSON.parse(cachedLocationStr);
+          const locationExists = data.some((loc: Location) => loc.id === cachedLocation.id);
+          
+          if (!locationExists) {
+            console.log('⚠️ Cached location no longer exists, clearing cache');
+            // Cached location doesn't exist in database - clear it
+            sessionStorage.removeItem('pos-selected-location');
+            sessionStorage.removeItem('pos-session-location');
+            setSelectedLocation(null);
+          } else {
+            console.log('✅ Restoring cached location:', cachedLocation.name);
+            // Restore the cached location to state
+            setSelectedLocation(cachedLocation);
+          }
+        } catch (parseError) {
+          console.error('Error parsing cached location:', parseError);
+          sessionStorage.removeItem('pos-selected-location');
+          sessionStorage.removeItem('pos-session-location');
+          setSelectedLocation(null);
+        }
+      }
     } catch (error) {
       console.error('Error loading locations:', error);
       toast.error('Failed to load locations');
+      // Clear cache on error
+      sessionStorage.removeItem('pos-selected-location');
+      sessionStorage.removeItem('pos-session-location');
+      setSelectedLocation(null);
     } finally {
       setIsLoading(false);
     }

@@ -1,0 +1,131 @@
+import {
+  Controller,
+  Get,
+  Post,
+  Patch,
+  Body,
+  Param,
+  Query,
+  UseGuards,
+  Request,
+  ParseUUIDPipe,
+} from '@nestjs/common';
+import {
+  ApiTags,
+  ApiOperation,
+  ApiResponse,
+  ApiBearerAuth,
+  ApiQuery,
+  ApiParam,
+} from '@nestjs/swagger';
+import { JwtAuthGuard } from '../auth/guards/jwt-auth.guard';
+import { CashInHandService } from './cash-in-hand.service';
+import { CreateCashInHandDto } from './dto/create-cash-in-hand.dto';
+import { UpdateCashCountDto } from './dto/update-cash-count.dto';
+import { ApproveCashCountDto } from './dto/approve-cash-count.dto';
+import { CreateCashTransactionDto } from './dto/create-cash-transaction.dto';
+
+@ApiTags('Cash in Hand')
+@Controller('cash-in-hand')
+@UseGuards(JwtAuthGuard)
+@ApiBearerAuth()
+export class CashInHandController {
+  constructor(private readonly cashInHandService: CashInHandService) {}
+
+  @Get('current-balance/:locationId')
+  @ApiOperation({ summary: 'Get current cash balance for a location' })
+  @ApiParam({ name: 'locationId', description: 'Location ID' })
+  @ApiResponse({ status: 200, description: 'Current balance retrieved successfully' })
+  @ApiResponse({ status: 404, description: 'Location not found' })
+  async getCurrentBalance(@Param('locationId', ParseUUIDPipe) locationId: string) {
+    return this.cashInHandService.getCurrentBalance(locationId);
+  }
+
+  @Post('open')
+  @ApiOperation({ summary: 'Open cash register for the day' })
+  @ApiResponse({ status: 201, description: 'Cash register opened successfully' })
+  @ApiResponse({ status: 400, description: 'Cash register already opened' })
+  async openCashRegister(@Body() dto: CreateCashInHandDto, @Request() req: any) {
+    return this.cashInHandService.createOrGetCashInHand(dto, req.user.id);
+  }
+
+  @Patch('count/:locationId')
+  @ApiOperation({ summary: 'Update cash count' })
+  @ApiParam({ name: 'locationId', description: 'Location ID' })
+  @ApiQuery({ name: 'date', description: 'Date (YYYY-MM-DD)', required: true })
+  @ApiResponse({ status: 200, description: 'Cash count updated successfully' })
+  @ApiResponse({ status: 404, description: 'Record not found' })
+  async updateCashCount(
+    @Param('locationId', ParseUUIDPipe) locationId: string,
+    @Query('date') date: string,
+    @Body() dto: UpdateCashCountDto,
+    @Request() req: any,
+  ) {
+    return this.cashInHandService.updateCashCount(locationId, date, dto, req.user.id);
+  }
+
+  @Patch('approve/:locationId')
+  @ApiOperation({ summary: 'Approve cash count (Admin only)' })
+  @ApiParam({ name: 'locationId', description: 'Location ID' })
+  @ApiQuery({ name: 'date', description: 'Date (YYYY-MM-DD)', required: true })
+  @ApiResponse({ status: 200, description: 'Cash count approved successfully' })
+  @ApiResponse({ status: 404, description: 'Record not found' })
+  @ApiResponse({ status: 403, description: 'Only administrators can approve cash counts' })
+  async approveCashCount(
+    @Param('locationId', ParseUUIDPipe) locationId: string,
+    @Query('date') date: string,
+    @Body() dto: ApproveCashCountDto,
+    @Request() req: any,
+  ) {
+    return this.cashInHandService.approveCashCount(locationId, date, dto, req.user.id, req.user.role);
+  }
+
+  @Get('transactions')
+  @ApiOperation({ summary: 'Get cash transactions' })
+  @ApiQuery({ name: 'locationId', description: 'Filter by location', required: false })
+  @ApiQuery({ name: 'startDate', description: 'Start date (YYYY-MM-DD)', required: false })
+  @ApiQuery({ name: 'endDate', description: 'End date (YYYY-MM-DD)', required: false })
+  @ApiQuery({ name: 'type', description: 'Transaction type', required: false, enum: ['OPENING', 'CASH_SALE', 'PAYMENT_OUT', 'REFUND', 'ADJUSTMENT', 'CLOSING'] })
+  @ApiResponse({ status: 200, description: 'Transactions retrieved successfully' })
+  async getTransactions(
+    @Query('locationId') locationId?: string,
+    @Query('startDate') startDate?: string,
+    @Query('endDate') endDate?: string,
+    @Query('type') type?: string,
+  ) {
+    return this.cashInHandService.getTransactions(locationId, startDate, endDate, type as any);
+  }
+
+  @Post('transactions')
+  @ApiOperation({ summary: 'Create cash transaction' })
+  @ApiResponse({ status: 201, description: 'Transaction created successfully' })
+  async createTransaction(@Body() dto: CreateCashTransactionDto, @Request() req: any) {
+    return this.cashInHandService.createTransaction(dto, req.user.id);
+  }
+
+  @Get('history')
+  @ApiOperation({ summary: 'Get cash in hand history' })
+  @ApiQuery({ name: 'locationId', description: 'Filter by location', required: false })
+  @ApiQuery({ name: 'startDate', description: 'Start date (YYYY-MM-DD)', required: false })
+  @ApiQuery({ name: 'endDate', description: 'End date (YYYY-MM-DD)', required: false })
+  @ApiResponse({ status: 200, description: 'History retrieved successfully' })
+  async getHistory(
+    @Query('locationId') locationId?: string,
+    @Query('startDate') startDate?: string,
+    @Query('endDate') endDate?: string,
+  ) {
+    return this.cashInHandService.getHistory(locationId, startDate, endDate);
+  }
+
+  @Get('summary')
+  @ApiOperation({ summary: 'Get cash summary report' })
+  @ApiQuery({ name: 'locationId', description: 'Filter by location', required: false })
+  @ApiQuery({ name: 'date', description: 'Date (YYYY-MM-DD)', required: false })
+  @ApiResponse({ status: 200, description: 'Summary retrieved successfully' })
+  async getSummary(
+    @Query('locationId') locationId?: string,
+    @Query('date') date?: string,
+  ) {
+    return this.cashInHandService.getCashSummaryReport(locationId, date);
+  }
+}

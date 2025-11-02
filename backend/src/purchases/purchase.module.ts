@@ -11,7 +11,9 @@ import { AuditModule } from '../audit/audit.module';
 
 @Module({
   imports: [PrismaModule, StockTransactionsModule, AuditModule],
-  controllers: [PurchaseController, PurchaseSummaryController, PurchaseReportsController],
+  // Register specific route controllers BEFORE parameterized route controllers
+  // This ensures routes like /purchases/reports are matched before /purchases/:id
+  controllers: [PurchaseReportsController, PurchaseSummaryController, PurchaseController],
   providers: [PurchaseService, PurchaseSummaryService, PurchaseReportsService],
   exports: [PurchaseService, PurchaseSummaryService, PurchaseReportsService],
 })

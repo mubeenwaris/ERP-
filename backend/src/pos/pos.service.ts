@@ -2,13 +2,15 @@ import { Injectable, NotFoundException, BadRequestException, ForbiddenException 
 import { PrismaService } from '../prisma/prisma.service';
 import { StockTransactionsService } from '../stock-transactions/stock-transactions.service';
 import { AuditService } from '../audit/audit.service';
+import { CashInHandService } from '../cash-in-hand/cash-in-hand.service';
 import { CreateSaleDto } from './dto/create-sale.dto';
 import { AddPaymentDto } from './dto/add-payment.dto';
 import { RefundSaleDto } from './dto/refund-sale.dto';
 import { SaleFiltersDto } from './dto/sale-filters.dto';
 import { UpdateSaleStatusDto } from './dto/update-sale-status.dto';
+import { HoldInvoiceDto } from './dto/hold-invoice.dto';
 import { createPaginatedResponse } from '../common/utils/pagination.helper';
-import { SaleStatus, PaymentStatus, SaleType, ItemType, DiscountType } from '@prisma/client';
+import { SaleStatus, PaymentStatus, SaleType, ItemType, DiscountType, PaymentMethod } from '@prisma/client';
 
 @Injectable()
 export class PosService {
@@ -16,6 +18,7 @@ export class PosService {
     private prisma: PrismaService,
     private stockTransactionsService: StockTransactionsService,
     private auditService: AuditService,
+    private cashInHandService: CashInHandService,
   ) {}
 
   async createSale(createSaleDto: CreateSaleDto, userId: string) {
@@ -195,6 +198,46 @@ export class PosService {
           } catch (error) {
             console.error('Error updating customer balance:', error);
             // Don't fail the sale if customer balance update fails
+          }
+        }
+
+        // Create cash transactions for cash payments
+        if (payments && payments.length > 0 && result.actualAmountPaid > 0) {
+          try {
+            // Filter cash payments
+            const cashPayments = payments.filter(p => p.paymentMethod === PaymentMethod.CASH);
+            
+            if (cashPayments.length > 0) {
+              // Calculate total cash paid (proportional to actual amount paid)
+              const totalCashPaid = cashPayments.reduce((sum, p) => sum + Number(p.amount), 0);
+              const totalPaid = payments.reduce((sum, p) => sum + Number(p.amount), 0);
+              
+              // Calculate cash portion of actual amount paid (proportionally)
+              // This handles cases where there are multiple payment methods
+              const cashPortion = totalPaid > 0 
+                ? (totalCashPaid / totalPaid) * result.actualAmountPaid 
+                : result.actualAmountPaid;
+              
+              // Create a single cash transaction for the cash portion of the sale
+              // Only record actual amount paid (not change given)
+              if (cashPortion > 0) {
+                await this.cashInHandService.createTransaction(
+                  {
+                    locationId: saleData.locationId,
+                    type: 'CASH_SALE',
+                    amount: cashPortion,
+                    description: `Cash sale - ${result.sale.saleNumber}`,
+                    reference: result.sale.saleNumber,
+                    referenceType: 'SALE',
+                    transactionDate: new Date().toISOString(),
+                  },
+                  userId,
+                );
+              }
+            }
+          } catch (cashError) {
+            console.error('Error creating cash transaction:', cashError);
+            // Don't fail the sale if cash transaction creation fails
           }
         }
 
@@ -537,6 +580,34 @@ export class PosService {
       );
 
       return updatedSale;
+    }).then(async (updatedSale) => {
+      // Create cash transaction for cash payments (outside transaction to avoid timeout)
+      if (addPaymentDto.paymentMethod === PaymentMethod.CASH) {
+        try {
+          // Only record actual amount paid (capped at remaining balance)
+          const previousAmountPaid = Number(sale.amountPaid);
+          const remainingBalance = Number(sale.totalAmount) - previousAmountPaid;
+          const cashAmount = Math.min(Number(addPaymentDto.amount), remainingBalance);
+          
+          await this.cashInHandService.createTransaction(
+            {
+              locationId: sale.locationId,
+              type: 'CASH_SALE',
+              amount: cashAmount,
+              description: `Cash payment - ${sale.saleNumber}`,
+              reference: sale.saleNumber,
+              referenceType: 'SALE',
+              transactionDate: new Date().toISOString(),
+            },
+            userId,
+          );
+        } catch (cashError) {
+          console.error('Error creating cash transaction:', cashError);
+          // Don't fail the payment if cash transaction creation fails
+        }
+      }
+
+      return updatedSale;
     });
   }
 
@@ -548,6 +619,15 @@ export class PosService {
 
     const sale = await this.getSaleById(saleId);
 
+    // Check if sale can be refunded - validate status and payment status first
+    if (sale.status === SaleStatus.CANCELLED) {
+      throw new BadRequestException('Cannot refund a cancelled sale');
+    }
+
+    if (sale.status === SaleStatus.REFUNDED || sale.paymentStatus === PaymentStatus.REFUNDED) {
+      throw new BadRequestException('This sale has already been refunded');
+    }
+
     if (sale.status !== SaleStatus.COMPLETED) {
       throw new BadRequestException('Can only refund completed sales');
     }
@@ -556,8 +636,17 @@ export class PosService {
       ? Number(sale.totalAmount) 
       : refundSaleDto.refundAmount!;
 
+    if (refundAmount <= 0) {
+      throw new BadRequestException('Refund amount must be greater than 0');
+    }
+
     if (refundAmount > Number(sale.totalAmount)) {
       throw new BadRequestException('Refund amount cannot exceed sale total');
+    }
+
+    // For partial refunds, check that we're not refunding more than was paid
+    if (refundSaleDto.refundType === 'PARTIAL' && refundAmount > Number(sale.amountPaid)) {
+      throw new BadRequestException('Partial refund amount cannot exceed amount paid');
     }
 
     // Generate refund number
@@ -580,16 +669,32 @@ export class PosService {
       });
 
       // Update original sale
+      // For full refunds, mark as REFUNDED. For partial refunds, keep as COMPLETED but update amountPaid
+      const newAmountPaid = Math.max(0, Number(sale.amountPaid) - refundAmount);
+      const isFullRefund = refundSaleDto.refundType === 'FULL' || refundAmount >= Number(sale.totalAmount);
+      
       await tx.sale.update({
         where: { id: saleId },
         data: {
-          status: SaleStatus.REFUNDED,
-          paymentStatus: PaymentStatus.REFUNDED,
+          status: isFullRefund ? SaleStatus.REFUNDED : SaleStatus.COMPLETED,
+          paymentStatus: isFullRefund ? PaymentStatus.REFUNDED : PaymentStatus.PARTIAL,
+          amountPaid: newAmountPaid, // Update amount paid after refund
         },
       });
 
-      // Create reverse stock transactions
-      await this.reverseStockTransactions(saleId, userId, tx);
+      // Create reverse stock transactions (restore inventory)
+      // Only reverse stock if sale has product items
+      try {
+        await this.reverseStockTransactions(saleId, userId, tx);
+      } catch (error) {
+        // Log error but don't fail the refund if stock reversal fails
+        console.error('Error reversing stock transactions:', error);
+        // Re-throw if it's a validation error
+        if (error instanceof NotFoundException || error instanceof BadRequestException) {
+          throw error;
+        }
+        // For other errors, continue with refund but log it
+      }
 
       // Create refund payment record (negative amount)
       await tx.payment.create({
@@ -603,19 +708,67 @@ export class PosService {
         },
       });
 
+      // Update customer balance if sale had a customer
+      // Refunding reduces the amount they owe (or increases their credit if they paid)
+      if (sale.customerId) {
+        try {
+          // If customer paid, refund reduces their balance (they get money back)
+          // If customer had credit sale, refund reduces what they owe
+          await tx.customer.update({
+            where: { id: sale.customerId },
+            data: {
+              balance: {
+                decrement: refundAmount, // Reduce what they owe (or give them credit back)
+              },
+            },
+          });
+        } catch (customerError) {
+          console.error('Error updating customer balance:', customerError);
+          // Don't fail the refund if customer update fails, but log it
+        }
+      }
+
       // Log audit trail
-      await this.auditService.log(
-        userId,
-        'SaleRefund',
-        refund.id,
-        'CREATE',
-        null,
-        {
-          originalSaleId: saleId,
-          refundAmount,
-          reason: refundSaleDto.reason,
-        },
-      );
+      try {
+        await this.auditService.log(
+          userId,
+          'SaleRefund',
+          refund.id,
+          'CREATE',
+          null,
+          {
+            originalSaleId: saleId,
+            refundAmount,
+            reason: refundSaleDto.reason,
+          },
+        );
+      } catch (auditError) {
+        console.error('Error logging audit trail:', auditError);
+        // Don't fail the refund if audit log fails
+      }
+
+      return refund;
+    }).then(async (refund) => {
+      // Create cash transaction for cash refunds (outside transaction to avoid timeout)
+      if (refundSaleDto.refundMethod === PaymentMethod.CASH) {
+        try {
+          await this.cashInHandService.createTransaction(
+            {
+              locationId: sale.locationId,
+              type: 'REFUND',
+              amount: refundAmount, // Positive amount for cash going out
+              description: `Cash refund - ${sale.saleNumber}`,
+              reference: refundNumber,
+              referenceType: 'REFUND',
+              transactionDate: new Date().toISOString(),
+            },
+            userId,
+          );
+        } catch (cashError) {
+          console.error('Error creating cash refund transaction:', cashError);
+          // Don't fail the refund if cash transaction creation fails
+        }
+      }
 
       return refund;
     });
@@ -643,10 +796,12 @@ export class PosService {
       paymentMethods,
       topProducts,
       salesByUser,
+      uniqueCustomers,
+      grossProfitData,
     ] = await Promise.all([
       this.prisma.sale.aggregate({
         where,
-        _sum: { totalAmount: true },
+        _sum: { totalAmount: true, subtotal: true },
         _avg: { totalAmount: true },
       }),
       this.prisma.sale.count({ where }),
@@ -671,13 +826,47 @@ export class PosService {
         _count: { id: true },
         _avg: { totalAmount: true },
       }),
+      this.prisma.sale.findMany({
+        where,
+        select: { customerId: true },
+        distinct: ['customerId'],
+      }),
+      this.prisma.saleItem.findMany({
+        where: {
+          sale: where,
+          costPrice: { not: null },
+        },
+        select: {
+          costPrice: true,
+          quantity: true,
+        },
+      }),
     ]);
+
+    // Calculate gross profit
+    const totalRevenue = Number(totalSales._sum.subtotal || 0);
+    
+    // Calculate total cost: sum of (quantity * costPrice) for all items
+    const totalCost = grossProfitData.reduce((sum, item) => {
+      return sum + (Number(item.quantity || 0) * Number(item.costPrice || 0));
+    }, 0);
+    
+    const grossProfit = totalRevenue - totalCost;
+    const grossProfitMargin = totalRevenue > 0 ? (grossProfit / totalRevenue) * 100 : 0;
+
+    // Calculate net profit (revenue - costs - taxes)
+    const totalTax = Number(totalSales._sum.totalAmount || 0) - totalRevenue;
+    const netProfit = grossProfit - totalTax;
 
     return {
       date: targetDate.toISOString().split('T')[0],
       totalSales: Number(totalSales._sum.totalAmount || 0),
       transactionCount,
       averageTransactionValue: Number(totalSales._avg.totalAmount || 0),
+      uniqueCustomers: uniqueCustomers.length,
+      grossProfit,
+      grossProfitMargin: parseFloat(grossProfitMargin.toFixed(2)),
+      netProfit: parseFloat(netProfit.toFixed(2)),
       paymentMethods: paymentMethods.map(method => ({
         method: method.paymentMethod,
         totalAmount: Number(method._sum.amount || 0),
@@ -696,6 +885,181 @@ export class PosService {
         averageValue: Number(user._avg.totalAmount || 0),
       })),
     };
+  }
+
+  async getHourlySalesReport(date?: string, locationId?: string) {
+    const targetDate = date ? new Date(date) : new Date();
+    const startOfDay = new Date(targetDate);
+    startOfDay.setHours(0, 0, 0, 0);
+    const endOfDay = new Date(targetDate);
+    endOfDay.setHours(23, 59, 59, 999);
+
+    const where: any = {
+      saleDate: { gte: startOfDay, lte: endOfDay },
+      status: SaleStatus.COMPLETED,
+    };
+
+    if (locationId) {
+      where.locationId = locationId;
+    }
+
+    // Get all sales for the day
+    const sales = await this.prisma.sale.findMany({
+      where,
+      select: {
+        id: true,
+        saleDate: true,
+        totalAmount: true,
+      },
+    });
+
+    // Initialize hourly data structure (0-23 hours)
+    const hourlyData = Array.from({ length: 24 }, (_, hour) => ({
+      hour,
+      label: `${hour.toString().padStart(2, '0')}:00`,
+      totalSales: 0,
+      transactionCount: 0,
+      averageTransactionValue: 0,
+    }));
+
+    // Aggregate data by hour
+    sales.forEach(sale => {
+      const hour = new Date(sale.saleDate).getHours();
+      hourlyData[hour].totalSales += Number(sale.totalAmount);
+      hourlyData[hour].transactionCount += 1;
+    });
+
+    // Calculate averages
+    hourlyData.forEach(hour => {
+      hour.averageTransactionValue = hour.transactionCount > 0
+        ? hour.totalSales / hour.transactionCount
+        : 0;
+    });
+
+    return hourlyData;
+  }
+
+  async getSalesByUserReport(startDate?: string, endDate?: string, locationId?: string) {
+    const start = startDate ? new Date(startDate) : new Date();
+    start.setHours(0, 0, 0, 0);
+    
+    const end = endDate ? new Date(endDate) : new Date();
+    end.setHours(23, 59, 59, 999);
+
+    const where: any = {
+      saleDate: { gte: start, lte: end },
+      status: SaleStatus.COMPLETED,
+    };
+
+    if (locationId) {
+      where.locationId = locationId;
+    }
+
+    // Group sales by user
+    const salesByUser = await this.prisma.sale.groupBy({
+      by: ['createdBy'],
+      where,
+      _sum: { totalAmount: true, subtotal: true },
+      _count: { id: true },
+      _avg: { totalAmount: true },
+    });
+
+    // Get user details
+    const userIds = salesByUser.map(s => s.createdBy);
+    const users = await this.prisma.user.findMany({
+      where: { id: { in: userIds } },
+      select: { id: true, name: true, email: true },
+    });
+
+    // Combine user data with sales data
+    return salesByUser.map(sale => {
+      const user = users.find(u => u.id === sale.createdBy);
+      return {
+        userId: sale.createdBy,
+        userName: user?.name || 'Unknown',
+        userEmail: user?.email || '',
+        totalSales: Number(sale._sum.totalAmount || 0),
+        totalSubtotal: Number(sale._sum.subtotal || 0),
+        transactionCount: sale._count.id,
+        averageTransactionValue: Number(sale._avg.totalAmount || 0),
+      };
+    }).sort((a, b) => b.totalSales - a.totalSales); // Sort by total sales descending
+  }
+
+  async getTopProductsReport(startDate?: string, endDate?: string, limit: number = 10) {
+    const start = startDate ? new Date(startDate) : new Date();
+    start.setHours(0, 0, 0, 0);
+    
+    const end = endDate ? new Date(endDate) : new Date();
+    end.setHours(23, 59, 59, 999);
+
+    const where: any = {
+      sale: {
+        saleDate: { gte: start, lte: end },
+        status: SaleStatus.COMPLETED,
+      },
+    };
+
+    // Group sale items by product name
+    const topProducts = await this.prisma.saleItem.groupBy({
+      by: ['itemName', 'productId', 'sku'],
+      where,
+      _sum: {
+        quantity: true,
+        lineTotal: true,
+        lineSubtotal: true,
+      },
+      _count: { id: true },
+      _avg: {
+        unitPrice: true,
+      },
+      orderBy: { _sum: { lineTotal: 'desc' } },
+      take: limit,
+    });
+
+    // Get product details for products that exist
+    const productIds = topProducts
+      .filter(p => p.productId)
+      .map(p => p.productId as string);
+    
+    let products: any[] = [];
+    if (productIds.length > 0) {
+      products = await this.prisma.product.findMany({
+        where: { id: { in: productIds } },
+        select: {
+          id: true,
+          name: true,
+          sku: true,
+          category: {
+            select: {
+              name: true,
+            },
+          },
+          uom: {
+            select: {
+              symbol: true,
+            },
+          },
+        },
+      });
+    }
+
+    // Format the response
+    return topProducts.map(item => {
+      const product = products.find(p => p.id === item.productId);
+      return {
+        productId: item.productId,
+        name: item.itemName,
+        sku: item.sku,
+        category: product?.category?.name || 'N/A',
+        uom: product?.uom?.symbol || 'N/A',
+        totalQuantity: Number(item._sum.quantity || 0),
+        totalRevenue: Number(item._sum.lineTotal || 0),
+        totalSubtotal: Number(item._sum.lineSubtotal || 0),
+        averagePrice: Number(item._avg.unitPrice || 0),
+        saleCount: item._count.id,
+      };
+    });
   }
 
   async getParkedSales(userId: string) {
@@ -874,23 +1238,90 @@ export class PosService {
   }
 
   private async reverseStockTransactions(saleId: string, userId: string, tx: any) {
-    const stockTransactions = await tx.stockTransaction.findMany({
-      where: { saleId },
+    // Get the sale with items to properly reverse stock
+    const sale = await tx.sale.findUnique({
+      where: { id: saleId },
+      include: {
+        saleItems: {
+          where: {
+            itemType: ItemType.PRODUCT,
+            productId: { not: null },
+          },
+        },
+        location: {
+          select: {
+            id: true,
+          },
+        },
+      },
     });
 
-    for (const transaction of stockTransactions) {
-      await this.stockTransactionsService.create(
-        {
-          productId: transaction.productId,
-          fromLocationId: transaction.toLocationId,
-          toLocationId: transaction.fromLocationId,
-          type: 'ADJUSTMENT',
-          quantity: transaction.quantity,
-          referenceNo: `REVERSE-${transaction.referenceNo}`,
-          remarks: `Reverse stock for cancelled sale`,
+    if (!sale) {
+      throw new NotFoundException('Sale not found');
+    }
+
+    const locationId = sale.locationId || sale.location?.id;
+    if (!locationId) {
+      throw new BadRequestException('Sale location is required for refund');
+    }
+
+    // Reverse stock for each product item
+    for (const item of sale.saleItems) {
+      if (item.productId && item.itemType === ItemType.PRODUCT) {
+        // Create reverse stock transaction
+        // For RECEIPT type, we need toLocationId, not fromLocationId
+        await tx.stockTransaction.create({
+          data: {
+            productId: item.productId,
+            toLocationId: locationId, // RECEIPT adds stock TO this location
+            type: 'RECEIPT', // RECEIPT type for returning stock to inventory
+            quantity: item.quantity,
+            referenceNo: `REFUND-${sale.saleNumber}`,
+            remarks: `Stock return for refund - Sale ${sale.saleNumber}`,
+            saleId: sale.id,
+            createdBy: userId,
+          },
+        });
+
+        // Restore stock balance directly
+        await this.restoreStockBalance(tx, item.productId, locationId, item.quantity);
+      }
+    }
+  }
+
+  private async restoreStockBalance(tx: any, productId: string, locationId: string, quantity: number) {
+    // Find existing stock balance
+    const stockBalance = await tx.stockBalance.findUnique({
+      where: {
+        productId_locationId: {
+          productId,
+          locationId,
         },
-        userId,
-      );
+      },
+    });
+
+    if (stockBalance) {
+      // Restore stock by adding quantity back
+      await tx.stockBalance.update({
+        where: {
+          productId_locationId: {
+            productId,
+            locationId,
+          },
+        },
+        data: {
+          quantity: stockBalance.quantity + quantity,
+        },
+      });
+    } else {
+      // Create new stock balance if it doesn't exist (shouldn't happen but handle it)
+      await tx.stockBalance.create({
+        data: {
+          productId,
+          locationId,
+          quantity,
+        },
+      });
     }
   }
 
@@ -943,6 +1374,237 @@ export class PosService {
     return `POS-${dateStr}-${sequence.toString().padStart(4, '0')}`;
   }
 
+  private async generateHeldInvoiceReferenceNumber(): Promise<string> {
+    const today = new Date();
+    const dateStr = today.toISOString().slice(0, 10).replace(/-/g, '');
+    
+    const lastHeld = await this.prisma.heldInvoice.findFirst({
+      where: {
+        referenceNumber: {
+          startsWith: `HOLD-${dateStr}`,
+        },
+      },
+      orderBy: { referenceNumber: 'desc' },
+    });
+
+    let sequence = 1;
+    if (lastHeld) {
+      const lastSequence = parseInt(lastHeld.referenceNumber.split('-')[2]);
+      sequence = lastSequence + 1;
+    }
+
+    return `HOLD-${dateStr}-${sequence.toString().padStart(4, '0')}`;
+  }
+
+  async holdInvoice(holdInvoiceDto: HoldInvoiceDto, userId: string) {
+    // Validate location exists
+    const location = await this.prisma.location.findUnique({
+      where: { id: holdInvoiceDto.locationId },
+    });
+
+    if (!location) {
+      throw new NotFoundException(`Location with ID ${holdInvoiceDto.locationId} not found`);
+    }
+
+    // Validate customer if provided
+    if (holdInvoiceDto.customerId) {
+      const customer = await this.prisma.customer.findUnique({
+        where: { id: holdInvoiceDto.customerId },
+      });
+
+      if (!customer) {
+        throw new NotFoundException(`Customer with ID ${holdInvoiceDto.customerId} not found`);
+      }
+    }
+
+    // Validate items
+    if (!holdInvoiceDto.items || holdInvoiceDto.items.length === 0) {
+      throw new BadRequestException('Cannot hold invoice with no items');
+    }
+
+    // Generate reference number
+    const referenceNumber = await this.generateHeldInvoiceReferenceNumber();
+
+    // Round monetary values to 2 decimal places
+    const roundToTwoDecimals = (num: number) => Math.round(num * 100) / 100;
+
+    // Create held invoice
+    const heldInvoice = await this.prisma.heldInvoice.create({
+      data: {
+        referenceNumber,
+        locationId: holdInvoiceDto.locationId,
+        customerId: holdInvoiceDto.customerId || null,
+        name: holdInvoiceDto.name || null,
+        items: holdInvoiceDto.items as any, // Store as JSON
+        subtotal: roundToTwoDecimals(holdInvoiceDto.subtotal),
+        taxRate: roundToTwoDecimals(holdInvoiceDto.taxRate || 0),
+        taxAmount: roundToTwoDecimals(holdInvoiceDto.taxAmount || 0),
+        discountType: holdInvoiceDto.discountType || null,
+        discountValue: holdInvoiceDto.discountValue ? roundToTwoDecimals(holdInvoiceDto.discountValue) : null,
+        discountAmount: roundToTwoDecimals(holdInvoiceDto.discountAmount || 0),
+        totalAmount: roundToTwoDecimals(holdInvoiceDto.totalAmount),
+        biltyAddress: holdInvoiceDto.biltyAddress || null,
+        biltyContact: holdInvoiceDto.biltyContact || null,
+        labourExpense: holdInvoiceDto.labourExpense ? roundToTwoDecimals(holdInvoiceDto.labourExpense) : null,
+        freightCharges: holdInvoiceDto.freightCharges ? roundToTwoDecimals(holdInvoiceDto.freightCharges) : null,
+        notes: holdInvoiceDto.notes || null,
+        heldBy: userId,
+      },
+      include: {
+        customer: {
+          select: {
+            id: true,
+            name: true,
+            email: true,
+            phone: true,
+          },
+        },
+        location: {
+          select: {
+            id: true,
+            name: true,
+          },
+        },
+        holder: {
+          select: {
+            id: true,
+            name: true,
+            email: true,
+          },
+        },
+      },
+    });
+
+    return heldInvoice;
+  }
+
+  async getHeldInvoices(locationId?: string) {
+    const where: any = {
+      restoredAt: null, // Only get non-restored held invoices
+    };
+
+    if (locationId) {
+      where.locationId = locationId;
+    }
+
+    const heldInvoices = await this.prisma.heldInvoice.findMany({
+      where,
+      orderBy: { heldAt: 'desc' },
+      include: {
+        customer: {
+          select: {
+            id: true,
+            name: true,
+            email: true,
+            phone: true,
+          },
+        },
+        location: {
+          select: {
+            id: true,
+            name: true,
+          },
+        },
+        holder: {
+          select: {
+            id: true,
+            name: true,
+            email: true,
+          },
+        },
+      },
+    });
+
+    return heldInvoices;
+  }
+
+  async getHeldInvoiceById(id: string) {
+    const heldInvoice = await this.prisma.heldInvoice.findUnique({
+      where: { id },
+      include: {
+        customer: {
+          select: {
+            id: true,
+            name: true,
+            email: true,
+            phone: true,
+            address: true,
+          },
+        },
+        location: {
+          select: {
+            id: true,
+            name: true,
+            address: true,
+          },
+        },
+        holder: {
+          select: {
+            id: true,
+            name: true,
+            email: true,
+          },
+        },
+      },
+    });
+
+    if (!heldInvoice) {
+      throw new NotFoundException(`Held invoice with ID ${id} not found`);
+    }
+
+    return heldInvoice;
+  }
+
+  async deleteHeldInvoice(id: string) {
+    const heldInvoice = await this.prisma.heldInvoice.findUnique({
+      where: { id },
+    });
+
+    if (!heldInvoice) {
+      throw new NotFoundException(`Held invoice with ID ${id} not found`);
+    }
+
+    if (heldInvoice.restoredAt) {
+      throw new BadRequestException('Cannot delete a restored held invoice');
+    }
+
+    await this.prisma.heldInvoice.delete({
+      where: { id },
+    });
+
+    return { message: 'Held invoice deleted successfully' };
+  }
+
+  async restoreHeldInvoice(heldInvoiceId: string, userId: string) {
+    const heldInvoice = await this.prisma.heldInvoice.findUnique({
+      where: { id: heldInvoiceId },
+      include: {
+        customer: true,
+        location: true,
+      },
+    });
+
+    if (!heldInvoice) {
+      throw new NotFoundException(`Held invoice with ID ${heldInvoiceId} not found`);
+    }
+
+    if (heldInvoice.restoredAt) {
+      throw new BadRequestException('This held invoice has already been restored');
+    }
+
+    // Mark as restored
+    await this.prisma.heldInvoice.update({
+      where: { id: heldInvoiceId },
+      data: {
+        restoredAt: new Date(),
+        restoredBy: userId,
+      },
+    });
+
+    // Return the held invoice data so frontend can restore it to cart
+    return heldInvoice;
+  }
+
   private async generateRefundNumber(): Promise<string> {
     const today = new Date();
     const dateStr = today.toISOString().slice(0, 10).replace(/-/g, '');
@@ -963,5 +1625,124 @@ export class PosService {
     }
 
     return `RFN-${dateStr}-${sequence.toString().padStart(4, '0')}`;
+  }
+
+  async exportDailySalesToCsv(date?: string, locationId?: string): Promise<string> {
+    const summary = await this.getDailySummary(locationId, date);
+    const hourlyData = await this.getHourlySalesReport(date, locationId);
+    const salesByUser = await this.getSalesByUserReport(date, date, locationId);
+    const topProducts = await this.getTopProductsReport(date, date, 20);
+    
+    // Build CSV content
+    let csv = 'DAILY SALES REPORT\n';
+    csv += `Date: ${summary.date}\n`;
+    if (locationId) {
+      const location = await this.prisma.location.findUnique({ where: { id: locationId } });
+      csv += `Location: ${location?.name || 'Unknown'}\n`;
+    }
+    csv += '\n';
+    
+    // Summary Section
+    csv += 'SUMMARY\n';
+    csv += 'Metric,Value\n';
+    csv += `Total Sales,${summary.totalSales.toFixed(2)}\n`;
+    csv += `Transaction Count,${summary.transactionCount}\n`;
+    csv += `Average Transaction Value,${summary.averageTransactionValue.toFixed(2)}\n`;
+    csv += `Unique Customers,${summary.uniqueCustomers}\n`;
+    csv += `Gross Profit,${summary.grossProfit.toFixed(2)}\n`;
+    csv += `Gross Profit Margin,${summary.grossProfitMargin.toFixed(2)}%\n`;
+    csv += `Net Profit,${summary.netProfit.toFixed(2)}\n`;
+    csv += '\n';
+    
+    // Payment Methods Section
+    csv += 'PAYMENT METHODS\n';
+    csv += 'Method,Total Amount,Count\n';
+    summary.paymentMethods.forEach(pm => {
+      csv += `"${pm.method}",${pm.totalAmount.toFixed(2)},${pm.count}\n`;
+    });
+    csv += '\n';
+    
+    // Hourly Sales Section
+    csv += 'HOURLY BREAKDOWN\n';
+    csv += 'Hour,Total Sales,Transaction Count,Average Value\n';
+    hourlyData.forEach(hour => {
+      if (hour.transactionCount > 0) {
+        csv += `"${hour.label}",${hour.totalSales.toFixed(2)},${hour.transactionCount},${hour.averageTransactionValue.toFixed(2)}\n`;
+      }
+    });
+    csv += '\n';
+    
+    // Top Products Section
+    csv += 'TOP PRODUCTS\n';
+    csv += 'Product Name,Category,UOM,Quantity,Revenue,Avg Price,Sales Count\n';
+    topProducts.forEach(product => {
+      csv += `"${product.name}","${product.category}","${product.uom}",${product.totalQuantity.toFixed(2)},${product.totalRevenue.toFixed(2)},${product.averagePrice.toFixed(2)},${product.saleCount}\n`;
+    });
+    csv += '\n';
+    
+    // Sales by User Section
+    csv += 'SALES BY USER\n';
+    csv += 'User Name,Email,Total Sales,Transaction Count,Average Value\n';
+    salesByUser.forEach(user => {
+      csv += `"${user.userName}","${user.userEmail}",${user.totalSales.toFixed(2)},${user.transactionCount},${user.averageTransactionValue.toFixed(2)}\n`;
+    });
+    csv += '\n';
+    
+    return csv;
+  }
+
+  async exportDailySalesToPdf(date?: string, locationId?: string): Promise<Buffer> {
+    const summary = await this.getDailySummary(locationId, date);
+    const hourlyData = await this.getHourlySalesReport(date, locationId);
+    const salesByUser = await this.getSalesByUserReport(date, date, locationId);
+    const topProducts = await this.getTopProductsReport(date, date, 20);
+    
+    // Build PDF content (simple text format for now)
+    let content = 'DAILY SALES REPORT\n';
+    content += '=' .repeat(50) + '\n\n';
+    content += `Date: ${summary.date}\n`;
+    if (locationId) {
+      const location = await this.prisma.location.findUnique({ where: { id: locationId } });
+      content += `Location: ${location?.name || 'Unknown'}\n`;
+    }
+    content += '\n';
+    
+    // Summary Section
+    content += 'SUMMARY\n';
+    content += '-'.repeat(50) + '\n';
+    content += `Total Sales: $${summary.totalSales.toFixed(2)}\n`;
+    content += `Transaction Count: ${summary.transactionCount}\n`;
+    content += `Average Transaction Value: $${summary.averageTransactionValue.toFixed(2)}\n`;
+    content += `Unique Customers: ${summary.uniqueCustomers}\n`;
+    content += `Gross Profit: $${summary.grossProfit.toFixed(2)}\n`;
+    content += `Gross Profit Margin: ${summary.grossProfitMargin.toFixed(2)}%\n`;
+    content += `Net Profit: $${summary.netProfit.toFixed(2)}\n`;
+    content += '\n';
+    
+    // Payment Methods Section
+    content += 'PAYMENT METHODS\n';
+    content += '-'.repeat(50) + '\n';
+    summary.paymentMethods.forEach(pm => {
+      content += `${pm.method}: $${pm.totalAmount.toFixed(2)} (${pm.count} transactions)\n`;
+    });
+    content += '\n';
+    
+    // Top Products Section
+    content += 'TOP PRODUCTS\n';
+    content += '-'.repeat(50) + '\n';
+    topProducts.forEach((product, index) => {
+      content += `${index + 1}. ${product.name} - Qty: ${product.totalQuantity.toFixed(2)}, Revenue: $${product.totalRevenue.toFixed(2)}\n`;
+    });
+    content += '\n';
+    
+    // Sales by User Section
+    content += 'SALES BY USER\n';
+    content += '-'.repeat(50) + '\n';
+    salesByUser.forEach(user => {
+      content += `${user.userName}: $${user.totalSales.toFixed(2)} (${user.transactionCount} transactions)\n`;
+    });
+    content += '\n';
+    
+    return Buffer.from(content, 'utf-8');
   }
 }

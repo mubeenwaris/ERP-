@@ -32,6 +32,7 @@ import {
   LayoutDashboard,
   PackageSearch,
   History,
+  Wallet,
 } from 'lucide-react'
 import { Button } from '@/components/ui/button'
 import { signOut } from 'next-auth/react'
@@ -49,7 +50,9 @@ const navigation = [
       { name: 'Point of Sale', href: '/pos', icon: ShoppingCart },
       { name: 'Sales History', href: '/dashboard/pos/history', icon: Receipt },
       { name: 'Credit Sales', href: '/dashboard/pos/credit-sales', icon: CreditCard },
+      { name: 'Daily Reports', href: '/dashboard/pos/daily-reports', icon: BarChart3 },
       { name: 'Reports', href: '/dashboard/pos/reports', icon: BarChart3 },
+      { name: 'Cash in Hand', href: '/dashboard/cash-in-hand', icon: Wallet },
     ]
   },
   { 
@@ -143,7 +146,7 @@ export function Sidebar() {
         "fixed inset-y-0 z-50 flex flex-col transition-all duration-300 ease-in-out",
         isOpen ? "translate-x-0 w-64" : "-translate-x-full lg:translate-x-0 lg:w-16"
       )}>
-        <div className="flex grow flex-col gap-y-2 overflow-y-auto bg-black/20 backdrop-blur-xl border-r border-white/10 px-6 pb-4 shadow-2xl scrollbar-hide">
+        <div className="flex grow flex-col gap-y-2 overflow-y-auto bg-black/20 backdrop-blur-xl border-r border-white/10 px-6 pb-4 shadow-2xl scrollbar-visible">
           <div className="flex h-20 shrink-0 items-center justify-center px-4">
             <div className="flex items-center justify-center w-full">
               {/* Logo - Clickable */}

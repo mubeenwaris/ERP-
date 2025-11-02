@@ -16,8 +16,19 @@ export class CompaniesService {
   }
 
   async findAll(params: { page?: number; limit?: number; search?: string; isActive?: boolean }) {
-    const { page = 1, limit = 10, search, isActive } = params;
-    const skip = (page - 1) * limit;
+    // If no page/limit specified, fetch all companies (no pagination)
+    // If only page is provided without limit, default limit to 100
+    // If limit is provided, use it for pagination
+    const { page, limit, search, isActive } = params;
+    
+    // Determine if we should paginate
+    const shouldPaginate = page !== undefined || limit !== undefined;
+    
+    // Set final values: if paginating, use provided values or defaults
+    // If not paginating, set to undefined to fetch all
+    const finalPage = shouldPaginate ? (page ?? 1) : undefined;
+    const finalLimit = shouldPaginate ? (limit ?? 100) : undefined;
+    const skip = finalLimit !== undefined && finalPage !== undefined ? (finalPage - 1) * finalLimit : undefined;
     const where: any = {};
     if (search) {
       where.OR = [
@@ -30,8 +41,8 @@ export class CompaniesService {
       this.prisma.company.findMany({ 
         where, 
         orderBy: { name: 'asc' }, 
-        skip, 
-        take: limit,
+        skip: skip ?? undefined, 
+        take: finalLimit ?? undefined,
         include: { _count: { select: { products: true } } }
       }),
       this.prisma.company.count({ where }),
@@ -45,7 +56,7 @@ export class CompaniesService {
       updatedAt: c.updatedAt,
       productCount: (c as any)._count?.products || 0,
     }));
-    return { data, meta: { page, limit, total } };
+    return { data, meta: { page: finalPage, limit: finalLimit, total, totalPages: finalLimit ? Math.ceil(total / finalLimit) : 1 } };
   }
 
   async findOne(id: string) {

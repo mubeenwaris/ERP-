@@ -23,7 +23,7 @@ export function Toast({ message, type = 'success', isVisible, onClose }: ToastPr
   if (!isVisible) return null
 
   return (
-    <div className="fixed top-4 right-4 z-50">
+    <div className="fixed top-4 right-4 z-[100]">
       <div
         className={cn(
           "px-4 py-3 rounded-lg shadow-lg text-white font-medium",

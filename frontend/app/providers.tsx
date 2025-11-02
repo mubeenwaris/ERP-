@@ -2,6 +2,7 @@
 
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
 import { SessionProvider } from 'next-auth/react'
+import { Toaster } from 'react-hot-toast'
 import { useState } from 'react'
 
 export function Providers({ children }: { children: React.ReactNode }) {
@@ -18,6 +19,18 @@ export function Providers({ children }: { children: React.ReactNode }) {
     <SessionProvider>
       <QueryClientProvider client={queryClient}>
         {children}
+        <Toaster
+          position="top-right"
+          toastOptions={{
+            className: '',
+            style: {
+              zIndex: 100,
+            },
+          }}
+          containerStyle={{
+            zIndex: 100,
+          }}
+        />
       </QueryClientProvider>
     </SessionProvider>
   )

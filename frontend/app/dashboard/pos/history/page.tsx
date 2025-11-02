@@ -17,6 +17,7 @@ import { ScrollArea } from '@/components/ui/scroll-area';
 import { DatePickerWithRange } from '@/components/ui/date-range-picker';
 import { cn } from '@/lib/utils';
 import { apiClient } from '@/lib/api-client';
+import RefundModal, { RefundData } from '@/components/pos/RefundModal';
 
 interface Sale {
   id: string;
@@ -155,6 +156,9 @@ export default function SalesHistoryPage() {
   const [isLoading, setIsLoading] = useState(false);
   const [currentPage, setCurrentPage] = useState(1);
   const [totalPages, setTotalPages] = useState(1);
+  const [showRefundModal, setShowRefundModal] = useState(false);
+  const [saleToRefund, setSaleToRefund] = useState<Sale | null>(null);
+  const [isProcessingRefund, setIsProcessingRefund] = useState(false);
   
   // Filters
   const [searchTerm, setSearchTerm] = useState('');
@@ -338,15 +342,52 @@ export default function SalesHistoryPage() {
     }
   };
 
-  const handleRefund = async (saleId: string) => {
-    if (!confirm('Are you sure you want to process a refund for this sale?')) return;
+  const handleRefund = async (sale: Sale) => {
+    // Check if sale can be refunded
+    if (sale.status === 'CANCELLED') {
+      toast.error('Cannot refund a cancelled sale');
+      return;
+    }
     
+    if (sale.paymentStatus === 'CANCELLED') {
+      toast.error('Cannot refund a cancelled sale');
+      return;
+    }
+
+    // Allow refund if sale is completed or if it's been partially refunded (status might be REFUNDED but we allow partial)
+    if (sale.paymentStatus === 'REFUNDED' && sale.status === 'REFUNDED') {
+      toast.error('This sale has already been fully refunded');
+      return;
+    }
+
+    setSaleToRefund(sale);
+    setShowRefundModal(true);
+  };
+
+  const handleConfirmRefund = async (refundData: RefundData) => {
+    if (!saleToRefund) return;
+
     try {
-      // This would open a refund dialog in a real implementation
-      toast.success('Refund dialog would open here');
-    } catch (error) {
-      toast.error('Error processing refund');
-      console.error(error);
+      setIsProcessingRefund(true);
+      
+      const response = await apiClient.post(`/pos/sales/${saleToRefund.id}/refund`, refundData);
+      
+      toast.success(`Refund processed successfully. Refund #${response.data.refundNumber}`);
+      
+      // Refresh sales list
+      await loadSales();
+      
+      // Close modal
+      setShowRefundModal(false);
+      setSaleToRefund(null);
+    } catch (error: any) {
+      console.error('Refund error:', error);
+      const errorMessage = error.response?.data?.message || 
+                          error.response?.data?.error || 
+                          'Failed to process refund. Please try again.';
+      toast.error(errorMessage);
+    } finally {
+      setIsProcessingRefund(false);
     }
   };
 
@@ -788,14 +829,20 @@ export default function SalesHistoryPage() {
                           >
                             <Receipt className="h-4 w-4" />
                           </Button>
-                          {sale.status === 'COMPLETED' && (
+                          {(sale.status === 'COMPLETED' || sale.status === 'REFUNDED') && 
+                           sale.paymentStatus !== 'CANCELLED' && (
                             <Button
                               variant="ghost"
                               size="sm"
-                              onClick={() => handleRefund(sale.id)}
+                              onClick={() => handleRefund(sale)}
                               className="text-red-600 hover:text-red-700"
+                              title={
+                                sale.paymentStatus === 'REFUNDED' 
+                                  ? 'This sale has been fully refunded' 
+                                  : 'Process refund for this sale'
+                              }
                             >
-                              Refund
+                              {sale.paymentStatus === 'REFUNDED' ? 'Refunded' : 'Refund'}
                             </Button>
                           )}
                         </div>
@@ -1071,6 +1118,27 @@ export default function SalesHistoryPage() {
           )}
         </DialogContent>
       </Dialog>
+
+      {/* Refund Modal */}
+      {saleToRefund && (
+        <RefundModal
+          isOpen={showRefundModal}
+          onClose={() => {
+            setShowRefundModal(false);
+            setSaleToRefund(null);
+          }}
+          onConfirm={handleConfirmRefund}
+          sale={{
+            id: saleToRefund.id,
+            saleNumber: saleToRefund.saleNumber,
+            totalAmount: saleToRefund.totalAmount,
+            amountPaid: saleToRefund.amountPaid,
+            status: saleToRefund.status,
+            paymentStatus: saleToRefund.paymentStatus,
+          }}
+          isProcessing={isProcessingRefund}
+        />
+      )}
     </div>
   );
 }

@@ -35,6 +35,11 @@ model User {
   createdReturns     PurchaseReturn[] @relation("ReturnCreator")
   processedPurchasePayments PurchasePayment[] @relation("PurchasePaymentProcessor")
   processedCustomerPayments CustomerPayment[] @relation("CustomerPaymentProcessor")
+  cashInHandCounts         CashInHand[]      @relation("CashInHandCounter")
+  approvedCashCounts       CashInHand[]      @relation("CashInHandApprover")
+  cashTransactions         CashTransaction[]
+  heldInvoices             HeldInvoice[]      @relation("HeldInvoiceHolder")
+  restoredInvoices         HeldInvoice[]      @relation("HeldInvoiceRestorer")
 
   @@map("users")
 }
@@ -120,6 +125,8 @@ model Location {
   toTransactions    StockTransaction[] @relation("ToLocation")
   stocktakes        Stocktake[]
   sales             Sale[]
+  cashInHandRecords CashInHand[]
+  heldInvoices      HeldInvoice[]
 
   @@map("locations")
 }
@@ -319,6 +326,7 @@ model Customer {
 
   // Relations
   sales Sale[]
+  heldInvoices HeldInvoice[]
 
   @@map("customers")
 }
@@ -362,6 +370,7 @@ model Sale {
   receipts         Receipt[]
   stockTransactions StockTransaction[]
   refunds          SaleRefund[]   @relation("OriginalSale")
+  heldInvoices     HeldInvoice[]
 
   @@map("sales")
 }
@@ -643,6 +652,74 @@ model PurchaseReturnItem {
   @@map("purchase_return_items")
 }
 
+// Cash in Hand Models
+
+model CashInHand {
+  id                    String    @id @default(uuid())
+  date                  DateTime  @db.Date
+  locationId            String    @map("location_id")
+  openingBalance        Decimal   @default(0) @map("opening_balance") @db.Decimal(10, 2)
+  closingBalance        Decimal?  @map("closing_balance") @db.Decimal(10, 2)
+  expectedClosing       Decimal?  @map("expected_closing") @db.Decimal(10, 2)
+  actualCount           Decimal?  @map("actual_count") @db.Decimal(10, 2)
+  variance              Decimal?  @map("variance") @db.Decimal(10, 2)
+  notes                 String?
+  countedBy             String    @map("counted_by")
+  countedAt             DateTime  @map("counted_at")
+  approvedBy            String?   @map("approved_by")
+  approvedAt            DateTime? @map("approved_at")
+  status                CashCountStatus @default(OPEN)
+  createdAt             DateTime  @default(now()) @map("created_at")
+  updatedAt             DateTime  @updatedAt @map("updated_at")
+
+  // Relations
+  location    Location        @relation(fields: [locationId], references: [id], onDelete: Cascade)
+  counter     User            @relation("CashInHandCounter", fields: [countedBy], references: [id])
+  approver    User?           @relation("CashInHandApprover", fields: [approvedBy], references: [id])
+  transactions CashTransaction[]
+
+  @@unique([locationId, date])
+  @@map("cash_in_hand")
+}
+
+model CashTransaction {
+  id                String            @id @default(uuid())
+  cashInHandId      String?           @map("cash_in_hand_id")
+  locationId        String            @map("location_id")
+  type              CashTransactionType
+  amount            Decimal           @db.Decimal(10, 2)
+  description       String?
+  reference         String?           // Reference to sale, purchase, etc.
+  referenceType     String?           @map("reference_type") // SALE, PURCHASE, REFUND, etc.
+  transactionDate   DateTime          @default(now()) @map("transaction_date")
+  processedBy       String            @map("processed_by")
+  createdAt         DateTime          @default(now()) @map("created_at")
+
+  // Relations
+  cashInHand  CashInHand? @relation(fields: [cashInHandId], references: [id], onDelete: SetNull)
+  processor   User        @relation(fields: [processedBy], references: [id])
+
+  @@map("cash_transactions")
+}
+
+// Cash in Hand Enums
+
+enum CashTransactionType {
+  OPENING
+  CASH_SALE
+  PAYMENT_OUT
+  REFUND
+  ADJUSTMENT
+  CLOSING
+}
+
+enum CashCountStatus {
+  OPEN
+  COUNTED
+  APPROVED
+  DISPUTED
+}
+
 // Purchase Module Enums
 
 enum PurchaseStatus {
@@ -657,4 +734,42 @@ enum ReturnStatus {
   APPROVED
   REJECTED
   COMPLETED
+}
+
+// Held Invoice Models
+model HeldInvoice {
+  id                String        @id @default(uuid())
+  referenceNumber   String        @unique @map("reference_number")
+  customerId        String?       @map("customer_id")
+  locationId        String        @map("location_id")
+  name              String?       // Optional name/note for the held invoice
+  items             Json          // Array of cart items (stored as JSON)
+  subtotal          Decimal       @db.Decimal(10, 2)
+  taxRate           Decimal       @default(0) @map("tax_rate") @db.Decimal(5, 2)
+  taxAmount         Decimal       @default(0) @map("tax_amount") @db.Decimal(10, 2)
+  discountType      DiscountType? @map("discount_type")
+  discountValue     Decimal?      @map("discount_value") @db.Decimal(10, 2)
+  discountAmount    Decimal       @default(0) @map("discount_amount") @db.Decimal(10, 2)
+  totalAmount       Decimal       @map("total_amount") @db.Decimal(10, 2)
+  biltyAddress      String?       @map("bilty_address")
+  biltyContact      String?       @map("bilty_contact")
+  labourExpense     Decimal?      @map("labour_expense") @db.Decimal(10, 2)
+  freightCharges    Decimal?      @map("freight_charges") @db.Decimal(10, 2)
+  notes             String?
+  heldBy            String        @map("held_by")
+  heldAt            DateTime      @default(now()) @map("held_at")
+  restoredAt        DateTime?     @map("restored_at")
+  restoredBy        String?       @map("restored_by")
+  saleId            String?       @map("sale_id") // Reference to sale if restored and completed
+  createdAt         DateTime      @default(now()) @map("created_at")
+  updatedAt         DateTime      @updatedAt @map("updated_at")
+
+  // Relations
+  customer          Customer?     @relation(fields: [customerId], references: [id])
+  location          Location      @relation(fields: [locationId], references: [id])
+  holder            User          @relation("HeldInvoiceHolder", fields: [heldBy], references: [id])
+  restorer          User?         @relation("HeldInvoiceRestorer", fields: [restoredBy], references: [id])
+  sale              Sale?         @relation(fields: [saleId], references: [id])
+
+  @@map("held_invoices")
 }

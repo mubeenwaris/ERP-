@@ -23,6 +23,7 @@ import { PosModule } from './pos/pos.module';
 import { ReceiptsModule } from './receipts/receipts.module';
 import { PurchaseModule } from './purchases/purchase.module';
 import { CompaniesModule } from './companies/companies.module';
+import { CashInHandModule } from './cash-in-hand/cash-in-hand.module';
 import { LoggerMiddleware } from './common/middleware/logger.middleware';
 
 @Module({
@@ -55,6 +56,7 @@ import { LoggerMiddleware } from './common/middleware/logger.middleware';
     ReceiptsModule,
     PurchaseModule,
     CompaniesModule,
+    CashInHandModule,
   ],
   providers: [
     {

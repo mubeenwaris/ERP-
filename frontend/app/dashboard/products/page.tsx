@@ -35,60 +35,232 @@ function useDebounce<T>(value: T, delay: number): T {
   return debouncedValue
 }
 
-// SearchInput component with proper communication
-const SearchInput = memo(({ onSearchChange }: { onSearchChange: (value: string) => void }) => {
-  const [localSearch, setLocalSearch] = useState('')
+// SearchInput component - simplified, debouncing handled at parent level
+const SearchInput = memo(({ value, onSearchChange }: { value: string; onSearchChange: (value: string) => void }) => {
   const inputRef = useRef<HTMLInputElement>(null)
-  const searchTimeoutRef = useRef<NodeJS.Timeout | null>(null)
-  
-  // Internal debouncing
-  const handleSearchChange = useCallback((value: string) => {
-    setLocalSearch(value)
-    
-    // Clear existing timeout
-    if (searchTimeoutRef.current) {
-      clearTimeout(searchTimeoutRef.current)
-    }
-    
-    // Set new timeout
-    searchTimeoutRef.current = setTimeout(() => {
-      onSearchChange(value)
-    }, 300)
-  }, [onSearchChange])
-  
-  // Calculate if we're currently searching
-  const [isSearching, setIsSearching] = useState(false)
-  
-  useEffect(() => {
-    if (localSearch) {
-      setIsSearching(true)
-      const timer = setTimeout(() => setIsSearching(false), 300)
-      return () => clearTimeout(timer)
-    } else {
-      setIsSearching(false)
-    }
-  }, [localSearch])
   
   return (
     <div className="relative flex-1">
-      <Search className={`absolute left-3 top-1/2 transform -translate-y-1/2 h-4 w-4 ${isSearching ? 'text-blue-500 animate-pulse' : 'text-gray-400'}`} />
+      <Search className="absolute left-3 top-1/2 transform -translate-y-1/2 h-4 w-4 text-gray-400" />
       <Input
         ref={inputRef}
         placeholder="Search products by name or SKU..."
-        value={localSearch}
-        onChange={(e) => handleSearchChange(e.target.value)}
+        value={value}
+        onChange={(e) => onSearchChange(e.target.value)}
         className="pl-10"
       />
-      {isSearching && (
-        <div className="absolute right-3 top-1/2 transform -translate-y-1/2">
-          <div className="animate-spin rounded-full h-4 w-4 border-b-2 border-blue-500"></div>
-        </div>
-      )}
     </div>
   )
 })
 
 SearchInput.displayName = 'SearchInput'
+
+// Memoized Products Table Component - only re-renders when products data changes
+const ProductsTable = memo(({ 
+  products, 
+  selectedProducts, 
+  onSelectProduct, 
+  onSelectAll, 
+  onEdit, 
+  onDelete, 
+  isDeleting,
+  getTotalQuantity 
+}: {
+  products: Product[]
+  selectedProducts: string[]
+  onSelectProduct: (id: string) => void
+  onSelectAll: () => void
+  onEdit: (product: Product) => void
+  onDelete: (product: Product) => void
+  isDeleting: boolean
+  getTotalQuantity: (product: Product) => number
+}) => {
+  return (
+    <Card>
+      <Table>
+        <TableHeader>
+          <TableRow>
+            <TableHead className="w-12">
+              <input
+                type="checkbox"
+                checked={selectedProducts.length === products?.length && products?.length > 0}
+                onChange={onSelectAll}
+                className="rounded border-gray-300"
+              />
+            </TableHead>
+            <TableHead>Name</TableHead>
+            <TableHead>SKU</TableHead>
+            <TableHead>Category</TableHead>
+            <TableHead>Unit</TableHead>
+            <TableHead>Quantity</TableHead>
+            <TableHead>Supplier</TableHead>
+            <TableHead>Cost Price</TableHead>
+            <TableHead>Selling Price</TableHead>
+            <TableHead>Status</TableHead>
+            <TableHead>Actions</TableHead>
+          </TableRow>
+        </TableHeader>
+        <TableBody>
+          {products?.map((product: Product) => (
+            <TableRow key={product.id}>
+              <TableCell>
+                <input
+                  type="checkbox"
+                  checked={selectedProducts.includes(product.id)}
+                  onChange={() => onSelectProduct(product.id)}
+                  className="rounded border-gray-300"
+                />
+              </TableCell>
+              <TableCell className="font-medium">{product.name}</TableCell>
+              <TableCell>{product.sku}</TableCell>
+              <TableCell>{product.category?.name || 'N/A'}</TableCell>
+              <TableCell>{product.uom.symbol}</TableCell>
+              <TableCell>
+                <span className={`px-2 py-1 rounded-full text-xs font-medium ${
+                  getTotalQuantity(product) > 0 
+                    ? 'bg-green-100 text-green-800' 
+                    : 'bg-red-100 text-red-800'
+                }`}>
+                  {getTotalQuantity(product)}
+                </span>
+              </TableCell>
+              <TableCell>{product.supplierName || 'N/A'}</TableCell>
+              <TableCell>{product.costPrice ? `$${product.costPrice}` : 'N/A'}</TableCell>
+              <TableCell>{product.sellingPrice ? `$${product.sellingPrice}` : 'N/A'}</TableCell>
+              <TableCell>
+                <span className={`px-2 py-1 rounded-full text-xs ${product.isActive ? 'bg-green-100 text-green-800' : 'bg-red-100 text-red-800'}`}>
+                  {product.isActive ? 'Active' : 'Inactive'}
+                </span>
+              </TableCell>
+              <TableCell>
+                <div className="flex gap-2">
+                  <Button
+                    variant="outline"
+                    size="sm"
+                    onClick={() => onEdit(product)}
+                  >
+                    <Edit className="h-4 w-4" />
+                  </Button>
+                  <Button
+                    variant="outline"
+                    size="sm"
+                    onClick={() => onDelete(product)}
+                    disabled={isDeleting}
+                  >
+                    <Trash2 className="h-4 w-4" />
+                  </Button>
+                </div>
+              </TableCell>
+            </TableRow>
+          ))}
+        </TableBody>
+      </Table>
+    </Card>
+  )
+})
+
+ProductsTable.displayName = 'ProductsTable'
+
+// Memoized Products Grid Component
+const ProductsGrid = memo(({ 
+  products, 
+  onEdit, 
+  onDelete, 
+  isDeleting,
+  getTotalQuantity 
+}: {
+  products: Product[]
+  onEdit: (product: Product) => void
+  onDelete: (product: Product) => void
+  isDeleting: boolean
+  getTotalQuantity: (product: Product) => number
+}) => {
+  return (
+    <div className="grid grid-cols-1 gap-6 sm:grid-cols-2 lg:grid-cols-3">
+      {products?.map((product: Product) => (
+        <Card key={product.id}>
+          <CardHeader>
+            <CardTitle className="text-lg">{product.name}</CardTitle>
+            <CardDescription>SKU: {product.sku}</CardDescription>
+          </CardHeader>
+          <CardContent>
+            <div className="space-y-2">
+              <div className="flex justify-between">
+                <span className="text-sm text-gray-500">Category:</span>
+                <span className="text-sm font-medium">{product.category?.name || 'N/A'}</span>
+              </div>
+              <div className="flex justify-between">
+                <span className="text-sm text-gray-500">Unit:</span>
+                <span className="text-sm font-medium">{product.uom.symbol}</span>
+              </div>
+              <div className="flex justify-between">
+                <span className="text-sm text-gray-500">Quantity:</span>
+                <span className={`px-2 py-1 rounded-full text-xs font-medium ${
+                  getTotalQuantity(product) > 0 
+                    ? 'bg-green-100 text-green-800' 
+                    : 'bg-red-100 text-red-800'
+                }`}>
+                  {getTotalQuantity(product)}
+                </span>
+              </div>
+              <div className="flex justify-between">
+                <span className="text-sm text-gray-500">Status:</span>
+                <span className={`px-2 py-1 rounded-full text-xs ${product.isActive ? 'bg-green-100 text-green-800' : 'bg-red-100 text-red-800'}`}>
+                  {product.isActive ? 'Active' : 'Inactive'}
+                </span>
+              </div>
+              <div className="flex justify-between">
+                <span className="text-sm text-gray-500">Reorder Level:</span>
+                <span className="text-sm font-medium">{product.reorderLevel}</span>
+              </div>
+              {product.supplierName && (
+                <div className="flex justify-between">
+                  <span className="text-sm text-gray-500">Supplier:</span>
+                  <span className="text-sm font-medium">{product.supplierName}</span>
+                </div>
+              )}
+              {product.costPrice && (
+                <div className="flex justify-between">
+                  <span className="text-sm text-gray-500">Cost:</span>
+                  <span className="text-sm font-medium">${product.costPrice}</span>
+                </div>
+              )}
+              {product.sellingPrice && (
+                <div className="flex justify-between">
+                  <span className="text-sm text-gray-500">Price:</span>
+                  <span className="text-sm font-medium">${product.sellingPrice}</span>
+                </div>
+              )}
+            </div>
+            <div className="mt-4 flex gap-2">
+              <Button 
+                variant="outline" 
+                size="sm" 
+                className="flex-1"
+                onClick={() => onEdit(product)}
+              >
+                <Edit className="h-4 w-4 mr-1" />
+                Edit
+              </Button>
+              <Button 
+                variant="outline" 
+                size="sm" 
+                className="flex-1"
+                onClick={() => onDelete(product)}
+                disabled={isDeleting}
+              >
+                <Trash2 className="h-4 w-4 mr-1" />
+                Delete
+              </Button>
+            </div>
+          </CardContent>
+        </Card>
+      ))}
+    </div>
+  )
+})
+
+ProductsGrid.displayName = 'ProductsGrid'
 
 interface Product {
   id: string
@@ -210,6 +382,9 @@ export default function ProductsPage() {
   const { data: session, status } = useSession()
   const searchParams = useSearchParams()
 
+  // Debounced search value - only updates after user stops typing (must be defined before useEffects that use it)
+  const debouncedSearch = useDebounce(search, 500)
+
   // Handle URL parameters for category filtering
   useEffect(() => {
     const categoryParam = searchParams.get('category')
@@ -232,10 +407,10 @@ export default function ProductsPage() {
     }
   }, [searchParams])
 
-  // Reset pagination when filters change
+  // Reset pagination when filters change (using debouncedSearch to avoid resetting on each keystroke)
   useEffect(() => {
     setCurrentPage(1)
-  }, [search, categoryFilter, statusFilter])
+  }, [debouncedSearch, categoryFilter, statusFilter])
 
   // Fetch UOMs for the form
   const { data: uomsResponse } = useQuery<UOM[] | {data: UOM[], meta: any}>({
@@ -283,18 +458,18 @@ export default function ProductsPage() {
     return `${namePrefix}-${timestamp}`
   }
 
-  // Fetch products
+  // Fetch products - using debouncedSearch instead of search to prevent immediate re-renders
   const { data: productsResponse, isLoading, error } = useQuery<Product[] | {data: Product[], meta: any}>({
-    queryKey: ['products', search, categoryFilter, statusFilter, currentPage, pageSize],
+    queryKey: ['products', debouncedSearch, categoryFilter, statusFilter, currentPage, pageSize],
     queryFn: async () => {
-      console.log('🔍 Fetching products with search:', search, 'category:', categoryFilter, 'status:', statusFilter, 'page:', currentPage, 'limit:', pageSize)
+      console.log('🔍 Fetching products with search:', debouncedSearch, 'category:', categoryFilter, 'status:', statusFilter, 'page:', currentPage, 'limit:', pageSize)
       const params = new URLSearchParams()
       
       // Add pagination parameters
       params.append('page', currentPage.toString())
       params.append('limit', pageSize.toString())
       
-      if (search) params.append('search', search)
+      if (debouncedSearch) params.append('search', debouncedSearch)
       if (categoryFilter && categoryFilter !== 'all') {
         if (categoryFilter === 'no-category') {
           params.append('category', '') // Empty string for no category
@@ -552,7 +727,7 @@ export default function ProductsPage() {
     }
   }
 
-  const handleEdit = (product: Product) => {
+  const handleEdit = useCallback((product: Product) => {
     setEditingProduct(product)
     setValue('name', product.name)
     setValue('sku', product.sku)
@@ -571,12 +746,12 @@ export default function ProductsPage() {
     setValue('images', product.images || [])
     setAutoGenerateSku(false) // Disable auto-SKU for editing
     setIsEditOpen(true)
-  }
+  }, [setValue])
 
-  const handleDelete = (product: Product) => {
+  const handleDelete = useCallback((product: Product) => {
     setProductToDelete(product)
     setIsDeleteOpen(true)
-  }
+  }, [])
 
   const confirmDelete = () => {
     if (productToDelete) {
@@ -586,22 +761,14 @@ export default function ProductsPage() {
     }
   }
 
-  // Bulk delete handlers
-  const handleSelectProduct = (productId: string) => {
+  // Bulk delete handlers - memoized to prevent unnecessary re-renders
+  const handleSelectProduct = useCallback((productId: string) => {
     setSelectedProducts(prev => 
       prev.includes(productId) 
         ? prev.filter(id => id !== productId)
         : [...prev, productId]
     )
-  }
-
-  const handleSelectAll = () => {
-    if (selectedProducts.length === products?.length) {
-      setSelectedProducts([])
-    } else {
-      setSelectedProducts(products?.map((p: Product) => p.id) || [])
-    }
-  }
+  }, [])
 
   const handleBulkDelete = () => {
     if (selectedProducts.length > 0) {
@@ -621,15 +788,15 @@ export default function ProductsPage() {
     setStatusFilter('all')
   }
 
-  // Helper function to calculate total quantity
-  const getTotalQuantity = (product: Product) => {
+  // Helper function to calculate total quantity - memoized to prevent re-renders
+  const getTotalQuantity = useCallback((product: Product) => {
     const total = product.stockBalances.reduce((total, balance) => total + balance.quantity, 0)
     console.log(`📊 Product ${product.name} quantity calculation:`, {
       stockBalances: product.stockBalances,
       total
     })
     return total
-  }
+  }, [])
 
   const handleAddCategory = () => {
     if (newCategory.trim()) {
@@ -706,6 +873,15 @@ export default function ProductsPage() {
     console.log('🔍 Products after filtering:', filtered.length, filtered)
     return filtered
   }, [products])
+
+  // handleSelectAll must be defined after filteredProducts
+  const handleSelectAll = useCallback(() => {
+    if (selectedProducts.length === filteredProducts?.length && filteredProducts.length > 0) {
+      setSelectedProducts([])
+    } else {
+      setSelectedProducts(filteredProducts?.map(p => p.id) || [])
+    }
+  }, [selectedProducts.length, filteredProducts])
 
   // Show loading while checking authentication
   if (status === 'loading') {
@@ -836,7 +1012,7 @@ export default function ProductsPage() {
       <div className="mb-6 space-y-4">
         <div className="flex gap-4">
           <div className="flex gap-2 flex-1">
-            <SearchInput onSearchChange={handleSearchChange} />
+            <SearchInput value={search} onSearchChange={handleSearchChange} />
             {search && (
               <Button
                 variant="outline"
@@ -935,176 +1111,26 @@ export default function ProductsPage() {
         </Alert>
       )}
 
-      {/* Products Display */}
+      {/* Products Display - Memoized components only re-render when products data changes */}
       {viewMode === 'grid' ? (
-        <div className="grid grid-cols-1 gap-6 sm:grid-cols-2 lg:grid-cols-3">
-          {filteredProducts?.map((product: Product) => (
-            <Card key={product.id}>
-              <CardHeader>
-                <CardTitle className="text-lg">{product.name}</CardTitle>
-                <CardDescription>SKU: {product.sku}</CardDescription>
-              </CardHeader>
-                  <CardContent>
-                    <div className="space-y-2">
-                      <div className="flex justify-between">
-                        <span className="text-sm text-gray-500">Category:</span>
-                        <span className="text-sm font-medium">{product.category?.name || 'N/A'}</span>
-                      </div>
-                      <div className="flex justify-between">
-                        <span className="text-sm text-gray-500">Unit:</span>
-                        <span className="text-sm font-medium">{product.uom.symbol}</span>
-                      </div>
-                      <div className="flex justify-between">
-                        <span className="text-sm text-gray-500">Quantity:</span>
-                        <span className={`px-2 py-1 rounded-full text-xs font-medium ${
-                          getTotalQuantity(product) > 0 
-                            ? 'bg-green-100 text-green-800' 
-                            : 'bg-red-100 text-red-800'
-                        }`}>
-                          {getTotalQuantity(product)}
-                        </span>
-                      </div>
-                      <div className="flex justify-between">
-                        <span className="text-sm text-gray-500">Status:</span>
-                        <span className={`px-2 py-1 rounded-full text-xs ${product.isActive ? 'bg-green-100 text-green-800' : 'bg-red-100 text-red-800'}`}>
-                          {product.isActive ? 'Active' : 'Inactive'}
-                        </span>
-                      </div>
-                      <div className="flex justify-between">
-                        <span className="text-sm text-gray-500">Reorder Level:</span>
-                        <span className="text-sm font-medium">{product.reorderLevel}</span>
-                      </div>
-                      {product.supplierName && (
-                        <div className="flex justify-between">
-                          <span className="text-sm text-gray-500">Supplier:</span>
-                          <span className="text-sm font-medium">{product.supplierName}</span>
-                        </div>
-                      )}
-                      {product.costPrice && (
-                        <div className="flex justify-between">
-                          <span className="text-sm text-gray-500">Cost:</span>
-                          <span className="text-sm font-medium">${product.costPrice}</span>
-                        </div>
-                      )}
-                      {product.sellingPrice && (
-                        <div className="flex justify-between">
-                          <span className="text-sm text-gray-500">Price:</span>
-                          <span className="text-sm font-medium">${product.sellingPrice}</span>
-                        </div>
-                      )}
-                      <div className="flex justify-between">
-                        <span className="text-sm text-gray-500">Status:</span>
-                        <span className={`text-sm font-medium ${product.isActive ? 'text-green-600' : 'text-red-600'}`}>
-                          {product.isActive ? 'Active' : 'Inactive'}
-                        </span>
-                      </div>
-                    </div>
-                <div className="mt-4 flex gap-2">
-                  <Button 
-                    variant="outline" 
-                    size="sm" 
-                    className="flex-1"
-                    onClick={() => handleEdit(product)}
-                  >
-                    <Edit className="h-4 w-4 mr-1" />
-                    Edit
-                  </Button>
-                  <Button 
-                    variant="outline" 
-                    size="sm" 
-                    className="flex-1"
-                    onClick={() => handleDelete(product)}
-                    disabled={deleteMutation.isPending}
-                  >
-                    <Trash2 className="h-4 w-4 mr-1" />
-                    Delete
-                  </Button>
-                </div>
-              </CardContent>
-            </Card>
-          ))}
-        </div>
+        <ProductsGrid
+          products={filteredProducts || []}
+          onEdit={handleEdit}
+          onDelete={handleDelete}
+          isDeleting={deleteMutation.isPending}
+          getTotalQuantity={getTotalQuantity}
+        />
       ) : (
-        <Card>
-          <Table>
-                <TableHeader>
-                  <TableRow>
-                    <TableHead className="w-12">
-                      <input
-                        type="checkbox"
-                        checked={selectedProducts.length === products?.length && products?.length > 0}
-                        onChange={handleSelectAll}
-                        className="rounded border-gray-300"
-                      />
-                    </TableHead>
-                    <TableHead>Name</TableHead>
-                    <TableHead>SKU</TableHead>
-                    <TableHead>Category</TableHead>
-                    <TableHead>Unit</TableHead>
-                    <TableHead>Quantity</TableHead>
-                    <TableHead>Supplier</TableHead>
-                    <TableHead>Cost Price</TableHead>
-                    <TableHead>Selling Price</TableHead>
-                    <TableHead>Status</TableHead>
-                    <TableHead>Actions</TableHead>
-                  </TableRow>
-                </TableHeader>
-            <TableBody>
-              {filteredProducts?.map((product: Product) => (
-                <TableRow key={product.id}>
-                  <TableCell>
-                    <input
-                      type="checkbox"
-                      checked={selectedProducts.includes(product.id)}
-                      onChange={() => handleSelectProduct(product.id)}
-                      className="rounded border-gray-300"
-                    />
-                  </TableCell>
-                  <TableCell className="font-medium">{product.name}</TableCell>
-                  <TableCell>{product.sku}</TableCell>
-                  <TableCell>{product.category?.name || 'N/A'}</TableCell>
-                  <TableCell>{product.uom.symbol}</TableCell>
-                  <TableCell>
-                    <span className={`px-2 py-1 rounded-full text-xs font-medium ${
-                      getTotalQuantity(product) > 0 
-                        ? 'bg-green-100 text-green-800' 
-                        : 'bg-red-100 text-red-800'
-                    }`}>
-                      {getTotalQuantity(product)}
-                    </span>
-                  </TableCell>
-                  <TableCell>{product.supplierName || 'N/A'}</TableCell>
-                  <TableCell>{product.costPrice ? `$${product.costPrice}` : 'N/A'}</TableCell>
-                  <TableCell>{product.sellingPrice ? `$${product.sellingPrice}` : 'N/A'}</TableCell>
-                  <TableCell>
-                    <span className={`px-2 py-1 rounded-full text-xs ${product.isActive ? 'bg-green-100 text-green-800' : 'bg-red-100 text-red-800'}`}>
-                      {product.isActive ? 'Active' : 'Inactive'}
-                    </span>
-                  </TableCell>
-                  <TableCell>
-                    <div className="flex gap-2">
-                      <Button
-                        variant="outline"
-                        size="sm"
-                        onClick={() => handleEdit(product)}
-                      >
-                        <Edit className="h-4 w-4" />
-                      </Button>
-                      <Button
-                        variant="outline"
-                        size="sm"
-                        onClick={() => handleDelete(product)}
-                        disabled={deleteMutation.isPending}
-                      >
-                        <Trash2 className="h-4 w-4" />
-                      </Button>
-                    </div>
-                  </TableCell>
-                </TableRow>
-              ))}
-            </TableBody>
-          </Table>
-        </Card>
+        <ProductsTable
+          products={filteredProducts || []}
+          selectedProducts={selectedProducts}
+          onSelectProduct={handleSelectProduct}
+          onSelectAll={handleSelectAll}
+          onEdit={handleEdit}
+          onDelete={handleDelete}
+          isDeleting={deleteMutation.isPending}
+          getTotalQuantity={getTotalQuantity}
+        />
       )}
 
       {filteredProducts?.length === 0 && (

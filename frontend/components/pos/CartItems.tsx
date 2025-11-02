@@ -106,11 +106,11 @@ export default function CartItems({
                   </Button>
                 </div>
               </td>
-              <td className="py-2 px-2 text-right text-xs text-gray-900 border-r border-gray-200">${item.itemDiscountAmount.toFixed(2)}</td>
-              <td className="py-2 px-2 text-right text-xs text-gray-900 border-r border-gray-200">${item.unitPrice.toFixed(2)}</td>
-              <td className="py-2 px-2 text-right text-xs text-gray-900 border-r border-gray-200">${item.lineSubtotal.toFixed(2)}</td>
-              <td className="py-2 px-2 text-right text-xs text-gray-900 border-r border-gray-200">${item.itemTaxAmount.toFixed(2)}</td>
-              <td className="py-2 px-2 text-right text-xs text-gray-900 border-r border-gray-200 font-semibold">${item.lineTotal.toFixed(2)}</td>
+              <td className="py-2 px-2 text-right text-xs text-gray-900 border-r border-gray-200">${(item.itemDiscountAmount || 0).toFixed(2)}</td>
+              <td className="py-2 px-2 text-right text-xs text-gray-900 border-r border-gray-200">${Number(item.unitPrice || 0).toFixed(2)}</td>
+              <td className="py-2 px-2 text-right text-xs text-gray-900 border-r border-gray-200">${(item.lineSubtotal || 0).toFixed(2)}</td>
+              <td className="py-2 px-2 text-right text-xs text-gray-900 border-r border-gray-200">${(item.itemTaxAmount || 0).toFixed(2)}</td>
+              <td className="py-2 px-2 text-right text-xs text-gray-900 border-r border-gray-200 font-semibold">${(item.lineTotal || 0).toFixed(2)}</td>
               <td className="py-2 px-2 text-center">
                 <Button
                   size="sm"

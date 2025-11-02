@@ -1,11 +1,13 @@
-import { Controller, Get, Post, Body, Patch, Param, Delete, Query, UseGuards, Request } from '@nestjs/common';
+import { Controller, Get, Post, Body, Patch, Param, Delete, Query, UseGuards, Request, Res } from '@nestjs/common';
 import { ApiTags, ApiOperation, ApiResponse, ApiBearerAuth, ApiQuery } from '@nestjs/swagger';
+import { Response } from 'express';
 import { PosService } from './pos.service';
 import { CreateSaleDto } from './dto/create-sale.dto';
 import { AddPaymentDto } from './dto/add-payment.dto';
 import { RefundSaleDto } from './dto/refund-sale.dto';
 import { SaleFiltersDto } from './dto/sale-filters.dto';
 import { UpdateSaleStatusDto } from './dto/update-sale-status.dto';
+import { HoldInvoiceDto, RestoreHeldInvoiceDto } from './dto/hold-invoice.dto';
 import { JwtAuthGuard } from '../auth/guards/jwt-auth.guard';
 
 @ApiTags('POS')
@@ -36,6 +38,57 @@ export class PosController {
   @ApiResponse({ status: 200, description: 'Sales statistics retrieved successfully' })
   getSalesStats(@Query() filters: SaleFiltersDto) {
     return this.posService.getSalesStats(filters);
+  }
+
+  @Get('sales/daily-summary')
+  @ApiOperation({ summary: 'Get daily sales summary' })
+  @ApiQuery({ name: 'locationId', description: 'Filter by location', required: false })
+  @ApiQuery({ name: 'date', description: 'Date (YYYY-MM-DD)', required: false })
+  @ApiResponse({ status: 200, description: 'Daily summary retrieved successfully' })
+  getDailySummary(@Query('locationId') locationId?: string, @Query('date') date?: string) {
+    return this.posService.getDailySummary(locationId, date);
+  }
+
+  @Get('sales/daily-summary/export/csv')
+  @ApiOperation({ summary: 'Export daily sales summary to CSV' })
+  @ApiQuery({ name: 'locationId', description: 'Filter by location', required: false })
+  @ApiQuery({ name: 'date', description: 'Date (YYYY-MM-DD)', required: false })
+  @ApiResponse({ status: 200, description: 'CSV export generated successfully' })
+  async exportDailySalesCsv(
+    @Query('locationId') locationId?: string,
+    @Query('date') date?: string,
+    @Res() res?: Response,
+  ) {
+    const csvData = await this.posService.exportDailySalesToCsv(date, locationId);
+    
+    if (res) {
+      res.setHeader('Content-Type', 'text/csv');
+      res.setHeader('Content-Disposition', 'attachment; filename=daily-sales-report.csv');
+      res.send(csvData);
+    } else {
+      return { data: csvData };
+    }
+  }
+
+  @Get('sales/daily-summary/export/pdf')
+  @ApiOperation({ summary: 'Export daily sales summary to PDF' })
+  @ApiQuery({ name: 'locationId', description: 'Filter by location', required: false })
+  @ApiQuery({ name: 'date', description: 'Date (YYYY-MM-DD)', required: false })
+  @ApiResponse({ status: 200, description: 'PDF export generated successfully' })
+  async exportDailySalesPdf(
+    @Query('locationId') locationId?: string,
+    @Query('date') date?: string,
+    @Res() res?: Response,
+  ) {
+    const pdfBuffer = await this.posService.exportDailySalesToPdf(date, locationId);
+    
+    if (res) {
+      res.setHeader('Content-Type', 'application/pdf');
+      res.setHeader('Content-Disposition', 'attachment; filename=daily-sales-report.pdf');
+      res.send(pdfBuffer);
+    } else {
+      return { data: pdfBuffer.toString('base64') };
+    }
   }
 
   @Get('sales/:id')
@@ -74,21 +127,19 @@ export class PosController {
   @ApiResponse({ status: 400, description: 'Cannot refund this sale' })
   @ApiResponse({ status: 403, description: 'Only administrators can process refunds' })
   @ApiResponse({ status: 404, description: 'Sale not found' })
-  processRefund(
+  async processRefund(
     @Param('id') saleId: string,
     @Body() refundSaleDto: RefundSaleDto,
     @Request() req,
   ) {
-    return this.posService.processRefund(saleId, refundSaleDto, req.user.id, req.user.role);
-  }
-
-  @Get('sales/daily-summary')
-  @ApiOperation({ summary: 'Get daily sales summary' })
-  @ApiQuery({ name: 'locationId', description: 'Filter by location', required: false })
-  @ApiQuery({ name: 'date', description: 'Date (YYYY-MM-DD)', required: false })
-  @ApiResponse({ status: 200, description: 'Daily summary retrieved successfully' })
-  getDailySummary(@Query('locationId') locationId?: string, @Query('date') date?: string) {
-    return this.posService.getDailySummary(locationId, date);
+    try {
+      return await this.posService.processRefund(saleId, refundSaleDto, req.user.id, req.user.role);
+    } catch (error) {
+      console.error('Refund error:', error);
+      console.error('Sale ID:', saleId);
+      console.error('Refund DTO:', JSON.stringify(refundSaleDto, null, 2));
+      throw error;
+    }
   }
 
   @Get('parked')
@@ -129,8 +180,7 @@ export class PosController {
     @Query('endDate') endDate?: string,
     @Query('locationId') locationId?: string,
   ) {
-    // This would be implemented in the service
-    return { message: 'Sales by user report endpoint - to be implemented' };
+    return this.posService.getSalesByUserReport(startDate, endDate, locationId);
   }
 
   @Get('reports/top-products')
@@ -144,8 +194,7 @@ export class PosController {
     @Query('endDate') endDate?: string,
     @Query('limit') limit?: number,
   ) {
-    // This would be implemented in the service
-    return { message: 'Top products report endpoint - to be implemented' };
+    return this.posService.getTopProductsReport(startDate, endDate, limit);
   }
 
   @Get('reports/hourly-sales')
@@ -157,7 +206,50 @@ export class PosController {
     @Query('date') date?: string,
     @Query('locationId') locationId?: string,
   ) {
-    // This would be implemented in the service
-    return { message: 'Hourly sales report endpoint - to be implemented' };
+    return this.posService.getHourlySalesReport(date, locationId);
+  }
+
+  // Held Invoice Endpoints
+  @Post('hold-invoice')
+  @ApiOperation({ summary: 'Hold an invoice (save for later)' })
+  @ApiResponse({ status: 201, description: 'Invoice held successfully' })
+  @ApiResponse({ status: 400, description: 'Bad request - validation failed' })
+  @ApiResponse({ status: 404, description: 'Location or customer not found' })
+  holdInvoice(@Body() holdInvoiceDto: HoldInvoiceDto, @Request() req) {
+    return this.posService.holdInvoice(holdInvoiceDto, req.user.id);
+  }
+
+  @Get('held-invoices')
+  @ApiOperation({ summary: 'Get all held invoices' })
+  @ApiQuery({ name: 'locationId', description: 'Filter by location', required: false })
+  @ApiResponse({ status: 200, description: 'Held invoices retrieved successfully' })
+  getHeldInvoices(@Query('locationId') locationId?: string) {
+    return this.posService.getHeldInvoices(locationId);
+  }
+
+  @Get('held-invoices/:id')
+  @ApiOperation({ summary: 'Get a specific held invoice by ID' })
+  @ApiResponse({ status: 200, description: 'Held invoice retrieved successfully' })
+  @ApiResponse({ status: 404, description: 'Held invoice not found' })
+  getHeldInvoiceById(@Param('id') id: string) {
+    return this.posService.getHeldInvoiceById(id);
+  }
+
+  @Post('held-invoices/:id/restore')
+  @ApiOperation({ summary: 'Restore a held invoice to cart' })
+  @ApiResponse({ status: 200, description: 'Held invoice restored successfully' })
+  @ApiResponse({ status: 400, description: 'Held invoice already restored' })
+  @ApiResponse({ status: 404, description: 'Held invoice not found' })
+  restoreHeldInvoice(@Param('id') id: string, @Request() req) {
+    return this.posService.restoreHeldInvoice(id, req.user.id);
+  }
+
+  @Delete('held-invoices/:id')
+  @ApiOperation({ summary: 'Delete a held invoice' })
+  @ApiResponse({ status: 200, description: 'Held invoice deleted successfully' })
+  @ApiResponse({ status: 400, description: 'Cannot delete restored invoice' })
+  @ApiResponse({ status: 404, description: 'Held invoice not found' })
+  deleteHeldInvoice(@Param('id') id: string) {
+    return this.posService.deleteHeldInvoice(id);
   }
 }

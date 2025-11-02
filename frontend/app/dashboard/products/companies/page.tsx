@@ -12,6 +12,7 @@ import { useRouter } from 'next/navigation'
 
 export default function CompaniesPage() {
   const [search, setSearch] = useState('')
+  // Fetch all companies by not passing page/limit (backend will return all)
   const { data, isLoading } = useCompanies({ search })
   const create = useCreateCompany()
   const update = useUpdateCompany()

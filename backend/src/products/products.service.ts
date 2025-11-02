@@ -167,8 +167,22 @@ export class ProductsService {
     locationId?: string,
     companyId?: string
   ) {
-    const { page = 1, limit = 10 } = paginationDto;
-    const { skip, take } = getPaginationParams(page, limit);
+    // If no page/limit specified, fetch all products (no pagination)
+    // If only page is provided without limit, default limit to 100
+    // If limit is provided, use it for pagination
+    const { page, limit } = paginationDto || {};
+    const shouldPaginate = page !== undefined || limit !== undefined;
+    const finalPage = shouldPaginate ? (page ?? 1) : undefined;
+    const finalLimit = shouldPaginate ? (limit ?? 100) : undefined;
+    
+    // Calculate skip/take - use helper if paginating, otherwise undefined
+    let skip: number | undefined;
+    let take: number | undefined;
+    if (finalLimit !== undefined && finalPage !== undefined) {
+      const pagination = getPaginationParams(finalPage, finalLimit);
+      skip = pagination.skip;
+      take = pagination.take;
+    }
     
     this.logger.log(`Fetching products - search: ${search || 'none'}, category: ${category || 'all'}, status: ${status || 'all'}, location: ${locationId || 'all'}, company: ${companyId || 'all'}`);
     
@@ -284,13 +298,12 @@ export class ProductsService {
           }
         },
         orderBy: { createdAt: 'desc' },
-        skip,
-        take,
+        ...(skip !== undefined && take !== undefined ? { skip, take } : {}),
       }),
       this.prisma.product.count({ where }),
     ]);
 
-    this.logger.log(`Found ${total} total products, returning ${products.length} for page ${page}`);
+    this.logger.log(`Found ${total} total products, returning ${products.length}${finalPage ? ` for page ${finalPage}` : ' (all products)'}`);
     
     // Debug: Check if there are any products at all in the database
     if (total === 0) {
@@ -922,11 +935,19 @@ export class ProductsService {
       orderBy: { name: 'asc' }
     });
 
+    // Fetch existing companies for reference
+    const companies = await this.prisma.company.findMany({
+      where: { isActive: true },
+      select: { name: true },
+      orderBy: { name: 'asc' }
+    });
+
     // Create sample data for template (without SKU - will be auto-generated)
     const sampleData = [
       {
         'Product Name': 'Sample Product 1',
         'Category': 'Electronics',
+        'Company': companies.length > 0 ? companies[0].name : 'Sample Company',
         'UOM': 'pcs',
         'Description': 'Sample product description',
         'Barcode': '1234567890123',
@@ -941,6 +962,7 @@ export class ProductsService {
       {
         'Product Name': 'Sample Product 2',
         'Category': 'Clothing',
+        'Company': companies.length > 1 ? companies[1].name : '',
         'UOM': 'pcs',
         'Description': 'Another sample product',
         'Barcode': '9876543210987',
@@ -970,10 +992,17 @@ export class ProductsService {
     const categoryReferenceData = commonCategories.map(cat => ({ 'Category': cat }));
     const categorySheet = xlsx.utils.json_to_sheet(categoryReferenceData);
     
+    // Create company reference sheet
+    const companyReferenceData = companies.length > 0 
+      ? companies.map(comp => ({ 'Company': comp.name }))
+      : [{ 'Company': 'Sample Company' }];
+    const companySheet = xlsx.utils.json_to_sheet(companyReferenceData);
+    
     // Create detailed instructions sheet
     const instructionsData = [
       { 'Field': 'Product Name', 'Required': 'Yes', 'Description': 'Name of the product', 'Example': 'iPhone 15 Pro' },
       { 'Field': 'Category', 'Required': 'No', 'Description': 'Product category (see Category Reference sheet)', 'Example': 'Electronics' },
+      { 'Field': 'Company', 'Required': 'No', 'Description': 'Product company (see Company Reference sheet)', 'Example': 'Apple Inc.' },
       { 'Field': 'UOM', 'Required': 'Yes', 'Description': 'Unit of measure (see UOM Reference sheet)', 'Example': 'pcs' },
       { 'Field': 'Description', 'Required': 'No', 'Description': 'Product description', 'Example': 'Latest iPhone model' },
       { 'Field': 'Barcode', 'Required': 'No', 'Description': 'Product barcode', 'Example': '1234567890123' },
@@ -991,12 +1020,13 @@ export class ProductsService {
     // Create setup instructions sheet
     const setupInstructions = [
       { 'Step': '1', 'Action': 'Download Template', 'Description': 'Download this Excel template file' },
-      { 'Step': '2', 'Action': 'Check Reference Sheets', 'Description': 'Review UOM Reference and Category Reference sheets for valid options' },
+      { 'Step': '2', 'Action': 'Check Reference Sheets', 'Description': 'Review UOM Reference, Category Reference, and Company Reference sheets for valid options' },
       { 'Step': '3', 'Action': 'Fill Product Data', 'Description': 'Enter your product information in the Products sheet' },
       { 'Step': '4', 'Action': 'Use Valid UOMs', 'Description': 'For UOM column, use only values from UOM Reference sheet (e.g., pcs, kg, l, etc.)' },
       { 'Step': '5', 'Action': 'Use Valid Categories', 'Description': 'For Category column, use only values from Category Reference sheet' },
-      { 'Step': '6', 'Action': 'Save and Upload', 'Description': 'Save the file and upload it through the bulk import interface' },
-      { 'Step': '7', 'Action': 'Auto-SKU Generation', 'Description': 'SKUs will be automatically generated for all products' }
+      { 'Step': '6', 'Action': 'Use Valid Companies', 'Description': 'For Company column, use only values from Company Reference sheet (or leave empty)' },
+      { 'Step': '7', 'Action': 'Save and Upload', 'Description': 'Save the file and upload it through the bulk import interface' },
+      { 'Step': '8', 'Action': 'Auto-SKU Generation', 'Description': 'SKUs will be automatically generated for all products' }
     ];
 
     const setupSheet = xlsx.utils.json_to_sheet(setupInstructions);
@@ -1006,6 +1036,7 @@ export class ProductsService {
     xlsx.utils.book_append_sheet(workbook, instructionsSheet, 'Field Instructions');
     xlsx.utils.book_append_sheet(workbook, uomSheet, 'UOM Reference');
     xlsx.utils.book_append_sheet(workbook, categorySheet, 'Category Reference');
+    xlsx.utils.book_append_sheet(workbook, companySheet, 'Company Reference');
     xlsx.utils.book_append_sheet(workbook, setupSheet, 'Setup Instructions');
     
     // Generate buffer
@@ -1062,7 +1093,11 @@ export class ProductsService {
       const results = {
         imported: 0,
         failed: 0,
-        errors: [] as Array<{ row: number; field: string; message: string }>
+        errors: [] as Array<{ row: number; field: string; message: string }>,
+        availableUomsCache: null as Array<{ symbol: string; name: string }> | null,
+        categoriesCreated: 0,
+        companiesCreated: 0,
+        uomsCreated: 0
       };
 
       // Update total records count
@@ -1101,17 +1136,87 @@ export class ProductsService {
             counter++;
           }
 
-          // Validate UOM
-          const uom = await this.prisma.uOM.findUnique({
-            where: { symbol: productData.uomId || 'pcs' }
+          // Validate UOM - handle case sensitivity, whitespace, and common variations
+          const rawUomValue = (productData.uomId || 'pcs').toString().trim();
+          const uomValue = rawUomValue.toLowerCase();
+          
+          // Common UOM variations mapping (e.g., "piece" -> "pcs", "kilogram" -> "kg")
+          const uomVariations: Record<string, string> = {
+            'piece': 'pcs', 'pieces': 'pcs', 'pc': 'pcs', 'pcs': 'pcs',
+            'kilogram': 'kg', 'kilograms': 'kg', 'kg': 'kg', 'kgs': 'kg',
+            'gram': 'g', 'grams': 'g', 'g': 'g',
+            'liter': 'l', 'liters': 'l', 'litre': 'l', 'litres': 'l', 'l': 'l',
+            'milliliter': 'ml', 'milliliters': 'ml', 'millilitre': 'ml', 'millilitres': 'ml', 'ml': 'ml',
+            'meter': 'm', 'meters': 'm', 'metre': 'm', 'metres': 'm', 'm': 'm',
+            'centimeter': 'cm', 'centimeters': 'cm', 'centimetre': 'cm', 'centimetres': 'cm', 'cm': 'cm',
+            'box': 'box', 'boxes': 'box',
+            'pack': 'pack', 'packs': 'pack', 'package': 'pack', 'packages': 'pack',
+            'bottle': 'bottle', 'bottles': 'bottle',
+            'can': 'can', 'cans': 'can',
+            'ream': 'ream', 'reams': 'ream'
+          };
+          
+          // Normalize using variations if available
+          const normalizedUom = uomVariations[uomValue] || uomValue;
+          
+          // First try exact match (case-insensitive)
+          let uom = await this.prisma.uOM.findFirst({
+            where: { 
+              symbol: {
+                equals: normalizedUom,
+                mode: 'insensitive'
+              },
+              isActive: true
+            }
           });
+
+          // If not found, try matching by name
+          if (!uom) {
+            uom = await this.prisma.uOM.findFirst({
+              where: { 
+                name: {
+                  equals: rawUomValue,
+                  mode: 'insensitive'
+                },
+                isActive: true
+              }
+            });
+          }
+
+          // If still not found, try manual matching against all active UOMs
+          if (!uom) {
+            // Get all active UOMs and do manual matching
+            const allUoms = await this.prisma.uOM.findMany({
+              where: { isActive: true }
+            });
+            
+            uom = allUoms.find(u => 
+              u.symbol.toLowerCase().trim() === normalizedUom ||
+              u.symbol.toLowerCase().trim() === uomValue ||
+              u.name.toLowerCase().trim() === uomValue ||
+              u.name.toLowerCase().trim() === rawUomValue.toLowerCase()
+            );
+          }
 
           if (!uom) {
             results.failed++;
+            // Get available UOM symbols for better error message (cache to avoid multiple queries)
+            if (!results.availableUomsCache) {
+              results.availableUomsCache = await this.prisma.uOM.findMany({
+                where: { isActive: true },
+                select: { symbol: true, name: true },
+                orderBy: { symbol: 'asc' }
+              });
+            }
+            const availableSymbols = results.availableUomsCache.map(u => `${u.symbol} (${u.name})`).join(', ');
+            
+            // Log the actual UOM value that failed for debugging
+            this.logger.warn(`Row ${i + 2}: Invalid UOM "${productData.uomId || ''}" (normalized: "${uomValue}")`);
+            
             results.errors.push({
               row: i + 2,
               field: 'uom',
-              message: 'Invalid UOM symbol'
+              message: `Invalid UOM symbol "${productData.uomId || ''}". Available UOMs: ${availableSymbols}`
             });
             continue;
           }
@@ -1132,13 +1237,44 @@ export class ProductsService {
               // Create new category
               category = await this.prisma.category.create({
                 data: {
-                  name: productData.category,
-                  description: `Category for ${productData.category}`,
+                  name: productData.category.trim(), // Ensure trimmed name
+                  description: `Category for ${productData.category.trim()}`,
                   isActive: true,
                 }
               });
+              // Track categories created
+              results.categoriesCreated++;
+              this.logger.log(`Created new category: ${category.name}`);
             }
             categoryId = category.id;
+          }
+
+          // Handle company - find existing or create new
+          let companyId = null;
+          if (productData.company && String(productData.company).trim() !== '') {
+            const companyName = String(productData.company).trim();
+            let company = await this.prisma.company.findFirst({
+              where: { 
+                name: {
+                  equals: companyName,
+                  mode: 'insensitive'
+                }
+              }
+            });
+            
+            if (!company) {
+              // Create new company
+              company = await this.prisma.company.create({
+                data: {
+                  name: companyName, // Use trimmed name
+                  isActive: true,
+                }
+              });
+              // Track companies created
+              results.companiesCreated++;
+              this.logger.log(`Created new company: ${company.name}`);
+            }
+            companyId = company.id;
           }
 
           // Create product with auto-generated SKU
@@ -1147,6 +1283,7 @@ export class ProductsService {
               name: productData.name,
               sku: finalSku, // Use auto-generated SKU
               categoryId: categoryId,
+              companyId: companyId,
               uomId: uom.id,
               reorderLevel: productData.reorderLevel || 0,
               description: productData.description || null,
@@ -1156,10 +1293,31 @@ export class ProductsService {
               sellingPrice: productData.sellingPrice || null,
               minStock: productData.minStock || 0,
               maxStock: productData.maxStock || null,
-              isActive: productData.isActive !== false,
+              isActive: this.parseBooleanValue(productData.isActive ?? true),
             }
           });
 
+          // Log audit trail for each product created
+          if (userId) {
+            try {
+              await this.auditService.log(
+                userId,
+                'Product',
+                createdProduct.id,
+                'CREATE',
+                undefined,
+                {
+                  name: createdProduct.name,
+                  sku: createdProduct.sku,
+                  categoryId: createdProduct.categoryId,
+                  companyId: createdProduct.companyId,
+                  source: 'bulk_import'
+                }
+              );
+            } catch (auditError) {
+              this.logger.warn(`Failed to log audit for product ${createdProduct.id}:`, auditError);
+            }
+          }
 
           results.imported++;
         } catch (error) {
@@ -1187,17 +1345,47 @@ export class ProductsService {
             summary: {
               productsCreated: results.imported,
               productsUpdated: 0,
-              categoriesCreated: 0, // TODO: Track categories created
-              uomsCreated: 0 // TODO: Track UOMs created
+              categoriesCreated: results.categoriesCreated || 0,
+              companiesCreated: results.companiesCreated || 0,
+              uomsCreated: results.uomsCreated || 0
             }
           }
         });
+
+        // Log audit trail for bulk import operation
+        if (userId) {
+          try {
+            await this.auditService.log(
+              userId,
+              'BulkImport',
+              importRecord.id,
+              'CREATE',
+              undefined,
+              {
+                fileName: file.originalname,
+                totalRecords: data.length,
+                successfulRecords: results.imported,
+                failedRecords: results.failed,
+                productsCreated: results.imported,
+                categoriesCreated: results.categoriesCreated || 0,
+                companiesCreated: results.companiesCreated || 0,
+                uomsCreated: results.uomsCreated || 0,
+                status: results.failed === 0 ? 'completed' : 'completed_with_errors'
+              }
+            );
+          } catch (auditError) {
+            this.logger.warn(`Failed to log audit for bulk import ${importRecord.id}:`, auditError);
+          }
+        }
       }
+      
+      // Clean up cache from results before returning
+      const { availableUomsCache, ...cleanResults } = results;
       
       return {
         success: true,
-        message: `Import completed. ${results.imported} products imported successfully, ${results.failed} failed.`,
-        data: results
+        message: `Import completed. ${cleanResults.imported} products imported successfully, ${cleanResults.failed} failed.`,
+        data: cleanResults
       };
     } catch (error) {
       this.logger.error('Bulk import error:', error);
@@ -1218,13 +1406,81 @@ export class ProductsService {
     }
   }
 
+  /**
+   * Parse boolean value from various formats (Excel can have different formats)
+   * Handles: true, false, "true", "false", "TRUE", "FALSE", "yes", "no", "YES", "NO", "1", "0", 1, 0
+   * Excel may also store boolean TRUE/FALSE as numbers: 1 for true, 0 for false
+   */
+  private parseBooleanValue(value: any): boolean {
+    // Handle undefined/null - default to active
+    if (value === undefined || value === null || value === '') {
+      return true;
+    }
+    
+    // If already boolean, return as is
+    if (typeof value === 'boolean') {
+      return value;
+    }
+    
+    // Handle numeric values (Excel may store TRUE as 1, FALSE as 0)
+    if (typeof value === 'number') {
+      return value !== 0 && !isNaN(value);
+    }
+    
+    // Convert to string and normalize
+    const strValue = String(value).trim();
+    const lowerValue = strValue.toLowerCase();
+    
+    // Check for true values (case-insensitive) - includes common Excel formats
+    const trueValues = ['true', 'yes', '1', 'y', 'active', 'enabled', 'on', '1.0', '1.00'];
+    if (trueValues.includes(lowerValue)) {
+      this.logger.debug(`Parsed boolean: "${value}" -> true`);
+      return true;
+    }
+    
+    // Check for false values (case-insensitive)
+    const falseValues = ['false', 'no', '0', 'n', 'inactive', 'disabled', 'off', '0.0', '0.00'];
+    if (falseValues.includes(lowerValue)) {
+      this.logger.debug(`Parsed boolean: "${value}" -> false`);
+      return false;
+    }
+    
+    // Log warning for unexpected values, but default to true (safer default)
+    this.logger.warn(`Unexpected boolean value format: "${value}" (type: ${typeof value}, length: ${String(value).length}), defaulting to true`);
+    return true;
+  }
+
   private async parseFile(file: Express.Multer.File): Promise<any[]> {
     const fs = require('fs');
     const path = require('path');
     const csv = require('csv-parser');
     const xlsx = require('xlsx');
 
-    const tempPath = file.path; // Use the path from multer
+    // Use file.path if available (from multer diskStorage), otherwise fallback to buffer
+    let tempPath: string | null = file.path ? path.normalize(file.path) : null;
+    let createdFromBuffer = false;
+    
+    // If path is not provided or file doesn't exist, try to use buffer
+    if (!tempPath || !fs.existsSync(tempPath)) {
+      // If buffer is available, write it to a temp file
+      if (file.buffer) {
+        const tempDir = path.join(process.cwd(), 'temp');
+        if (!fs.existsSync(tempDir)) {
+          fs.mkdirSync(tempDir, { recursive: true });
+        }
+        tempPath = path.join(tempDir, `temp-${Date.now()}-${Math.random().toString(36).substring(7)}.csv`);
+        fs.writeFileSync(tempPath, file.buffer);
+        createdFromBuffer = true;
+        this.logger.debug(`Created temp file from buffer: ${tempPath}`);
+      } else {
+        throw new Error(`File path not provided and buffer not available. Path: ${file.path}`);
+      }
+    }
+    
+    // Verify file exists and is readable
+    if (!fs.existsSync(tempPath)) {
+      throw new Error(`File does not exist at path: ${tempPath}`);
+    }
     
     try {
       if (file.mimetype === 'text/csv') {
@@ -1238,7 +1494,8 @@ export class ProductsService {
                 name: data['Product Name'] || data.name,
                 // SKU will be auto-generated, not from file
                 category: data['Category'] || data.category,
-                uomId: data['UOM'] || data.uom || 'pcs',
+                company: data['Company'] || data.company,
+                uomId: (data['UOM'] || data.uom || 'pcs').toString().trim(),
                 reorderLevel: parseFloat(data['Reorder Level'] || data.reorderLevel || '0'),
                 description: data['Description'] || data.description,
                 barcode: data['Barcode'] || data.barcode,
@@ -1247,7 +1504,7 @@ export class ProductsService {
                 sellingPrice: parseFloat(data['Selling Price'] || data.sellingPrice || '0'),
                 minStock: parseInt(data['Min Stock'] || data.minStock || '0'),
                 maxStock: parseInt(data['Max Stock'] || data.maxStock || '0'),
-                isActive: data['Is Active'] === 'true' || data.isActive === true
+                isActive: this.parseBooleanValue(data['Is Active'] ?? data.isActive ?? true)
               };
               results.push(mappedData);
             })
@@ -1259,12 +1516,15 @@ export class ProductsService {
         const workbook = xlsx.readFile(tempPath);
         const sheetName = workbook.SheetNames[0];
         const worksheet = workbook.Sheets[sheetName];
-        const jsonData = xlsx.utils.sheet_to_json(worksheet);
+        // Use raw: false to convert all values to strings for consistent parsing
+        // This ensures boolean TRUE/FALSE from Excel become strings "TRUE"/"FALSE"
+        const jsonData = xlsx.utils.sheet_to_json(worksheet, { raw: false, defval: null });
         
         return jsonData.map((row: any) => ({
           name: row['Product Name'] || row.name,
           // SKU will be auto-generated, not from file
           category: row['Category'] || row.category,
+          company: row['Company'] || row.company,
           uomId: row['UOM'] || row.uom || 'pcs',
           reorderLevel: parseFloat(row['Reorder Level'] || row.reorderLevel || '0'),
           description: row['Description'] || row.description,
@@ -1274,15 +1534,24 @@ export class ProductsService {
           sellingPrice: parseFloat(row['Selling Price'] || row.sellingPrice || '0'),
           minStock: parseInt(row['Min Stock'] || row.minStock || '0'),
           maxStock: parseInt(row['Max Stock'] || row.maxStock || '0'),
-          isActive: row['Is Active'] === 'true' || row.isActive === true
+          isActive: this.parseBooleanValue(row['Is Active'] ?? row.isActive ?? true)
         }));
       } else {
         throw new Error('Unsupported file format');
       }
     } finally {
-      // Clean up temp file
-      if (fs.existsSync(tempPath)) {
-        fs.unlinkSync(tempPath);
+      // Clean up temp file (only if we created it from buffer)
+      // Multer will handle cleanup for files it created via diskStorage
+      if (createdFromBuffer && tempPath) {
+        try {
+          if (fs.existsSync(tempPath)) {
+            fs.unlinkSync(tempPath);
+            this.logger.debug(`Cleaned up temp file: ${tempPath}`);
+          }
+        } catch (error) {
+          // Ignore cleanup errors to prevent test failures
+          this.logger.warn(`Failed to cleanup temp file: ${tempPath}`, error);
+        }
       }
     }
   }

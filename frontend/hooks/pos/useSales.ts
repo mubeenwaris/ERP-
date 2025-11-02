@@ -28,6 +28,11 @@ export const useSales = () => {
   const [receiptCartItems, setReceiptCartItems] = useState<CartItem[]>([]);
   const [receiptTotals, setReceiptTotals] = useState<any>(null);
 
+  // Helper function to round monetary values to 2 decimal places
+  const roundToTwoDecimals = (value: number): number => {
+    return Math.round(value * 100) / 100;
+  };
+
   const processPayment = async (
     cartItems: CartItem[],
     selectedCustomer: Customer | null,
@@ -111,39 +116,81 @@ export const useSales = () => {
         selectedLocation
       });
 
-      // Prepare sale data
-      const saleData: SaleData = {
+      // Round all monetary values to 2 decimal places to match backend validation
+      const roundedAmountPaid = roundToTwoDecimals(amountPaid);
+      const roundedTotalAmount = roundToTwoDecimals(totalAmount);
+      const roundedTaxRate = roundToTwoDecimals(taxRate || 0);
+
+      // Prepare sale data - clean up undefined values
+      const saleData: any = {
         saleType: 'RETAIL',
-        customerId: selectedCustomer?.id || undefined,
         locationId: selectedLocation.id,
-        items: cartItems.map(item => ({
-          productId: item.productId || undefined,
-          itemType: item.itemType,
-          itemName: item.itemName,
-          sku: item.sku || undefined,
-          barcode: item.barcode || undefined,
-          quantity: item.quantity,
-          unitPrice: item.unitPrice,
-          costPrice: 0, // We don't have cost price in frontend
-          itemTaxRate: taxRate,
-          itemDiscountType: 'PERCENTAGE',
-          itemDiscountRate: 0,
-          notes: ''
-        })),
-        payments: amountPaid > 0 ? [{
-          paymentMethod: paymentMethod,
-          amount: amountPaid,
-          referenceNumber: paymentMethod === 'CARD' ? 'CARD' + Date.now().toString().slice(-4) : undefined,
-          notes: saleNotes
-        }] : [],
-        taxRate: taxRate,
-        discountType: discount.type,
-        discountValue: discount.value,
-        notes: saleNotes,
-        isCreditSale: isCreditSale,
-        amountPaid: amountPaid,
-        totalAmount: totalAmount
+        items: cartItems.map(item => {
+          const saleItem: any = {
+            itemType: item.itemType,
+            itemName: item.itemName,
+            quantity: item.quantity,
+            unitPrice: roundToTwoDecimals(item.unitPrice), // Round unit price
+            itemTaxRate: roundedTaxRate,
+            itemDiscountType: 'PERCENTAGE',
+            itemDiscountRate: 0,
+            costPrice: 0 // Default cost price (we don't have cost price in frontend)
+          };
+          
+          // Only include optional fields if they have values
+          if (item.productId) saleItem.productId = item.productId;
+          if (item.sku) saleItem.sku = item.sku;
+          if (item.barcode) saleItem.barcode = item.barcode;
+          // Notes is optional, omit if empty
+          
+          return saleItem;
+        }),
+        taxRate: roundedTaxRate
       };
+
+      // Only include customerId if customer is selected
+      if (selectedCustomer?.id) {
+        saleData.customerId = selectedCustomer.id;
+      }
+
+      // Include payments only if amountPaid > 0
+      if (roundedAmountPaid > 0) {
+        saleData.payments = [{
+          paymentMethod: paymentMethod,
+          amount: roundedAmountPaid // Use rounded amount
+        }];
+        
+        // Only include optional payment fields if they have values
+        const payment = saleData.payments[0];
+        if (paymentMethod === 'CARD') {
+          payment.referenceNumber = 'CARD' + Date.now().toString().slice(-4);
+        }
+        if (saleNotes && saleNotes.trim()) {
+          payment.notes = saleNotes;
+        }
+      }
+
+      // Include discount fields if discount is configured (even if value is 0)
+      if (discount && discount.type) {
+        saleData.discountType = discount.type;
+        saleData.discountValue = roundToTwoDecimals(discount.value || 0); // Round discount value
+      }
+
+      // Include notes only if provided
+      if (saleNotes && saleNotes.trim()) {
+        saleData.notes = saleNotes;
+      }
+
+      // Include credit sale flag and amounts if needed (all rounded to 2 decimals)
+      if (isCreditSale) {
+        saleData.isCreditSale = true;
+      }
+      if (roundedAmountPaid > 0) {
+        saleData.amountPaid = roundedAmountPaid;
+      }
+      if (roundedTotalAmount > 0) {
+        saleData.totalAmount = roundedTotalAmount;
+      }
 
       console.log('Creating sale with data:', saleData);
 
@@ -167,10 +214,19 @@ export const useSales = () => {
       console.error('Error creating sale:', error);
       console.error('Error response:', error.response?.data);
       console.error('Error status:', error.response?.status);
+      console.error('Full error:', JSON.stringify(error.response?.data, null, 2));
       
       let errorMessage = 'Failed to complete sale';
       
-      if (error.response?.data?.message) {
+      // Handle validation errors
+      if (error.response?.data?.details?.message) {
+        const validationErrors = error.response.data.details.message;
+        if (Array.isArray(validationErrors)) {
+          errorMessage = validationErrors.join(', ');
+        } else if (typeof validationErrors === 'string') {
+          errorMessage = validationErrors;
+        }
+      } else if (error.response?.data?.message) {
         errorMessage = error.response.data.message;
       } else if (error.response?.data?.error) {
         errorMessage = error.response.data.error;
@@ -178,7 +234,7 @@ export const useSales = () => {
         errorMessage = error.message;
       }
       
-      toast.error(`Sale failed: ${errorMessage}`);
+      toast.error(`Sale failed: ${errorMessage}`, { duration: 5000 });
       throw error;
     } finally {
       setIsCompletingSale(false);

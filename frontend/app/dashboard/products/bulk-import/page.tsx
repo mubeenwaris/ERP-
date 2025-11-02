@@ -19,6 +19,7 @@ interface ImportProduct {
   name: string
   sku: string
   category?: string
+  company?: string
   uomId: string
   reorderLevel: number
   description?: string
@@ -263,7 +264,7 @@ export default function BulkImportPage() {
               <p>• Follow the template structure for best results</p>
               <p>• Required fields: Product Name, UOM (see UOM Reference sheet)</p>
               <p>• SKU will be auto-generated automatically</p>
-              <p>• Check UOM Reference and Category Reference sheets for valid options</p>
+              <p>• Check UOM Reference, Category Reference, and Company Reference sheets for valid options</p>
             </div>
           </div>
         </CardContent>
@@ -455,6 +456,7 @@ export default function BulkImportPage() {
                     <TableHead>Name</TableHead>
                     <TableHead>SKU</TableHead>
                     <TableHead>Category</TableHead>
+                    <TableHead>Company</TableHead>
                     <TableHead>UOM</TableHead>
                     <TableHead>Cost Price</TableHead>
                     <TableHead>Selling Price</TableHead>
@@ -468,6 +470,7 @@ export default function BulkImportPage() {
                         Auto-generated
                       </TableCell>
                       <TableCell>{product.category || 'N/A'}</TableCell>
+                      <TableCell>{product.company || 'N/A'}</TableCell>
                       <TableCell>{product.uomId}</TableCell>
                       <TableCell>{product.costPrice ? `$${product.costPrice}` : 'N/A'}</TableCell>
                       <TableCell>{product.sellingPrice ? `$${product.sellingPrice}` : 'N/A'}</TableCell>

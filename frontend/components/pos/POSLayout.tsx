@@ -3,11 +3,14 @@
 import { useState, useEffect } from 'react';
 import { toast } from 'react-hot-toast';
 import { Card, CardContent } from '@/components/ui/card';
+import { AlertTriangle, X } from 'lucide-react';
+import { apiClient } from '@/lib/api-client';
 import { useProducts } from '@/hooks/pos/useProducts';
 import { useCart } from '@/hooks/pos/useCart';
 import { useCustomers } from '@/hooks/pos/useCustomers';
 import { useLocations } from '@/hooks/pos/useLocations';
 import { useSales } from '@/hooks/pos/useSales';
+import { useHeldInvoices, HeldInvoice } from '@/hooks/pos/useHeldInvoices';
 import ProductSearch from './ProductSearch';
 import ServiceForm from './ServiceForm';
 import ProductList from './ProductList';
@@ -17,6 +20,9 @@ import CartItems from './CartItems';
 import OrderSummary from './OrderSummary';
 import PaymentModal from './PaymentModal';
 import ReceiptPreviewModal from './ReceiptPreviewModal';
+import HoldInvoiceModal from './HoldInvoiceModal';
+import HeldInvoicesListModal from './HeldInvoicesListModal';
+import POSHeader from './POSHeader';
 import { Product } from '@/hooks/pos/useProducts';
 import { CartItem } from '@/hooks/pos/useCart';
 import { BiltyFormData } from '@/types/pos';
@@ -25,12 +31,16 @@ interface POSLayoutProps {
   selectedLocation: any;
   onLocationSwitch: () => void;
   onNavigateToDashboard: () => void;
+  onHoldInvoice?: () => void;
+  onViewHeldInvoices?: () => void;
 }
 
 export default function POSLayout({ 
   selectedLocation, 
   onLocationSwitch, 
-  onNavigateToDashboard 
+  onNavigateToDashboard,
+  onHoldInvoice: onHoldInvoiceProp,
+  onViewHeldInvoices: onViewHeldInvoicesProp,
 }: POSLayoutProps) {
   // Hooks
   const {
@@ -110,8 +120,57 @@ export default function POSLayout({
     freightCharges: 0,
     labourExpense: 0
   });
+  const [isCashRegisterOpen, setIsCashRegisterOpen] = useState<boolean | null>(null);
+  const [showCashWarning, setShowCashWarning] = useState(true);
+  const [isCheckingCash, setIsCheckingCash] = useState(false);
+  const [showHoldInvoiceModal, setShowHoldInvoiceModal] = useState(false);
+  const [showHeldInvoicesListModal, setShowHeldInvoicesListModal] = useState(false);
+
+  const { holdInvoice } = useHeldInvoices();
 
   const PRODUCTS_PER_PAGE = 20;
+
+  // Check if cash register is open for selected location
+  useEffect(() => {
+    const checkCashRegister = async () => {
+      if (!selectedLocation?.id) {
+        setIsCashRegisterOpen(null);
+        return;
+      }
+
+      try {
+        setIsCheckingCash(true);
+        const response = await apiClient.get(`/cash-in-hand/current-balance/${selectedLocation.id}`);
+        const cashInHand = response.data?.cashInHand;
+        
+        if (cashInHand) {
+          // Check if record is for today and status is OPEN
+          const today = new Date();
+          const recordDate = new Date(cashInHand.date);
+          today.setHours(0, 0, 0, 0);
+          recordDate.setHours(0, 0, 0, 0);
+          
+          const isToday = recordDate.getTime() === today.getTime();
+          setIsCashRegisterOpen(isToday && cashInHand.status === 'OPEN');
+        } else {
+          setIsCashRegisterOpen(false);
+        }
+      } catch (error: any) {
+        // 404 means no cash in hand record exists (not opened)
+        if (error.response?.status === 404) {
+          setIsCashRegisterOpen(false);
+        } else {
+          console.error('Error checking cash register:', error);
+          // Default to false to show warning
+          setIsCashRegisterOpen(false);
+        }
+      } finally {
+        setIsCheckingCash(false);
+      }
+    };
+
+    checkCashRegister();
+  }, [selectedLocation?.id]);
 
   // Load products when location changes
   useEffect(() => {
@@ -365,8 +424,178 @@ export default function POSLayout({
     }
   };
 
+  // Hold Invoice handlers
+  const handleHoldInvoice = async (data: { name?: string; notes?: string }) => {
+    if (!selectedLocation?.id) {
+      toast.error('Please select a location');
+      return;
+    }
+
+    if (cartItems.length === 0) {
+      toast.error('Cannot hold an empty invoice');
+      return;
+    }
+
+    try {
+      // Map cart items to the format expected by the backend
+      // Only send the fields that the backend expects, not the calculated frontend-only fields
+      const mappedItems = cartItems.map(item => ({
+        productId: item.productId,
+        itemType: item.itemType,
+        itemName: item.itemName,
+        sku: item.sku,
+        barcode: item.barcode,
+        quantity: item.quantity,
+        unitPrice: item.unitPrice,
+        itemDiscountAmount: item.itemDiscountAmount || 0,
+        itemTaxAmount: item.itemTaxAmount || 0,
+      })) as any; // Cast to any since backend DTO has different structure than CartItem
+
+      await holdInvoice({
+        locationId: selectedLocation.id,
+        customerId: selectedCustomer?.id,
+        name: data.name || undefined,
+        items: mappedItems,
+        subtotal,
+        taxRate,
+        taxAmount,
+        discountType: discount.type || undefined,
+        discountValue: discount.value || undefined,
+        discountAmount: saleDiscount || 0,
+        totalAmount,
+        biltyAddress: biltyData.address || undefined,
+        biltyContact: biltyData.contact || undefined,
+        labourExpense: biltyData.labourExpense || undefined,
+        freightCharges: biltyData.freightCharges || undefined,
+        notes: data.notes || undefined,
+      });
+
+      // Clear cart after holding
+      clearCart();
+      setSelectedCustomer(null);
+      setBiltyData({
+        address: '',
+        contact: '',
+        labour: undefined,
+        freightCharges: 0,
+        labourExpense: 0
+      });
+    } catch (error) {
+      console.error('Failed to hold invoice:', error);
+    }
+  };
+
+  const handleRestoreHeldInvoice = (heldInvoice: HeldInvoice) => {
+    try {
+      // Map held invoice items to CartItem format
+      // Calculate missing fields (lineSubtotal, lineTotal, id)
+      const restoredItems = heldInvoice.items.map((item: any, index: number) => {
+        const unitPrice = Number(item.unitPrice) || 0;
+        const quantity = Number(item.quantity) || 0;
+        const itemDiscountAmount = Number(item.itemDiscountAmount) || 0;
+        const itemTaxAmount = Number(item.itemTaxAmount) || 0;
+        
+        // Calculate lineSubtotal (quantity * unitPrice)
+        const lineSubtotal = unitPrice * quantity;
+        
+        // Calculate lineTotal (lineSubtotal - discount + tax)
+        const lineTotal = lineSubtotal - itemDiscountAmount + itemTaxAmount;
+        
+        return {
+          id: item.id || `restored_${Date.now()}_${index}`,
+          productId: item.productId,
+          itemType: item.itemType,
+          itemName: item.itemName,
+          sku: item.sku,
+          barcode: item.barcode,
+          quantity: quantity,
+          unitPrice: unitPrice,
+          lineSubtotal: lineSubtotal,
+          itemTaxAmount: itemTaxAmount,
+          itemDiscountAmount: itemDiscountAmount,
+          lineTotal: lineTotal,
+        };
+      });
+      
+      // Restore items to cart
+      setCartItems(restoredItems);
+      
+      // Restore customer if available
+      if (heldInvoice.customer) {
+        setSelectedCustomer(heldInvoice.customer);
+      }
+
+      // Restore discount
+      setDiscount({
+        type: (heldInvoice.discountType as any) || 'PERCENTAGE',
+        value: Number(heldInvoice.discountValue || 0),
+        amount: Number(heldInvoice.discountAmount || 0),
+      });
+
+      // Restore tax rate
+      setTaxRate(Number(heldInvoice.taxRate || 0));
+
+      // Restore bilty data
+      if (heldInvoice.biltyAddress || heldInvoice.biltyContact) {
+        setBiltyData({
+          address: heldInvoice.biltyAddress || '',
+          contact: heldInvoice.biltyContact || '',
+          labour: undefined,
+          freightCharges: heldInvoice.freightCharges || 0,
+          labourExpense: heldInvoice.labourExpense || 0,
+        });
+      }
+
+      toast.success('Invoice restored to cart!');
+    } catch (error) {
+      console.error('Failed to restore invoice:', error);
+      toast.error('Failed to restore invoice');
+    }
+  };
+
   return (
+    <div className="relative">
+      <POSHeader
+        selectedLocation={selectedLocation}
+        onLocationSwitch={onLocationSwitch}
+        onNavigateToDashboard={onNavigateToDashboard}
+        onHoldInvoice={() => {
+          console.log('Hold Invoice clicked, opening modal');
+          setShowHoldInvoiceModal(true);
+        }}
+        onViewHeldInvoices={() => {
+          console.log('View Held Invoices clicked, opening modal');
+          setShowHeldInvoicesListModal(true);
+        }}
+      />
     <div className="p-2 relative">
+      {/* Cash Register Warning Banner */}
+      {selectedLocation && isCashRegisterOpen === false && showCashWarning && (
+        <div className="mb-2 bg-yellow-50 border-l-4 border-yellow-400 p-4 rounded-md relative">
+          <div className="flex items-start">
+            <AlertTriangle className="h-5 w-5 text-yellow-600 mr-3 mt-0.5 flex-shrink-0" />
+            <div className="flex-1">
+              <h3 className="text-sm font-semibold text-yellow-800 mb-1">
+                Cash Register Not Opened
+              </h3>
+              <p className="text-sm text-yellow-700">
+                The cash register has not been opened for today at <strong>{selectedLocation.name}</strong>. 
+                You can still make sales, and all cash transactions will be tracked. 
+                When you open the cash register later, the system will automatically adjust the opening balance 
+                to account for any sales already made.
+              </p>
+            </div>
+            <button
+              onClick={() => setShowCashWarning(false)}
+              className="ml-4 text-yellow-600 hover:text-yellow-800 flex-shrink-0"
+              aria-label="Dismiss warning"
+            >
+              <X className="h-5 w-5" />
+            </button>
+          </div>
+        </div>
+      )}
+
       {/* Loading Overlay */}
       {isCompletingSale && (
         <div className="absolute inset-0 bg-black bg-opacity-50 flex items-center justify-center z-50">
@@ -514,6 +743,27 @@ export default function POSLayout({
         onPrintReceipt={handlePrintReceipt}
         onGenerateReceipt={handleGenerateReceipt}
       />
+
+      {/* Hold Invoice Modal */}
+      <HoldInvoiceModal
+        isOpen={showHoldInvoiceModal}
+        onClose={() => {
+          console.log('Closing Hold Invoice modal');
+          setShowHoldInvoiceModal(false);
+        }}
+        onConfirm={handleHoldInvoice}
+        cartItemsCount={cartItems.length}
+        totalAmount={totalAmount}
+      />
+
+      {/* Held Invoices List Modal */}
+      <HeldInvoicesListModal
+        isOpen={showHeldInvoicesListModal}
+        onClose={() => setShowHeldInvoicesListModal(false)}
+        locationId={selectedLocation?.id}
+        onRestore={handleRestoreHeldInvoice}
+      />
+      </div>
     </div>
   );
 }

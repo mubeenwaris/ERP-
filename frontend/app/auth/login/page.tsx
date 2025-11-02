@@ -7,7 +7,7 @@ import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
 import { Label } from '@/components/ui/label'
 import { Alert, AlertDescription } from '@/components/ui/alert'
-import { Eye, EyeOff, Package, BarChart3, Users, Shield, ArrowRight, CheckCircle } from 'lucide-react'
+import { Eye, EyeOff, Package, BarChart3, Users, Shield, ArrowRight, CheckCircle, Volume2, VolumeX } from 'lucide-react'
 import Image from 'next/image'
 
 export default function LoginPage() {
@@ -16,7 +16,85 @@ export default function LoginPage() {
   const [isLoading, setIsLoading] = useState(false)
   const [error, setError] = useState('')
   const [showPassword, setShowPassword] = useState(false)
+  const [videoError, setVideoError] = useState(false)
+  const [isMuted, setIsMuted] = useState(true) // Start muted for autoplay compatibility
+  const videoRef = useRef<HTMLVideoElement>(null)
   const router = useRouter()
+
+  // Handle video loading with cache busting
+  useEffect(() => {
+    const video = videoRef.current
+    if (!video) return
+
+    const cacheBuster = `?v=${Date.now()}`
+    
+    // Update source URL with cache busting
+    const source = video.querySelector('source')
+    if (source) {
+      source.setAttribute('src', `/videos/background.mp4${cacheBuster}`)
+    }
+
+    const handleCanPlay = () => {
+      console.log('Video can play:', video.currentSrc)
+      setVideoError(false)
+      video.muted = isMuted
+      video.volume = isMuted ? 0 : 0.5
+      // Ensure it's playing
+      const playPromise = video.play()
+      if (playPromise !== undefined) {
+        playPromise.catch(err => {
+          console.error('Error playing video:', err)
+        })
+      }
+    }
+
+    const handleLoadedData = () => {
+      console.log('Video loaded successfully:', video.currentSrc)
+      setVideoError(false)
+      video.muted = isMuted
+      video.volume = isMuted ? 0 : 0.5
+    }
+
+    const handleError = (e: Event) => {
+      console.log('Video error occurred:', e, video.error)
+      const error = video.error
+      if (error) {
+        console.log('Error details - Code:', error.code, 'Message:', error.message)
+        setVideoError(true)
+      }
+    }
+
+    video.addEventListener('error', handleError)
+    video.addEventListener('canplay', handleCanPlay)
+    video.addEventListener('loadeddata', handleLoadedData)
+
+    // Reload video with new source
+    video.load()
+
+    return () => {
+      video.removeEventListener('error', handleError)
+      video.removeEventListener('canplay', handleCanPlay)
+      video.removeEventListener('loadeddata', handleLoadedData)
+    }
+  }, [isMuted])
+  
+  // Update muted state when isMuted changes
+  useEffect(() => {
+    if (videoRef.current) {
+      videoRef.current.muted = isMuted
+      videoRef.current.volume = isMuted ? 0 : 0.5
+    }
+  }, [isMuted])
+  
+  // Toggle mute/unmute
+  const toggleMute = () => {
+    if (videoRef.current) {
+      const newMutedState = !isMuted
+      setIsMuted(newMutedState)
+      videoRef.current.muted = newMutedState
+      videoRef.current.volume = newMutedState ? 0 : 0.5 // Set to 50% when unmuted
+    }
+  }
 
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault()
@@ -52,18 +130,36 @@ export default function LoginPage() {
       {/* Full Width Video Background */}
       <div className="absolute inset-0 w-full h-full">
         <video
+          ref={videoRef}
           autoPlay
-          muted
+          muted={isMuted}
           loop
           playsInline
           className="w-full h-full object-cover"
+          preload="auto"
         >
           <source src="/videos/background.mp4" type="video/mp4" />
-          {/* Fallback image if video doesn't load */}
-          <div className="w-full h-full bg-gradient-to-br from-blue-600 via-blue-700 to-blue-800"></div>
         </video>
+        {/* Fallback gradient if video doesn't load */}
+        {videoError && (
+          <div className="absolute inset-0 w-full h-full bg-gradient-to-br from-blue-600 via-blue-700 to-blue-800"></div>
+        )}
         {/* Overlay for text readability */}
         <div className="absolute inset-0 bg-black/40"></div>
+        
+        {/* Sound Toggle Button */}
+        <button
+          onClick={toggleMute}
+          className="absolute top-4 right-4 z-20 p-3 rounded-full bg-black/30 hover:bg-black/50 backdrop-blur-sm border border-white/20 transition-all duration-300 group"
+          aria-label={isMuted ? 'Unmute video' : 'Mute video'}
+          title={isMuted ? 'Unmute video' : 'Mute video'}
+        >
+          {isMuted ? (
+            <VolumeX className="w-5 h-5 text-white group-hover:scale-110 transition-transform" />
+          ) : (
+            <Volume2 className="w-5 h-5 text-white group-hover:scale-110 transition-transform" />
+          )}
+        </button>
       </div>
 
       {/* Left Section - Marketing Content */}

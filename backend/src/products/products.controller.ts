@@ -1,4 +1,4 @@
-import { Controller, Get, Post, Body, Patch, Param, Delete, Query, UseGuards, UseInterceptors, UploadedFile, Res, Req } from '@nestjs/common';
+import { Controller, Get, Post, Body, Patch, Param, Delete, Query, UseGuards, UseInterceptors, UploadedFile, Res, Req, ParseIntPipe } from '@nestjs/common';
 import { ApiTags, ApiOperation, ApiResponse, ApiBearerAuth, ApiQuery, ApiConsumes } from '@nestjs/swagger';
 import { FileInterceptor } from '@nestjs/platform-express';
 import { Throttle } from '@nestjs/throttler';
@@ -35,9 +35,15 @@ export class ProductsController {
   @Get()
   @ApiOperation({ summary: 'Get all products' })
   @ApiResponse({ status: 200, description: 'Products retrieved successfully' })
-  findAll(@Query() queryDto: ProductsQueryDto) {
-    const { page, limit, search, category, status, locationId, companyId } = queryDto;
-    const paginationDto = { page, limit };
+  findAll(@Query() queryDto: ProductsQueryDto, @Query('page') rawPage?: string, @Query('limit') rawLimit?: string) {
+    const { search, category, status, locationId, companyId } = queryDto;
+    // Check if page/limit were actually provided in query string (raw values)
+    // If not provided, pass undefined to fetch all products
+    const page = rawPage ? Number(rawPage) : undefined;
+    const limit = rawLimit ? Number(rawLimit) : undefined;
+    const paginationDto = (page !== undefined || limit !== undefined) 
+      ? { page: page ?? 1, limit: limit ?? 100 } 
+      : undefined;
     return this.productsService.findAll(paginationDto, search, category, status, locationId, companyId);
   }
 

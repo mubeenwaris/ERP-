@@ -129,17 +129,25 @@ export default function CreditSalesPage() {
       const creditSalesData = (data.data || []).map((sale: any) => ({
         ...sale,
         outstandingBalance: Number(sale.totalAmount) - Number(sale.amountPaid || 0),
-        customer: {
+        customer: sale.customer ? {
           ...sale.customer,
           balance: Number(sale.customer.balance || 0),
+        } : {
+          id: '',
+          name: 'Walk-in Customer',
+          email: undefined,
+          phone: undefined,
+          balance: 0,
         },
         totalAmount: Number(sale.totalAmount),
         amountPaid: Number(sale.amountPaid || 0),
       })).filter((sale: any) => {
         // Only include sales that have outstanding balance AND are not cancelled/refunded
+        // Also filter out sales without customers (walk-in sales shouldn't be credit sales)
         return sale.outstandingBalance > 0 && 
                sale.status !== 'CANCELLED' && 
-               sale.status !== 'REFUNDED';
+               sale.status !== 'REFUNDED' &&
+               sale.customer && sale.customer.id; // Only include sales with a customer
       });
       
       setCreditSales(creditSalesData);

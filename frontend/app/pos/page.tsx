@@ -7,7 +7,6 @@ import { toast } from 'react-hot-toast';
 import { Button } from '@/components/ui/button';
 import { useLocations } from '@/hooks/pos/useLocations';
 import LocationSelectionModal from '@/components/pos/location-selection-modal';
-import POSHeader from '@/components/pos/POSHeader';
 import POSLayout from '@/components/pos/POSLayout';
 
 export default function POSPage(): JSX.Element {
@@ -28,76 +27,56 @@ export default function POSPage(): JSX.Element {
   const [showLocationModal, setShowLocationModal] = useState(false);
   const [isInitialLoad, setIsInitialLoad] = useState(true);
 
-  // Check for saved location on initial load
+  // Check for new session on initial load
   useEffect(() => {
-    const checkSavedLocation = () => {
-      if (!session?.user) return;
-      
-      // Get current session info
-      const currentSessionEmail = session.user.email;
-      const currentSessionId = session.user.id || session.user.email;
-      
-      console.log('Current session:', { id: currentSessionId, email: currentSessionEmail });
-      
-      // Check if this is a new session (different user or new login)
-      const lastSessionData = sessionStorage.getItem('pos-last-session');
-      console.log('Last session data:', lastSessionData);
-      
-      const isNewSession = !lastSessionData || 
-        lastSessionData !== JSON.stringify({ id: currentSessionId, email: currentSessionEmail });
-      
-      console.log('Is new session:', isNewSession);
-      
-      if (isNewSession) {
-        // New session: clear all location data and show modal
-        console.log('New session detected - clearing location data and showing modal');
-        sessionStorage.removeItem('pos-selected-location');
-        sessionStorage.removeItem('pos-session-id');
-        sessionStorage.removeItem('pos-session-location');
-        sessionStorage.setItem('pos-last-session', JSON.stringify({ 
-          id: currentSessionId, 
-          email: currentSessionEmail 
-        }));
-        setShowLocationModal(true);
-        return;
-      }
-      
-      // Same session: check if we're coming from dashboard (no saved location in this session)
-      const hasLocationInThisSession = sessionStorage.getItem('pos-session-location');
-      console.log('Has location in this session:', hasLocationInThisSession);
-      
-      if (!hasLocationInThisSession) {
-        // First time opening POS in this session - show modal
-        console.log('First time opening POS in this session - showing modal');
-        setShowLocationModal(true);
-        return;
-      }
-      
-      // Same session with saved location: use it
-      const savedLocation = sessionStorage.getItem('pos-selected-location');
-      console.log('Saved location:', savedLocation);
-      
-      if (savedLocation) {
-        try {
-          const location = JSON.parse(savedLocation);
-          console.log('Using saved location:', location);
-          setSelectedLocation(location);
-          setIsInitialLoad(false);
-        } catch (error) {
-          console.error('Error parsing saved location:', error);
-          sessionStorage.removeItem('pos-selected-location');
-          setShowLocationModal(true);
-        }
-      } else {
-        console.log('No saved location - showing modal');
-        setShowLocationModal(true);
-      }
-    };
-
-    if (isInitialLoad && session) {
-      checkSavedLocation();
+    if (!session?.user || !isInitialLoad) return;
+    
+    // Get current session info
+    const currentSessionEmail = session.user.email;
+    const currentSessionId = session.user.id || session.user.email;
+    
+    // Check if this is a new session (different user or new login)
+    const lastSessionData = sessionStorage.getItem('pos-last-session');
+    const isNewSession = !lastSessionData || 
+      lastSessionData !== JSON.stringify({ id: currentSessionId, email: currentSessionEmail });
+    
+    if (isNewSession) {
+      // New session: clear all location data
+      console.log('New session detected - clearing location data');
+      sessionStorage.removeItem('pos-selected-location');
+      sessionStorage.removeItem('pos-session-id');
+      sessionStorage.removeItem('pos-session-location');
+      sessionStorage.setItem('pos-last-session', JSON.stringify({ 
+        id: currentSessionId, 
+        email: currentSessionEmail 
+      }));
+      setSelectedLocation(null);
     }
-  }, [isInitialLoad, session, setSelectedLocation]);
+    
+    setIsInitialLoad(false);
+  }, [isInitialLoad, session]);
+  
+  // Show location modal if no location is selected after locations are loaded
+  useEffect(() => {
+    if (!locationsLoading && !selectedLocation && locations.length > 0) {
+      setShowLocationModal(true);
+    }
+  }, [locationsLoading, selectedLocation, locations]);
+
+  // Validate selected location still exists in loaded locations
+  useEffect(() => {
+    if (!locationsLoading && locations.length > 0 && selectedLocation) {
+      const locationExists = locations.some((loc: any) => loc.id === selectedLocation.id);
+      
+      if (!locationExists) {
+        console.log('⚠️ Selected location no longer exists in database, clearing selection');
+        sessionStorage.removeItem('pos-selected-location');
+        sessionStorage.removeItem('pos-session-location');
+        setSelectedLocation(null);
+        setShowLocationModal(true);
+      }
+    }
+  }, [locations, locationsLoading, selectedLocation, setSelectedLocation]);
 
   // Check if user is admin
   useEffect(() => {
@@ -130,6 +109,7 @@ export default function POSPage(): JSX.Element {
   const handleNavigateToDashboard = () => {
     router.push('/dashboard');
   };
+
 
   // Show loading while checking session
   if (session === undefined) {
@@ -203,11 +183,6 @@ export default function POSPage(): JSX.Element {
         onClose={handleLocationModalClose}
       />
       <div className="h-screen w-full bg-gray-900">
-        <POSHeader
-          selectedLocation={selectedLocation}
-          onLocationSwitch={handleLocationSwitch}
-          onNavigateToDashboard={handleNavigateToDashboard}
-        />
         <POSLayout
           selectedLocation={selectedLocation}
           onLocationSwitch={handleLocationSwitch}
