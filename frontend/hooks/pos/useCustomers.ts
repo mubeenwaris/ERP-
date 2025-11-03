@@ -59,6 +59,20 @@ export const useCustomers = () => {
     }
   };
 
+  const searchCustomers = async (query: string): Promise<Customer[]> => {
+    if (!query || query.length < 2) {
+      return [];
+    }
+
+    try {
+      const response = await apiClient.get(`/customers/search?q=${encodeURIComponent(query)}`);
+      return response.data || [];
+    } catch (error) {
+      console.error('Error searching customers:', error);
+      return [];
+    }
+  };
+
   useEffect(() => {
     loadCustomers();
   }, []);
@@ -69,7 +83,8 @@ export const useCustomers = () => {
     setSelectedCustomer,
     isLoading,
     loadCustomers,
-    createCustomer
+    createCustomer,
+    searchCustomers
   };
 };
 

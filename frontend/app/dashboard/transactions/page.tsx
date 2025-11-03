@@ -18,11 +18,21 @@ export default function TransactionsPage() {
     queryFn: () => apiClient.get('/stock/transactions').then(res => res.data),
   })
 
+  // Helper to get display type (SALE for POS sales, otherwise original type)
+  const getDisplayType = (transaction: any): string => {
+    // If transaction has saleId or remarks contain "POS Sale", it's a SALE
+    if (transaction.saleId || (transaction.remarks && transaction.remarks.includes('POS Sale'))) {
+      return 'SALE'
+    }
+    return transaction.type
+  }
+
   const getTransactionIcon = (type: string) => {
     switch (type) {
       case 'RECEIPT':
         return <ArrowDown className="h-4 w-4 text-green-600" />
       case 'ISSUE':
+      case 'SALE':
         return <ArrowUp className="h-4 w-4 text-red-600" />
       case 'TRANSFER':
         return <ArrowUpDown className="h-4 w-4 text-blue-600" />
@@ -38,6 +48,7 @@ export default function TransactionsPage() {
       case 'RECEIPT':
         return 'text-green-600 bg-green-100'
       case 'ISSUE':
+      case 'SALE':
         return 'text-red-600 bg-red-100'
       case 'TRANSFER':
         return 'text-blue-600 bg-blue-100'
@@ -88,18 +99,20 @@ export default function TransactionsPage() {
         </CardHeader>
         <CardContent>
           <div className="space-y-4">
-            {(transactions?.data || transactions || [])?.map((transaction: any) => (
+            {(transactions?.data || transactions || [])?.map((transaction: any) => {
+              const displayType = getDisplayType(transaction)
+              return (
               <div key={transaction.id} className="border rounded-lg p-4">
                 <div className="flex items-center justify-between">
                   <div className="flex items-center gap-3">
-                    <div className={`p-2 rounded-full ${getTransactionColor(transaction.type)}`}>
-                      {getTransactionIcon(transaction.type)}
+                    <div className={`p-2 rounded-full ${getTransactionColor(displayType)}`}>
+                      {getTransactionIcon(displayType)}
                     </div>
                     <div>
                       <div className="flex items-center gap-2">
                         <span className="font-medium">{transaction.product.name}</span>
-                        <span className={`px-2 py-1 text-xs rounded-full ${getTransactionColor(transaction.type)}`}>
-                          {transaction.type}
+                        <span className={`px-2 py-1 text-xs rounded-full ${getTransactionColor(displayType)}`}>
+                          {displayType}
                         </span>
                       </div>
                       <div className="text-sm text-gray-300">
@@ -144,7 +157,8 @@ export default function TransactionsPage() {
                   </Button>
                 </div>
               </div>
-            ))}
+            )
+            })}
           </div>
 
           {(transactions?.data || transactions || [])?.length === 0 && (

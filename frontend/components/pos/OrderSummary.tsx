@@ -1,5 +1,6 @@
 'use client';
 
+import { useState, useEffect } from 'react';
 import { Input } from '@/components/ui/input';
 import { Button } from '@/components/ui/button';
 import { Discount } from '@/hooks/pos/useCart';
@@ -29,6 +30,23 @@ export default function OrderSummary({
   isCompletingSale,
   cartItemsCount
 }: OrderSummaryProps) {
+  // Local state for tax input - start empty like discount field
+  const [localTaxRate, setLocalTaxRate] = useState<string>(taxRate > 0 ? taxRate.toString() : '');
+
+  // Sync local state when prop changes (but not during user input)
+  useEffect(() => {
+    // If taxRate is 0, show empty string (like discount field)
+    if (taxRate === 0) {
+      setLocalTaxRate('');
+    } else {
+      // Only update if the displayed value is different from taxRate
+      const currentValue = localTaxRate === '' ? 0 : parseFloat(localTaxRate);
+      if (isNaN(currentValue) || currentValue !== taxRate) {
+        setLocalTaxRate(taxRate.toString());
+      }
+    }
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [taxRate]);
   return (
     <div className="space-y-2">
       <div className="flex justify-between">
@@ -100,10 +118,40 @@ export default function OrderSummary({
           <Input 
             type="number" 
             className="w-12 text-right text-xs [appearance:textfield] [&::-webkit-outer-spin-button]:appearance-none [&::-webkit-inner-spin-button]:appearance-none" 
-            value={taxRate || ''}
+            placeholder="0"
+            value={localTaxRate}
             onChange={(e) => {
-              const value = e.target.value === '' ? 0 : parseFloat(e.target.value) || 0;
-              onTaxRateChange(value);
+              const inputValue = e.target.value;
+              // Update local state immediately for responsive UI
+              setLocalTaxRate(inputValue);
+              
+              // Parse and validate the value
+              if (inputValue === '' || inputValue === '-') {
+                // Allow empty - set tax rate to 0 (like discount field)
+                onTaxRateChange(0);
+                return;
+              }
+              
+              const parsedValue = parseFloat(inputValue);
+              // Only update parent state if it's a valid number and within range
+              if (!isNaN(parsedValue) && parsedValue >= 0 && parsedValue <= 100) {
+                onTaxRateChange(parsedValue);
+              }
+            }}
+            onBlur={(e) => {
+              // On blur, ensure we have a valid value
+              const inputValue = e.target.value.trim();
+              if (inputValue === '' || isNaN(parseFloat(inputValue)) || parseFloat(inputValue) < 0) {
+                // Allow empty - set tax rate to 0 (like discount field)
+                onTaxRateChange(0);
+                setLocalTaxRate('');
+              } else {
+                // Ensure the value is within valid range
+                const parsedValue = parseFloat(inputValue);
+                const finalValue = parsedValue > 100 ? 100 : parsedValue;
+                onTaxRateChange(finalValue);
+                setLocalTaxRate(finalValue.toString());
+              }
             }}
             onKeyDown={(e) => {
               // Allow backspace, delete, arrow keys, and number keys
@@ -121,7 +169,9 @@ export default function OrderSummary({
           />
           <span className="text-xs text-gray-900">%</span>
         </div>
-        <span className="text-xs text-gray-900">${Number(taxAmount || 0).toFixed(2)}</span>
+        <span className="text-xs text-gray-900">
+          {taxAmount > 0 ? `$${Number(taxAmount || 0).toFixed(2)}` : '$0.00'}
+        </span>
       </div>
       
       <div className="border-t border-gray-300 pt-2">

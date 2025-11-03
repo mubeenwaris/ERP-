@@ -100,7 +100,7 @@ const navigation = [
   },
   { name: 'Locations', href: '/dashboard/locations', icon: MapPin },
   { name: 'Stock Balances', href: '/dashboard/balances', icon: ClipboardList },
-  { name: 'Transactions', href: '/dashboard/transactions', icon: ArrowLeftRight },
+  { name: 'Stock Transactions', href: '/dashboard/transactions', icon: ArrowLeftRight },
   { name: 'Stocktake', href: '/dashboard/stocktake', icon: ClipboardList },
   { name: 'Reorder Alerts', href: '/dashboard/reorder', icon: AlertTriangle },
   { name: 'Audit Logs', href: '/dashboard/audit', icon: FileText },

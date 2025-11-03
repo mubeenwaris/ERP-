@@ -28,6 +28,7 @@
     "db:clear": "ts-node scripts/clear-db.ts",
     "db:clear-safe": "ts-node scripts/clear-db-safe.ts",
     "db:clear-keep-users": "ts-node scripts/clear-db-keep-users.ts",
+    "db:clear-keep-users-fast": "ts-node scripts/clear-db-keep-users-fast.ts",
     "db:clear-cash": "ts-node scripts/clear-cash-in-hand.ts",
     "fix:cash-opening": "ts-node scripts/fix-cash-opening-balance.ts",
     "fix:cash-direct": "ts-node scripts/fix-cash-opening-direct.ts",

@@ -17,6 +17,8 @@ interface CartItemsProps {
   onQuantityEditKeyDown: (e: React.KeyboardEvent<HTMLInputElement>, itemId: string) => void;
   getProductStockQuantity?: (product: any) => number;
   products?: any[];
+  onUpdateUnitPrice?: (itemId: string, unitPrice: number) => void;
+  onUpdateItemDiscount?: (itemId: string, discountAmount: number) => void;
 }
 
 export default function CartItems({
@@ -29,21 +31,36 @@ export default function CartItems({
   onQuantityEditBlur,
   onQuantityEditKeyDown,
   getProductStockQuantity,
-  products
+  products,
+  onUpdateUnitPrice,
+  onUpdateItemDiscount
 }: CartItemsProps) {
+  // State for editing unit prices and discounts
+  const [editingUnitPrices, setEditingUnitPrices] = useState<{[key: string]: string}>({});
+  const [editingDiscounts, setEditingDiscounts] = useState<{[key: string]: string}>({});
   return (
-    <div className="h-80 overflow-auto">
-      <table className="w-full border-collapse">
+    <div className="h-80 overflow-y-auto overflow-x-hidden">
+      <table className="w-full border-collapse table-fixed">
+        <colgroup>
+          <col className="w-[20%]" />
+          <col className="w-[10%]" />
+          <col className="w-[12%]" />
+          <col className="w-[12%]" />
+          <col className="w-[10%]" />
+          <col className="w-[8%]" />
+          <col className="w-[10%]" />
+          <col className="w-[8%]" />
+        </colgroup>
         <thead>
           <tr className="border-b-2 border-gray-300 bg-gray-50">
-            <th className="text-left py-2 px-2 text-xs text-gray-900 font-semibold border-r border-gray-200">Item Name</th>
-            <th className="text-center py-2 px-2 text-xs text-gray-900 font-semibold border-r border-gray-200">QTY</th>
-            <th className="text-right py-2 px-2 text-xs text-gray-900 font-semibold border-r border-gray-200">Discount</th>
-            <th className="text-right py-2 px-2 text-xs text-gray-900 font-semibold border-r border-gray-200">Unit Price</th>
-            <th className="text-right py-2 px-2 text-xs text-gray-900 font-semibold border-r border-gray-200">Subtotal</th>
-            <th className="text-right py-2 px-2 text-xs text-gray-900 font-semibold border-r border-gray-200">Tax</th>
-            <th className="text-right py-2 px-2 text-xs text-gray-900 font-semibold border-r border-gray-200">Total</th>
-            <th className="text-center py-2 px-2 text-xs text-gray-900 font-semibold">Action</th>
+            <th className="text-left py-1.5 px-1.5 text-xs text-gray-900 font-semibold border-r border-gray-200">Item Name</th>
+            <th className="text-center py-1.5 px-1.5 text-xs text-gray-900 font-semibold border-r border-gray-200">QTY</th>
+            <th className="text-right py-1.5 px-1.5 text-xs text-gray-900 font-semibold border-r border-gray-200">Discount</th>
+            <th className="text-right py-1.5 px-1.5 text-xs text-gray-900 font-semibold border-r border-gray-200">Unit Price</th>
+            <th className="text-right py-1.5 px-1.5 text-xs text-gray-900 font-semibold border-r border-gray-200">Subtotal</th>
+            <th className="text-right py-1.5 px-1.5 text-xs text-gray-900 font-semibold border-r border-gray-200">Tax</th>
+            <th className="text-right py-1.5 px-1.5 text-xs text-gray-900 font-semibold border-r border-gray-200">Total</th>
+            <th className="text-center py-1.5 px-1.5 text-xs text-gray-900 font-semibold">Action</th>
           </tr>
         </thead>
         <tbody>
@@ -62,21 +79,21 @@ export default function CartItems({
             
             return (
             <tr key={item.id} className="border-b border-gray-200 hover:bg-gray-50">
-              <td className="py-2 px-2 text-xs text-gray-900 border-r border-gray-200 font-medium">
-                {item.itemName}
+              <td className="py-1.5 px-1.5 text-xs text-gray-900 border-r border-gray-200 font-medium truncate">
+                <div className="truncate" title={item.itemName}>{item.itemName}</div>
                 {availableStock !== null && (
-                  <div className="text-xs text-gray-500 mt-1">
+                  <div className="text-[10px] text-gray-500 mt-0.5">
                     Stock: {availableStock}
                   </div>
                 )}
               </td>
-              <td className="py-2 px-2 text-center border-r border-gray-200">
-                <div className="flex items-center justify-center space-x-1">
+              <td className="py-1.5 px-1.5 text-center border-r border-gray-200">
+                <div className="flex items-center justify-center space-x-0.5">
                   <Button
                     size="sm"
                     variant="outline"
                     onClick={() => onUpdateQuantity(item.id, item.quantity - 1)}
-                    className="h-5 w-5 p-0 border-gray-300 hover:bg-gray-100"
+                    className="h-4 w-4 p-0 border-gray-300 hover:bg-gray-100"
                   >
                     <Minus className="h-2 w-2" />
                   </Button>
@@ -87,7 +104,7 @@ export default function CartItems({
                     onFocus={() => onQuantityEditFocus(item.id, item.quantity.toString())}
                     onBlur={() => onQuantityEditBlur(item.id, editingQuantities[item.id] || item.quantity.toString())}
                     onKeyDown={(e) => onQuantityEditKeyDown(e, item.id)}
-                    className="w-12 h-6 text-center text-xs border-gray-300 focus:border-blue-500 focus:ring-1 focus:ring-blue-500 [appearance:textfield] [&::-webkit-outer-spin-button]:appearance-none [&::-webkit-inner-spin-button]:appearance-none"
+                    className="w-10 h-5 text-center text-[10px] border-gray-300 focus:border-blue-500 focus:ring-1 focus:ring-blue-500 [appearance:textfield] [&::-webkit-outer-spin-button]:appearance-none [&::-webkit-inner-spin-button]:appearance-none"
                     min="1"
                     max={availableStock || undefined}
                   />
@@ -96,7 +113,7 @@ export default function CartItems({
                     variant="outline"
                     onClick={() => onUpdateQuantity(item.id, item.quantity + 1)}
                     disabled={isAtStockLimit}
-                    className={`h-5 w-5 p-0 border-gray-300 hover:bg-gray-100 ${
+                    className={`h-4 w-4 p-0 border-gray-300 hover:bg-gray-100 ${
                       isAtStockLimit 
                         ? 'opacity-50 cursor-not-allowed' 
                         : ''
@@ -106,19 +123,102 @@ export default function CartItems({
                   </Button>
                 </div>
               </td>
-              <td className="py-2 px-2 text-right text-xs text-gray-900 border-r border-gray-200">${(item.itemDiscountAmount || 0).toFixed(2)}</td>
-              <td className="py-2 px-2 text-right text-xs text-gray-900 border-r border-gray-200">${Number(item.unitPrice || 0).toFixed(2)}</td>
-              <td className="py-2 px-2 text-right text-xs text-gray-900 border-r border-gray-200">${(item.lineSubtotal || 0).toFixed(2)}</td>
-              <td className="py-2 px-2 text-right text-xs text-gray-900 border-r border-gray-200">${(item.itemTaxAmount || 0).toFixed(2)}</td>
-              <td className="py-2 px-2 text-right text-xs text-gray-900 border-r border-gray-200 font-semibold">${(item.lineTotal || 0).toFixed(2)}</td>
-              <td className="py-2 px-2 text-center">
+              <td className="py-1.5 px-1.5 text-right border-r border-gray-200">
+                {onUpdateItemDiscount ? (
+                  <div className="flex items-center justify-end space-x-0.5">
+                    <span className="text-[10px] text-gray-500">$</span>
+                    <Input
+                      type="number"
+                      value={editingDiscounts[item.id] !== undefined ? editingDiscounts[item.id] : (item.itemDiscountAmount || 0).toFixed(2)}
+                      onChange={(e) => {
+                        const value = e.target.value;
+                        setEditingDiscounts(prev => ({ ...prev, [item.id]: value }));
+                      }}
+                      onFocus={() => {
+                        setEditingDiscounts(prev => ({ ...prev, [item.id]: (item.itemDiscountAmount || 0).toFixed(2) }));
+                      }}
+                      onBlur={(e) => {
+                        const value = parseFloat(e.target.value);
+                        if (!isNaN(value) && value >= 0 && onUpdateItemDiscount) {
+                          onUpdateItemDiscount(item.id, value);
+                        } else if (isNaN(value) || value < 0) {
+                          // Reset to 0 if invalid
+                          onUpdateItemDiscount(item.id, 0);
+                        }
+                        setEditingDiscounts(prev => {
+                          const newState = { ...prev };
+                          delete newState[item.id];
+                          return newState;
+                        });
+                      }}
+                      onKeyDown={(e) => {
+                        if (e.key === 'Enter') {
+                          e.currentTarget.blur();
+                        }
+                      }}
+                      className="w-12 h-5 text-right text-[10px] border-gray-300 focus:border-blue-500 focus:ring-1 focus:ring-blue-500 [appearance:textfield] [&::-webkit-outer-spin-button]:appearance-none [&::-webkit-inner-spin-button]:appearance-none"
+                      min="0"
+                      step="0.01"
+                    />
+                  </div>
+                ) : (
+                  <span className="text-xs text-gray-900">${(item.itemDiscountAmount || 0).toFixed(2)}</span>
+                )}
+              </td>
+              <td className="py-1.5 px-1.5 text-right border-r border-gray-200">
+                {onUpdateUnitPrice ? (
+                  <div className="flex items-center justify-end space-x-0.5">
+                    <span className="text-[10px] text-gray-500">$</span>
+                    <Input
+                      type="number"
+                      value={editingUnitPrices[item.id] !== undefined ? editingUnitPrices[item.id] : Number(item.unitPrice || 0).toFixed(2)}
+                      onChange={(e) => {
+                        const value = e.target.value;
+                        setEditingUnitPrices(prev => ({ ...prev, [item.id]: value }));
+                      }}
+                      onFocus={() => {
+                        setEditingUnitPrices(prev => ({ ...prev, [item.id]: Number(item.unitPrice || 0).toFixed(2) }));
+                      }}
+                      onBlur={(e) => {
+                        const value = parseFloat(e.target.value);
+                        if (!isNaN(value) && value >= 0 && onUpdateUnitPrice) {
+                          onUpdateUnitPrice(item.id, value);
+                        } else if (isNaN(value) || value < 0) {
+                          // Reset to original price if invalid
+                          onUpdateUnitPrice(item.id, item.unitPrice || 0);
+                        }
+                        setEditingUnitPrices(prev => {
+                          const newState = { ...prev };
+                          delete newState[item.id];
+                          return newState;
+                        });
+                      }}
+                      onKeyDown={(e) => {
+                        if (e.key === 'Enter') {
+                          e.currentTarget.blur();
+                        }
+                      }}
+                      className="w-12 h-5 text-right text-[10px] border-gray-300 focus:border-blue-500 focus:ring-1 focus:ring-blue-500 [appearance:textfield] [&::-webkit-outer-spin-button]:appearance-none [&::-webkit-inner-spin-button]:appearance-none"
+                      min="0"
+                      step="0.01"
+                    />
+                  </div>
+                ) : (
+                  <span className="text-xs text-gray-900">${Number(item.unitPrice || 0).toFixed(2)}</span>
+                )}
+              </td>
+              <td className="py-1.5 px-1.5 text-right text-xs text-gray-900 border-r border-gray-200">${(item.lineSubtotal || 0).toFixed(2)}</td>
+              <td className="py-1.5 px-1.5 text-right text-xs text-gray-900 border-r border-gray-200">${(item.itemTaxAmount || 0).toFixed(2)}</td>
+              <td className="py-1.5 px-1.5 text-right text-xs text-gray-900 border-r border-gray-200 font-semibold">${(item.lineTotal || 0).toFixed(2)}</td>
+              <td className="py-1.5 px-1.5 text-center">
                 <Button
                   size="sm"
                   variant="outline"
                   onClick={() => onRemoveItem(item.id)}
                   className="h-5 w-5 p-0 text-red-600 hover:text-red-700 border-red-200 hover:bg-red-50"
+                  title="Delete item"
                 >
-                  <Trash2 className="h-2 w-2" />
+                  <Trash2 className="h-2.5 w-2.5" />
                 </Button>
               </td>
             </tr>
@@ -126,7 +226,7 @@ export default function CartItems({
           })}
           {cartItems.length === 0 && (
             <tr>
-              <td colSpan={7} className="py-8 text-center text-gray-500 border-b border-gray-200">
+              <td colSpan={8} className="py-8 text-center text-gray-500 border-b border-gray-200">
                 <div className="flex flex-col items-center">
                   <div className="text-4xl mb-2">🛒</div>
                   <p className="text-lg font-medium">No items added</p>

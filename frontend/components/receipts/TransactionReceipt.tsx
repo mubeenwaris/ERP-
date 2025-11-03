@@ -40,11 +40,21 @@ interface TransactionReceiptProps {
 export default function TransactionReceipt({ transaction, onClose }: TransactionReceiptProps) {
   const receiptRef = useRef<HTMLDivElement>(null)
 
+  // Helper to get display type (SALE for POS sales, otherwise original type)
+  const getDisplayType = (transaction: any): string => {
+    // If transaction has saleId or remarks contain "POS Sale", it's a SALE
+    if (transaction.saleId || (transaction.remarks && transaction.remarks.includes('POS Sale'))) {
+      return 'SALE'
+    }
+    return transaction.type
+  }
+
   const getTransactionIcon = (type: string) => {
     switch (type) {
       case 'RECEIPT':
         return <ArrowDown className="h-6 w-6 text-green-400" />
       case 'ISSUE':
+      case 'SALE':
         return <ArrowUp className="h-6 w-6 text-red-400" />
       case 'TRANSFER':
         return <ArrowUpDown className="h-6 w-6 text-blue-400" />
@@ -60,6 +70,7 @@ export default function TransactionReceipt({ transaction, onClose }: Transaction
       case 'RECEIPT':
         return 'bg-green-500/20 text-green-400 border-green-400/30'
       case 'ISSUE':
+      case 'SALE':
         return 'bg-red-500/20 text-red-400 border-red-400/30'
       case 'TRANSFER':
         return 'bg-blue-500/20 text-blue-400 border-blue-400/30'
@@ -76,6 +87,8 @@ export default function TransactionReceipt({ transaction, onClose }: Transaction
         return 'Stock Receipt'
       case 'ISSUE':
         return 'Stock Issue'
+      case 'SALE':
+        return 'POS Sale'
       case 'TRANSFER':
         return 'Stock Transfer'
       case 'ADJUSTMENT':
@@ -125,14 +138,15 @@ export default function TransactionReceipt({ transaction, onClose }: Transaction
     
     // Transaction Type Badge with better styling
     yPosition = 65
-    const typeColor = transaction.type === 'RECEIPT' ? [34, 197, 94] : 
-                     transaction.type === 'ISSUE' ? [239, 68, 68] :
-                     transaction.type === 'TRANSFER' ? [59, 130, 246] : [249, 115, 22]
+    const displayType = getDisplayType(transaction)
+    const typeColor = displayType === 'RECEIPT' ? [34, 197, 94] : 
+                     displayType === 'ISSUE' || displayType === 'SALE' ? [239, 68, 68] :
+                     displayType === 'TRANSFER' ? [59, 130, 246] : [249, 115, 22]
     
     pdf.setFillColor(typeColor[0], typeColor[1], typeColor[2])
     pdf.roundedRect(20, yPosition - 8, 80, 18, 3, 3, 'F')
     pdf.setTextColor(255, 255, 255)
-    yPosition = addText(getTransactionTitle(transaction.type), 25, yPosition, 12, 'bold')
+    yPosition = addText(getTransactionTitle(displayType), 25, yPosition, 12, 'bold')
     
     // Main Content
     pdf.setTextColor(0, 0, 0)
@@ -174,7 +188,8 @@ export default function TransactionReceipt({ transaction, onClose }: Transaction
     yPosition = addText('TRANSACTION DETAILS', 20, yPosition, 14, 'bold')
     yPosition = addLine(yPosition)
     
-    yPosition = addText(`Type: ${getTransactionTitle(transaction.type)}`, 20, yPosition, 12)
+    // Use displayType already defined earlier in the function
+    yPosition = addText(`Type: ${getTransactionTitle(displayType)}`, 20, yPosition, 12)
     yPosition = addText(`Performed By: ${transaction.creator.name}`, 20, yPosition, 12)
     yPosition = addText(`Timestamp: ${new Date(transaction.createdAt).toLocaleString()}`, 20, yPosition, 12)
     
@@ -338,14 +353,19 @@ export default function TransactionReceipt({ transaction, onClose }: Transaction
         <CardContent className="p-6 receipt-content">
           {/* Transaction Type Badge */}
           <div className="mb-6">
-            <Badge className={`${getTransactionColor(transaction.type)} text-sm px-3 py-1 receipt-badge ${
-              transaction.type === 'ISSUE' ? 'receipt-badge-issue' :
-              transaction.type === 'TRANSFER' ? 'receipt-badge-transfer' :
-              transaction.type === 'ADJUSTMENT' ? 'receipt-badge-adjustment' : ''
-            }`}>
-              {getTransactionIcon(transaction.type)}
-              <span className="ml-2">{getTransactionTitle(transaction.type)}</span>
-            </Badge>
+            {(() => {
+              const displayType = getDisplayType(transaction)
+              return (
+                <Badge className={`${getTransactionColor(displayType)} text-sm px-3 py-1 receipt-badge ${
+                  displayType === 'ISSUE' || displayType === 'SALE' ? 'receipt-badge-issue' :
+                  displayType === 'TRANSFER' ? 'receipt-badge-transfer' :
+                  displayType === 'ADJUSTMENT' ? 'receipt-badge-adjustment' : ''
+                }`}>
+                  {getTransactionIcon(displayType)}
+                  <span className="ml-2">{getTransactionTitle(displayType)}</span>
+                </Badge>
+              )
+            })()}
           </div>
 
           {/* Product Information */}
@@ -407,7 +427,7 @@ export default function TransactionReceipt({ transaction, onClose }: Transaction
               <div className="grid grid-cols-2 gap-4">
                 <div>
                   <p className="text-sm text-gray-300">Transaction Type</p>
-                  <p className="font-medium text-white">{getTransactionTitle(transaction.type)}</p>
+                  <p className="font-medium text-white">{getTransactionTitle(getDisplayType(transaction))}</p>
                 </div>
                 <div>
                   <p className="text-sm text-gray-300">Performed By</p>

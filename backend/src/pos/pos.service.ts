@@ -11,6 +11,7 @@ import { UpdateSaleStatusDto } from './dto/update-sale-status.dto';
 import { HoldInvoiceDto } from './dto/hold-invoice.dto';
 import { createPaginatedResponse } from '../common/utils/pagination.helper';
 import { SaleStatus, PaymentStatus, SaleType, ItemType, DiscountType, PaymentMethod } from '@prisma/client';
+import PDFDocument from 'pdfkit';
 
 @Injectable()
 export class PosService {
@@ -45,13 +46,90 @@ export class PosService {
     // Validate products and stock for PRODUCT items
     await this.validateStock(items, saleData.locationId);
 
-    // Calculate totals
+    // Use the tax rate from frontend (default to 0 if not provided)
+    const taxRate = saleData.taxRate !== undefined ? Number(saleData.taxRate) : 0;
+    
+    console.log('Backend received sale data:', {
+      taxRate: taxRate,
+      totalAmount: saleData.totalAmount,
+      itemsCount: items.length
+    });
+    
+    // Calculate totals using the tax rate from frontend
     const calculations = this.calculateTotals(
       items,
-      saleData.taxRate || 0,
+      taxRate,
       saleData.discountType,
       saleData.discountValue || 0,
     );
+
+    // If frontend provided totalAmount, prefer it to ensure exact match
+    // This fixes issues where frontend and backend calculations differ
+    let finalTotalAmount = calculations.totalAmount;
+    let finalTaxAmount = calculations.taxAmount;
+    
+    // If tax rate is explicitly 0, ensure tax amount is 0 regardless of calculations
+    if (taxRate === 0 || taxRate === null || taxRate === undefined) {
+      finalTaxAmount = 0;
+      // Recalculate total without tax
+      finalTotalAmount = calculations.subtotal - calculations.discountAmount;
+      console.log('Tax rate is 0, setting tax amount to 0 and recalculating total:', {
+        subtotal: calculations.subtotal,
+        discount: calculations.discountAmount,
+        finalTotal: finalTotalAmount
+      });
+    }
+    
+    // Check if frontend provided totalAmount (meaning it was calculated on frontend)
+    if (saleData.totalAmount !== undefined) {
+      const frontendTotal = Number(saleData.totalAmount);
+      const backendTotal = finalTotalAmount;
+      const difference = Math.abs(frontendTotal - backendTotal);
+      
+      // If tax rate is 0 and frontend provided total, trust the frontend total
+      // (frontend calculated with taxRate=0, so we should match it)
+      if (taxRate === 0 || taxRate === null || taxRate === undefined) {
+        finalTotalAmount = frontendTotal;
+        finalTaxAmount = 0;
+        console.log('Tax rate is 0, using frontend total and setting tax to 0:', {
+          frontendTotal,
+          finalTotal: finalTotalAmount,
+          finalTax: finalTaxAmount
+        });
+      } else if (difference < 0.01) {
+        // If difference is small (likely due to rounding), use frontend value
+        // This ensures frontend and backend match exactly
+        finalTotalAmount = frontendTotal;
+        
+        // Calculate tax amount from frontend total
+        const subtotalAfterDiscount = calculations.subtotal - calculations.discountAmount;
+        finalTaxAmount = frontendTotal - subtotalAfterDiscount;
+        // Ensure tax amount is not negative
+        if (finalTaxAmount < 0) {
+          finalTaxAmount = 0;
+        }
+      } else {
+        // If difference is large, log warning but use backend calculation
+        console.warn('Frontend and backend totals differ significantly:', {
+          frontendTotal,
+          backendTotal,
+          difference,
+          taxRate
+        });
+      }
+    }
+    
+    // Log for debugging
+    console.log('Sale calculation:', {
+      taxRate,
+      frontendTotal: saleData.totalAmount,
+      backendTotal: calculations.totalAmount,
+      finalTotal: finalTotalAmount,
+      backendTax: calculations.taxAmount,
+      finalTax: finalTaxAmount,
+      subtotal: calculations.subtotal,
+      discount: calculations.discountAmount
+    });
 
     // Create sale in transaction with retry for unique constraint on saleNumber
     let lastError: any;
@@ -68,10 +146,10 @@ export class PosService {
           ...saleDataWithoutExtra,
           saleNumber,
           subtotal: calculations.subtotal,
-          taxAmount: calculations.taxAmount,
+          taxAmount: finalTaxAmount,
           discountRate: discountValue, // Map discountValue to discountRate
           discountAmount: calculations.discountAmount,
-          totalAmount: calculations.totalAmount,
+          totalAmount: finalTotalAmount,
           amountPaid: 0,
           changeGiven: 0,
           paymentStatus: PaymentStatus.PENDING,
@@ -116,8 +194,10 @@ export class PosService {
 
       // Determine sale status based on payment and credit sale flag
       const isCreditSale = creditSaleFlag || false;
-      const isFullyPaid = totalPaid >= Number(sale.totalAmount);
-      const isPartiallyPaid = totalPaid > 0 && totalPaid < Number(sale.totalAmount);
+      // Use small tolerance (0.01) for floating point comparison to handle rounding differences
+      const totalAmountNum = Number(sale.totalAmount);
+      const isFullyPaid = totalPaid >= totalAmountNum - 0.01; // Allow 1 cent tolerance for rounding
+      const isPartiallyPaid = totalPaid > 0 && totalPaid < totalAmountNum - 0.01;
       
       let finalStatus: SaleStatus;
       let finalPaymentStatus: PaymentStatus;
@@ -1697,52 +1777,357 @@ export class PosService {
     const salesByUser = await this.getSalesByUserReport(date, date, locationId);
     const topProducts = await this.getTopProductsReport(date, date, 20);
     
-    // Build PDF content (simple text format for now)
-    let content = 'DAILY SALES REPORT\n';
-    content += '=' .repeat(50) + '\n\n';
-    content += `Date: ${summary.date}\n`;
+    // Create PDF document
+    const doc = new PDFDocument({ 
+      size: 'A4', 
+      margin: 50,
+      info: {
+        Title: 'Daily Sales Report',
+        Author: 'Malind Tech',
+        Subject: 'Daily Sales Report',
+      }
+    });
+
+    const pageWidth = 595.28;
+    const pageHeight = 841.89;
+    const margin = 50;
+    const contentWidth = pageWidth - (margin * 2);
+    let currentY = margin;
+
+    // Header
+    doc.rect(margin, currentY, contentWidth, 70)
+      .fill('#1e40af')
+      .fillColor('#ffffff');
+
+    doc.fontSize(28)
+      .font('Helvetica-Bold')
+      .text('DAILY SALES REPORT', margin + 20, currentY + 15, {
+        width: contentWidth - 40,
+        align: 'center',
+      });
+
+    doc.fontSize(12)
+      .font('Helvetica')
+      .fillColor('#e0e7ff')
+      .text('Malind Tech - Inventory Management System', margin + 20, currentY + 45, {
+        width: contentWidth - 40,
+        align: 'center',
+      });
+
+    currentY += 90;
+
+    // Date and Location Info
+    doc.fillColor('#1f2937')
+      .fontSize(12)
+      .font('Helvetica-Bold')
+      .text(`Date: ${summary.date}`, margin, currentY);
+    
+    currentY += 20;
+    
     if (locationId) {
       const location = await this.prisma.location.findUnique({ where: { id: locationId } });
-      content += `Location: ${location?.name || 'Unknown'}\n`;
+      doc.fontSize(11)
+        .font('Helvetica')
+        .text(`Location: ${location?.name || 'Unknown'}`, margin, currentY);
+      currentY += 20;
     }
-    content += '\n';
-    
+
+    currentY += 10;
+
     // Summary Section
-    content += 'SUMMARY\n';
-    content += '-'.repeat(50) + '\n';
-    content += `Total Sales: $${summary.totalSales.toFixed(2)}\n`;
-    content += `Transaction Count: ${summary.transactionCount}\n`;
-    content += `Average Transaction Value: $${summary.averageTransactionValue.toFixed(2)}\n`;
-    content += `Unique Customers: ${summary.uniqueCustomers}\n`;
-    content += `Gross Profit: $${summary.grossProfit.toFixed(2)}\n`;
-    content += `Gross Profit Margin: ${summary.grossProfitMargin.toFixed(2)}%\n`;
-    content += `Net Profit: $${summary.netProfit.toFixed(2)}\n`;
-    content += '\n';
+    doc.fontSize(14)
+      .font('Helvetica-Bold')
+      .fillColor('#1f2937')
+      .text('SUMMARY', margin, currentY);
+
+    currentY += 25;
+
+    const summaryBoxHeight = 180;
+    doc.rect(margin, currentY, contentWidth, summaryBoxHeight)
+      .stroke('#e5e7eb')
+      .fill('#f9fafb');
+
+    const summaryY = currentY + 15;
+    const colWidth = contentWidth / 2 - 20;
     
+    // Left column
+    doc.fontSize(10)
+      .font('Helvetica')
+      .fillColor('#6b7280')
+      .text('Total Sales:', margin + 10, summaryY)
+      .font('Helvetica-Bold')
+      .fillColor('#1f2937')
+      .text(`$${summary.totalSales.toFixed(2)}`, margin + 10, summaryY + 15);
+
+    doc.font('Helvetica')
+      .fillColor('#6b7280')
+      .text('Transaction Count:', margin + 10, summaryY + 40)
+      .font('Helvetica-Bold')
+      .fillColor('#1f2937')
+      .text(summary.transactionCount.toString(), margin + 10, summaryY + 55);
+
+    doc.font('Helvetica')
+      .fillColor('#6b7280')
+      .text('Avg Transaction:', margin + 10, summaryY + 80)
+      .font('Helvetica-Bold')
+      .fillColor('#1f2937')
+      .text(`$${summary.averageTransactionValue.toFixed(2)}`, margin + 10, summaryY + 95);
+
+    doc.font('Helvetica')
+      .fillColor('#6b7280')
+      .text('Unique Customers:', margin + 10, summaryY + 120)
+      .font('Helvetica-Bold')
+      .fillColor('#1f2937')
+      .text(summary.uniqueCustomers.toString(), margin + 10, summaryY + 135);
+
+    // Right column
+    doc.font('Helvetica')
+      .fillColor('#6b7280')
+      .text('Gross Profit:', margin + colWidth + 30, summaryY)
+      .font('Helvetica-Bold')
+      .fillColor('#059669')
+      .text(`$${summary.grossProfit.toFixed(2)}`, margin + colWidth + 30, summaryY + 15);
+
+    doc.font('Helvetica')
+      .fillColor('#6b7280')
+      .text('Profit Margin:', margin + colWidth + 30, summaryY + 40)
+      .font('Helvetica-Bold')
+      .fillColor('#059669')
+      .text(`${summary.grossProfitMargin.toFixed(2)}%`, margin + colWidth + 30, summaryY + 55);
+
+    doc.font('Helvetica')
+      .fillColor('#6b7280')
+      .text('Net Profit:', margin + colWidth + 30, summaryY + 80)
+      .font('Helvetica-Bold')
+      .fillColor('#059669')
+      .text(`$${summary.netProfit.toFixed(2)}`, margin + colWidth + 30, summaryY + 95);
+
+    currentY += summaryBoxHeight + 20;
+
     // Payment Methods Section
-    content += 'PAYMENT METHODS\n';
-    content += '-'.repeat(50) + '\n';
-    summary.paymentMethods.forEach(pm => {
-      content += `${pm.method}: $${pm.totalAmount.toFixed(2)} (${pm.count} transactions)\n`;
-    });
-    content += '\n';
-    
+    if (summary.paymentMethods.length > 0) {
+      doc.fontSize(14)
+        .font('Helvetica-Bold')
+        .fillColor('#1f2937')
+        .text('PAYMENT METHODS', margin, currentY);
+
+      currentY += 25;
+
+      const tableStartY = currentY;
+      const headerHeight = 25;
+      const rowHeight = 20;
+
+      // Header
+      doc.rect(margin, currentY, contentWidth, headerHeight)
+        .fill('#1e40af')
+        .fillColor('#ffffff')
+        .fontSize(10)
+        .font('Helvetica-Bold')
+        .text('Method', margin + 10, currentY + 7)
+        .text('Amount', margin + contentWidth - 150, currentY + 7, { width: 70, align: 'right' })
+        .text('Count', margin + contentWidth - 70, currentY + 7, { width: 60, align: 'right' });
+
+      currentY += headerHeight;
+
+      // Rows
+      doc.fillColor('#1f2937');
+      summary.paymentMethods.forEach((pm, index) => {
+        if (index % 2 === 0) {
+          doc.rect(margin, currentY, contentWidth, rowHeight).fill('#f9fafb');
+        }
+
+        doc.fontSize(9)
+          .font('Helvetica')
+          .fillColor('#1f2937')
+          .text(pm.method, margin + 10, currentY + 5)
+          .text(`$${pm.totalAmount.toFixed(2)}`, margin + contentWidth - 150, currentY + 5, { width: 70, align: 'right' })
+          .text(pm.count.toString(), margin + contentWidth - 70, currentY + 5, { width: 60, align: 'right' });
+
+        currentY += rowHeight;
+      });
+
+      doc.strokeColor('#e5e7eb')
+        .lineWidth(0.5)
+        .moveTo(margin, currentY)
+        .lineTo(margin + contentWidth, currentY)
+        .stroke();
+
+      currentY += 20;
+    }
+
     // Top Products Section
-    content += 'TOP PRODUCTS\n';
-    content += '-'.repeat(50) + '\n';
-    topProducts.forEach((product, index) => {
-      content += `${index + 1}. ${product.name} - Qty: ${product.totalQuantity.toFixed(2)}, Revenue: $${product.totalRevenue.toFixed(2)}\n`;
-    });
-    content += '\n';
-    
+    if (topProducts.length > 0 && currentY < pageHeight - 150) {
+      if (currentY > pageHeight - 200) {
+        doc.addPage();
+        currentY = margin + 50;
+      }
+
+      doc.fontSize(14)
+        .font('Helvetica-Bold')
+        .fillColor('#1f2937')
+        .text('TOP PRODUCTS', margin, currentY);
+
+      currentY += 25;
+
+      const tableStartY = currentY;
+      const headerHeight = 25;
+      const rowHeight = 18;
+
+      // Header
+      doc.rect(margin, currentY, contentWidth, headerHeight)
+        .fill('#1e40af')
+        .fillColor('#ffffff')
+        .fontSize(10)
+        .font('Helvetica-Bold')
+        .text('#', margin + 10, currentY + 7)
+        .text('Product Name', margin + 40, currentY + 7)
+        .text('Quantity', margin + contentWidth - 120, currentY + 7, { width: 60, align: 'right' })
+        .text('Revenue', margin + contentWidth - 50, currentY + 7, { width: 40, align: 'right' });
+
+      currentY += headerHeight;
+
+      // Rows
+      doc.fillColor('#1f2937');
+      topProducts.slice(0, 15).forEach((product, index) => {
+        if (currentY > pageHeight - 100) {
+          doc.addPage();
+          currentY = margin + 50;
+          // Re-draw header
+          doc.rect(margin, currentY, contentWidth, headerHeight)
+            .fill('#1e40af')
+            .fillColor('#ffffff')
+            .fontSize(10)
+            .font('Helvetica-Bold')
+            .text('#', margin + 10, currentY + 7)
+            .text('Product Name', margin + 40, currentY + 7)
+            .text('Quantity', margin + contentWidth - 120, currentY + 7, { width: 60, align: 'right' })
+            .text('Revenue', margin + contentWidth - 50, currentY + 7, { width: 40, align: 'right' });
+          currentY += headerHeight;
+        }
+
+        if (index % 2 === 0) {
+          doc.rect(margin, currentY, contentWidth, rowHeight).fill('#f9fafb');
+        }
+
+        doc.fontSize(9)
+          .font('Helvetica')
+          .fillColor('#1f2937')
+          .text((index + 1).toString(), margin + 10, currentY + 4)
+          .text(product.name, margin + 40, currentY + 4, { width: contentWidth - 180 })
+          .text(product.totalQuantity.toFixed(0), margin + contentWidth - 120, currentY + 4, { width: 60, align: 'right' })
+          .text(`$${product.totalRevenue.toFixed(2)}`, margin + contentWidth - 50, currentY + 4, { width: 40, align: 'right' });
+
+        currentY += rowHeight;
+      });
+
+      currentY += 20;
+    }
+
     // Sales by User Section
-    content += 'SALES BY USER\n';
-    content += '-'.repeat(50) + '\n';
-    salesByUser.forEach(user => {
-      content += `${user.userName}: $${user.totalSales.toFixed(2)} (${user.transactionCount} transactions)\n`;
-    });
-    content += '\n';
+    if (salesByUser.length > 0 && currentY < pageHeight - 100) {
+      if (currentY > pageHeight - 150) {
+        doc.addPage();
+        currentY = margin + 50;
+      }
+
+      doc.fontSize(14)
+        .font('Helvetica-Bold')
+        .fillColor('#1f2937')
+        .text('SALES BY USER', margin, currentY);
+
+      currentY += 25;
+
+      const headerHeight = 25;
+      const rowHeight = 20;
+
+      // Header
+      doc.rect(margin, currentY, contentWidth, headerHeight)
+        .fill('#1e40af')
+        .fillColor('#ffffff')
+        .fontSize(10)
+        .font('Helvetica-Bold')
+        .text('User Name', margin + 10, currentY + 7)
+        .text('Total Sales', margin + contentWidth - 150, currentY + 7, { width: 70, align: 'right' })
+        .text('Transactions', margin + contentWidth - 70, currentY + 7, { width: 60, align: 'right' });
+
+      currentY += headerHeight;
+
+      // Rows
+      doc.fillColor('#1f2937');
+      salesByUser.forEach((user, index) => {
+        if (currentY > pageHeight - 80) {
+          doc.addPage();
+          currentY = margin + 50;
+        }
+
+        if (index % 2 === 0) {
+          doc.rect(margin, currentY, contentWidth, rowHeight).fill('#f9fafb');
+        }
+
+        doc.fontSize(9)
+          .font('Helvetica')
+          .fillColor('#1f2937')
+          .text(user.userName, margin + 10, currentY + 5)
+          .text(`$${user.totalSales.toFixed(2)}`, margin + contentWidth - 150, currentY + 5, { width: 70, align: 'right' })
+          .text(user.transactionCount.toString(), margin + contentWidth - 70, currentY + 5, { width: 60, align: 'right' });
+
+        currentY += rowHeight;
+      });
+
+      currentY += 20;
+    }
+
+    // Footer
+    if (currentY > pageHeight - 80) {
+      doc.addPage();
+      currentY = margin + 50;
+    }
+
+    doc.strokeColor('#e5e7eb')
+      .lineWidth(1)
+      .moveTo(margin, currentY)
+      .lineTo(margin + contentWidth, currentY)
+      .stroke();
+
+    currentY += 15;
+
+    doc.fontSize(10)
+      .font('Helvetica')
+      .fillColor('#6b7280')
+      .text('Generated by Malind Tech Inventory Management System', margin, currentY, {
+        width: contentWidth,
+        align: 'center',
+      });
+
+    currentY += 15;
+
+    doc.fontSize(8)
+      .font('Helvetica')
+      .fillColor('#9ca3af')
+      .text(`Generated on: ${new Date().toLocaleString('en-US', {
+        year: 'numeric',
+        month: 'long',
+        day: 'numeric',
+        hour: '2-digit',
+        minute: '2-digit',
+      })}`, margin, currentY, {
+        width: contentWidth,
+        align: 'center',
+      });
+
+    // Finalize PDF
+    doc.end();
+
+    // Collect PDF buffer
+    const chunks: Buffer[] = [];
+    doc.on('data', (chunk) => chunks.push(chunk));
     
-    return Buffer.from(content, 'utf-8');
+    return new Promise((resolve, reject) => {
+      doc.on('end', () => {
+        const pdfBuffer = Buffer.concat(chunks);
+        resolve(pdfBuffer);
+      });
+      doc.on('error', reject);
+    });
   }
 }

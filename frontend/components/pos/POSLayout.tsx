@@ -7,7 +7,7 @@ import { AlertTriangle, X } from 'lucide-react';
 import { apiClient } from '@/lib/api-client';
 import { useProducts } from '@/hooks/pos/useProducts';
 import { useCart } from '@/hooks/pos/useCart';
-import { useCustomers } from '@/hooks/pos/useCustomers';
+import { useCustomers, Customer } from '@/hooks/pos/useCustomers';
 import { useLocations } from '@/hooks/pos/useLocations';
 import { useSales } from '@/hooks/pos/useSales';
 import { useHeldInvoices, HeldInvoice } from '@/hooks/pos/useHeldInvoices';
@@ -67,17 +67,20 @@ export default function POSLayout({
     totalAmount,
     addToCart,
     updateQuantity,
+    updateUnitPrice,
+    updateItemDiscount,
     removeFromCart,
     clearCart,
     addServiceToCart,
     setCartItems
-  } = useCart(15.0);
+  } = useCart(0); // Start with 0% tax by default, like discount field
 
   const {
     customers,
     selectedCustomer,
     setSelectedCustomer,
-    createCustomer
+    createCustomer,
+    searchCustomers
   } = useCustomers();
 
   const {
@@ -104,6 +107,14 @@ export default function POSLayout({
   const [searchLoading, setSearchLoading] = useState(false);
   const [searchTimeout, setSearchTimeout] = useState<NodeJS.Timeout | null>(null);
   const [selectedSearchIndex, setSelectedSearchIndex] = useState(-1);
+  
+  // Customer search state
+  const [customerSearchTerm, setCustomerSearchTerm] = useState('');
+  const [customerSearchResults, setCustomerSearchResults] = useState<Customer[]>([]);
+  const [showCustomerSearchDropdown, setShowCustomerSearchDropdown] = useState(false);
+  const [customerSearchLoading, setCustomerSearchLoading] = useState(false);
+  const [customerSearchTimeout, setCustomerSearchTimeout] = useState<NodeJS.Timeout | null>(null);
+  const [selectedCustomerSearchIndex, setSelectedCustomerSearchIndex] = useState(-1);
   const [editingQuantities, setEditingQuantities] = useState<{[key: string]: string}>({});
   const [displayedProducts, setDisplayedProducts] = useState<Product[]>([]);
   const [currentPage, setCurrentPage] = useState(1);
@@ -285,6 +296,101 @@ export default function POSLayout({
     }
   };
 
+  // Customer search functionality
+  const handleCustomerSearchInput = (value: string) => {
+    setCustomerSearchTerm(value);
+    
+    if (customerSearchTimeout) {
+      clearTimeout(customerSearchTimeout);
+    }
+    
+    const timeout = setTimeout(() => {
+      performCustomerSearch(value);
+    }, 300);
+    
+    setCustomerSearchTimeout(timeout);
+  };
+
+  const performCustomerSearch = async (searchTerm: string) => {
+    if (searchTerm.length < 2) {
+      setCustomerSearchResults([]);
+      setShowCustomerSearchDropdown(false);
+      return;
+    }
+
+    setCustomerSearchLoading(true);
+    try {
+      const results = await searchCustomers(searchTerm);
+      
+      if (!Array.isArray(results)) {
+        setCustomerSearchResults([]);
+        setShowCustomerSearchDropdown(false);
+        return;
+      }
+      
+      setCustomerSearchResults(results);
+      setShowCustomerSearchDropdown(results.length > 0);
+    } catch (error) {
+      console.error('Error searching customers:', error);
+      setCustomerSearchResults([]);
+      setShowCustomerSearchDropdown(false);
+    } finally {
+      setCustomerSearchLoading(false);
+    }
+  };
+
+  const handleCustomerSelectFromSearch = (customer: Customer | null) => {
+    setSelectedCustomer(customer);
+    setCustomerSearchTerm('');
+    setCustomerSearchResults([]);
+    setShowCustomerSearchDropdown(false);
+    setSelectedCustomerSearchIndex(-1);
+  };
+
+  const handleCustomerSearchFocus = () => {
+    if (customerSearchResults.length > 0) {
+      setShowCustomerSearchDropdown(true);
+    }
+  };
+
+  const handleCustomerSearchBlur = () => {
+    setTimeout(() => {
+      setShowCustomerSearchDropdown(false);
+    }, 200);
+  };
+
+  const handleCustomerSearchKeyDown = (e: React.KeyboardEvent) => {
+    if (!showCustomerSearchDropdown || customerSearchResults.length === 0) return;
+
+    switch (e.key) {
+      case 'ArrowDown':
+        e.preventDefault();
+        setSelectedCustomerSearchIndex(prev => 
+          prev < customerSearchResults.length - 1 ? prev + 1 : -1
+        );
+        break;
+      case 'ArrowUp':
+        e.preventDefault();
+        setSelectedCustomerSearchIndex(prev => 
+          prev > -1 ? prev - 1 : customerSearchResults.length - 1
+        );
+        break;
+      case 'Enter':
+        e.preventDefault();
+        if (selectedCustomerSearchIndex >= 0 && selectedCustomerSearchIndex < customerSearchResults.length) {
+          handleCustomerSelectFromSearch(customerSearchResults[selectedCustomerSearchIndex]);
+        } else if (selectedCustomerSearchIndex === -1) {
+          // Select walk-in customer
+          handleCustomerSelectFromSearch(null);
+        }
+        break;
+      case 'Escape':
+        setShowCustomerSearchDropdown(false);
+        setSelectedCustomerSearchIndex(-1);
+        break;
+    }
+  };
+
   // Product list pagination
   const loadMoreProducts = () => {
     if (isLoadingMore) return;
@@ -376,6 +482,7 @@ export default function POSLayout({
 
   const handleProcessPayment = async (paymentData: any) => {
     try {
+      console.log('handleProcessPayment called with taxRate:', taxRate);
       await processPayment(
         cartItems,
         selectedCustomer,
@@ -383,7 +490,7 @@ export default function POSLayout({
         paymentData.method,
         paymentData.amount,
         paymentData.notes,
-        15.0,
+        taxRate, // Use taxRate state instead of hardcoded 15.0
         discount,
         subtotal,
         itemDiscounts,
@@ -664,6 +771,15 @@ export default function POSLayout({
                 selectedCustomer={selectedCustomer}
                 onCustomerSelect={handleCustomerSelect}
                 onCreateCustomer={createCustomer}
+                customerSearchTerm={customerSearchTerm}
+                onCustomerSearchChange={handleCustomerSearchInput}
+                customerSearchResults={customerSearchResults}
+                showCustomerSearchDropdown={showCustomerSearchDropdown}
+                customerSearchLoading={customerSearchLoading}
+                selectedCustomerSearchIndex={selectedCustomerSearchIndex}
+                onCustomerSearchFocus={handleCustomerSearchFocus}
+                onCustomerSearchBlur={handleCustomerSearchBlur}
+                onCustomerSearchKeyDown={handleCustomerSearchKeyDown}
               />
             </CardContent>
           </Card>
@@ -695,6 +811,8 @@ export default function POSLayout({
                   onQuantityEditKeyDown={handleQuantityEditKeyDown}
                   getProductStockQuantity={getProductStockQuantity}
                   products={products}
+                  onUpdateUnitPrice={updateUnitPrice}
+                  onUpdateItemDiscount={updateItemDiscount}
                 />
               </div>
 

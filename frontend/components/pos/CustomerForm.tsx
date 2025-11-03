@@ -6,6 +6,7 @@ import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select';
 import { Customer } from '@/hooks/pos/useCustomers';
+import CustomerSearch from './CustomerSearch';
 
 interface CustomerFormProps {
   customers: Customer[];
@@ -17,13 +18,32 @@ interface CustomerFormProps {
     phone?: string;
     address?: string;
   }) => Promise<Customer | null>;
+  // Search props
+  customerSearchTerm?: string;
+  onCustomerSearchChange?: (value: string) => void;
+  customerSearchResults?: Customer[];
+  showCustomerSearchDropdown?: boolean;
+  customerSearchLoading?: boolean;
+  selectedCustomerSearchIndex?: number;
+  onCustomerSearchFocus?: () => void;
+  onCustomerSearchBlur?: () => void;
+  onCustomerSearchKeyDown?: (e: React.KeyboardEvent) => void;
 }
 
 export default function CustomerForm({
   customers,
   selectedCustomer,
   onCustomerSelect,
-  onCreateCustomer
+  onCreateCustomer,
+  customerSearchTerm = '',
+  onCustomerSearchChange,
+  customerSearchResults = [],
+  showCustomerSearchDropdown = false,
+  customerSearchLoading = false,
+  selectedCustomerSearchIndex = -1,
+  onCustomerSearchFocus,
+  onCustomerSearchBlur,
+  onCustomerSearchKeyDown
 }: CustomerFormProps) {
   const [formData, setFormData] = useState({
     name: '',
@@ -57,6 +77,22 @@ export default function CustomerForm({
 
   return (
     <div className="space-y-3">
+      {/* Customer Search */}
+      {onCustomerSearchChange && (
+        <CustomerSearch
+          searchTerm={customerSearchTerm}
+          onSearchChange={onCustomerSearchChange}
+          onCustomerSelect={onCustomerSelect}
+          searchResults={customerSearchResults}
+          showDropdown={showCustomerSearchDropdown}
+          searchLoading={customerSearchLoading}
+          selectedIndex={selectedCustomerSearchIndex}
+          onSearchFocus={onCustomerSearchFocus || (() => {})}
+          onSearchBlur={onCustomerSearchBlur || (() => {})}
+          onSearchKeyDown={onCustomerSearchKeyDown || (() => {})}
+        />
+      )}
+      
       <div className="flex items-center space-x-4">
         <div className="flex-1">
           <Select 

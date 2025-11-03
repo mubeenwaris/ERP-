@@ -23,6 +23,50 @@ export class ReceiptsService {
   async generatePDF(saleId: string, userId: string) {
     const sale = await this.getSaleWithRelations(saleId);
 
+    // Check if a PDF receipt already exists for this sale
+    const existingReceipt = await this.prisma.receipt.findFirst({
+      where: {
+        saleId,
+        format: ReceiptFormat.PDF,
+      },
+      orderBy: {
+        createdAt: 'desc',
+      },
+    });
+
+    // If receipt exists, return it (but update the PDF file to ensure latest data)
+    if (existingReceipt) {
+      const template = new PDFReceiptTemplate();
+      const doc = template.generateReceipt(sale);
+
+      // Update the PDF file with latest data
+      const chunks: Buffer[] = [];
+      doc.on('data', (chunk) => chunks.push(chunk));
+      
+      return new Promise((resolve, reject) => {
+        doc.on('end', async () => {
+          try {
+            const pdfBuffer = Buffer.concat(chunks);
+            if (existingReceipt.filePath) {
+              writeFileSync(existingReceipt.filePath, pdfBuffer);
+            }
+
+            resolve({
+              receipt: existingReceipt,
+              filePath: existingReceipt.filePath,
+              fileName: `receipt-${existingReceipt.receiptNumber}.pdf`,
+            });
+          } catch (error) {
+            reject(error);
+          }
+        });
+
+        doc.on('error', reject);
+        doc.end();
+      });
+    }
+
+    // No existing receipt, create a new one
     const template = new PDFReceiptTemplate();
     const doc = template.generateReceipt(sale);
 
@@ -73,9 +117,30 @@ export class ReceiptsService {
   async generateThermal(saleId: string, userId: string) {
     const sale = await this.getSaleWithRelations(saleId);
 
+    // Check if a thermal receipt already exists for this sale
+    const existingReceipt = await this.prisma.receipt.findFirst({
+      where: {
+        saleId,
+        format: ReceiptFormat.THERMAL,
+      },
+      orderBy: {
+        createdAt: 'desc',
+      },
+    });
+
+    // Generate thermal text (always regenerate to ensure latest data)
     const template = new ThermalReceiptTemplate();
     const thermalText = template.generateReceipt(sale);
 
+    // If receipt exists, return it with updated thermal text
+    if (existingReceipt) {
+      return {
+        receipt: existingReceipt,
+        thermalText,
+      };
+    }
+
+    // No existing receipt, create a new one
     // Generate receipt number
     const receiptNumber = await this.generateReceiptNumber();
 

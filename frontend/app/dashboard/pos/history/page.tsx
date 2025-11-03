@@ -393,43 +393,113 @@ export default function SalesHistoryPage() {
 
   const handlePrintReceipt = async (saleId: string, format: 'PDF' | 'THERMAL') => {
     try {
-      const response = await apiClient.post(`/receipts/generate/${saleId}?format=${format}`, {}, {
-        responseType: 'blob'
+      // First, generate the receipt (returns JSON with receipt data)
+      const generateResponse = await apiClient.post(`/receipts/generate/${saleId}?format=${format}`);
+      
+      // Log response for debugging
+      console.log('Generate receipt response:', {
+        status: generateResponse.status,
+        data: generateResponse.data,
+        headers: generateResponse.headers
       });
       
-      if (response.status === 200) {
-        if (format === 'PDF') {
-          const blob = new Blob([response.data], { type: 'application/pdf' });
-          const url = window.URL.createObjectURL(blob);
-          const a = document.createElement('a');
-          a.href = url;
-          a.download = `receipt-${saleId}.pdf`;
-          a.click();
-          window.URL.revokeObjectURL(url);
-        } else {
-          // For thermal receipts, convert blob to text
-          const text = await response.data.text();
-          const printWindow = window.open('', '_blank');
-          if (printWindow) {
-            printWindow.document.write(`
-              <html>
-                <head><title>Receipt</title></head>
-                <body>
-                  <pre style="font-family: monospace; font-size: 12px; white-space: pre-wrap;">${text}</pre>
-                </body>
-              </html>
-            `);
-            printWindow.document.close();
-            printWindow.print();
-          }
-        }
-        toast.success(`${format} receipt generated`);
-      } else {
-        throw new Error('Failed to generate receipt');
+      // Check if response is valid
+      if (!generateResponse || !generateResponse.data) {
+        console.error('Invalid response:', generateResponse);
+        throw new Error('Invalid response from receipt generation endpoint');
       }
-    } catch (error) {
-      toast.error('Error generating receipt');
-      console.error(error);
+      
+      // Extract receipt from response (handle different response structures)
+      const responseData = generateResponse.data;
+      const receipt = responseData.receipt || responseData;
+      
+      if (!receipt) {
+        console.error('No receipt in response:', responseData);
+        throw new Error('Receipt generation failed: No receipt data in response');
+      }
+      
+      if (!receipt.id) {
+        console.error('Receipt missing ID:', receipt);
+        throw new Error('Receipt generation failed: Receipt ID missing');
+      }
+
+      console.log('Receipt generated successfully:', receipt);
+
+      if (format === 'PDF') {
+        // Download the PDF receipt using the receipt ID
+        const downloadResponse = await apiClient.get(`/receipts/${receipt.id}/download`, {
+          responseType: 'blob'
+        });
+        
+        if (!downloadResponse.data) {
+          throw new Error('Failed to download receipt file');
+        }
+        
+        const blob = new Blob([downloadResponse.data], { type: 'application/pdf' });
+        const url = window.URL.createObjectURL(blob);
+        
+        // Create download link
+        const a = document.createElement('a');
+        a.href = url;
+        a.download = `receipt-${receipt.receiptNumber || saleId}.pdf`;
+        document.body.appendChild(a);
+        a.click();
+        document.body.removeChild(a);
+        window.URL.revokeObjectURL(url);
+        
+        toast.success('PDF receipt downloaded successfully');
+      } else {
+        // For thermal receipts, get the thermal receipt content
+        const thermalResponse = await apiClient.get(`/receipts/${receipt.id}/thermal`);
+        const text = thermalResponse.data?.thermalText || thermalResponse.data;
+        
+        if (!text) {
+          throw new Error('Failed to retrieve thermal receipt content');
+        }
+        
+        const printWindow = window.open('', '_blank');
+        if (printWindow) {
+          printWindow.document.write(`
+            <html>
+              <head>
+                <title>Receipt</title>
+                <style>
+                  body { 
+                    font-family: monospace; 
+                    font-size: 12px; 
+                    white-space: pre-wrap;
+                    padding: 20px;
+                  }
+                </style>
+              </head>
+              <body>
+                <pre>${text}</pre>
+              </body>
+            </html>
+          `);
+          printWindow.document.close();
+          // Wait a bit for the content to load before printing
+          setTimeout(() => {
+            printWindow.print();
+          }, 250);
+        }
+        
+        toast.success('Thermal receipt opened for printing');
+      }
+    } catch (error: any) {
+      console.error('Error generating receipt:', error);
+      console.error('Error details:', {
+        message: error.message,
+        response: error.response?.data,
+        status: error.response?.status,
+        statusText: error.response?.statusText
+      });
+      
+      const errorMessage = error.response?.data?.message || 
+                          error.response?.data?.error || 
+                          error.message || 
+                          'Failed to generate receipt';
+      toast.error(errorMessage);
     }
   };
 

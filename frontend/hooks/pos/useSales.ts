@@ -119,7 +119,17 @@ export const useSales = () => {
       // Round all monetary values to 2 decimal places to match backend validation
       const roundedAmountPaid = roundToTwoDecimals(amountPaid);
       const roundedTotalAmount = roundToTwoDecimals(totalAmount);
-      const roundedTaxRate = roundToTwoDecimals(taxRate || 0);
+      // Ensure taxRate is explicitly set (even if 0) - don't use || 0 which might hide issues
+      const roundedTaxRate = taxRate !== undefined && taxRate !== null ? roundToTwoDecimals(taxRate) : 0;
+
+      console.log('Sale data being sent:', {
+        taxRate: roundedTaxRate,
+        totalAmount: roundedTotalAmount,
+        amountPaid: roundedAmountPaid,
+        taxAmount,
+        subtotal,
+        subtotalAfterDiscount
+      });
 
       // Prepare sale data - clean up undefined values
       const saleData: any = {
@@ -131,11 +141,18 @@ export const useSales = () => {
             itemName: item.itemName,
             quantity: item.quantity,
             unitPrice: roundToTwoDecimals(item.unitPrice), // Round unit price
-            itemTaxRate: roundedTaxRate,
-            itemDiscountType: 'PERCENTAGE',
-            itemDiscountRate: 0,
+            itemTaxRate: roundedTaxRate, // Explicitly set tax rate per item
             costPrice: 0 // Default cost price (we don't have cost price in frontend)
           };
+          
+          // Handle item discount - send as FIXED amount since user enters dollar amount
+          if (item.itemDiscountAmount && item.itemDiscountAmount > 0) {
+            saleItem.itemDiscountType = 'FIXED';
+            saleItem.itemDiscountRate = roundToTwoDecimals(item.itemDiscountAmount);
+          } else {
+            saleItem.itemDiscountType = 'PERCENTAGE';
+            saleItem.itemDiscountRate = 0;
+          }
           
           // Only include optional fields if they have values
           if (item.productId) saleItem.productId = item.productId;
@@ -145,7 +162,7 @@ export const useSales = () => {
           
           return saleItem;
         }),
-        taxRate: roundedTaxRate
+        taxRate: roundedTaxRate // Explicitly send tax rate (even if 0)
       };
 
       // Only include customerId if customer is selected
