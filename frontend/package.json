@@ -9,7 +9,8 @@
         "lint": "next lint",
         "test": "jest",
         "test:watch": "jest --watch",
-        "test:coverage": "jest --coverage"
+        "test:coverage": "jest --coverage",
+        "generate-favicon": "node scripts/generate-favicon.js"
     },
     "dependencies": {
         "@hookform/resolvers": "^5.2.2",
@@ -48,6 +49,7 @@
         "react-dom": "^18",
         "react-hook-form": "^7.65.0",
         "react-hot-toast": "^2.6.0",
+        "sharp": "^0.34.4",
         "tailwind-merge": "^2.0.0",
         "tailwindcss-animate": "^1.0.7",
         "zod": "^3.22.4"
