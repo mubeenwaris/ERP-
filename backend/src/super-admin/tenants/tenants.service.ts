@@ -84,8 +84,9 @@ export class TenantsService {
     // Extract database name from connection string for reference
     // Format: postgresql://user:pass@host:port/database?schema=public
     const dbUrlMatch = createTenantDto.databaseUrl.match(/\/\/(?:[^:]+:[^@]+@)?([^\/:]+)(?::\d+)?\/([^?]+)/);
-    const databaseName = createTenantDto.databaseUrl.includes('shuttle.proxy.rlwy.net')
-      ? `${dbUrlMatch ? dbUrlMatch[1] : 'railway'}_${Date.now()}_${Math.random().toString(36).substring(2, 8)}`
+    const databaseHost = dbUrlMatch ? dbUrlMatch[1] : null;
+    const databaseName = databaseHost && databaseHost.includes('.proxy.rlwy.net')
+      ? `${databaseHost.replace('.proxy.rlwy.net', '')}_${Date.now()}_${Math.random().toString(36).substring(2, 8)}`
       : dbUrlMatch
       ? dbUrlMatch[2]
       : `tenant_${Date.now()}_${Math.random().toString(36).substring(2, 9)}`;
