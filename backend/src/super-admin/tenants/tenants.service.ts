@@ -83,8 +83,23 @@ export class TenantsService {
 
     // Extract database name from connection string for reference
     // Format: postgresql://user:pass@host:port/database?schema=public
-    const dbUrlMatch = createTenantDto.databaseUrl.match(/\/\/(?:[^:]+:[^@]+@)?[^\/]+\/([^?]+)/);
-    const databaseName = dbUrlMatch ? dbUrlMatch[1] : `tenant_${Date.now()}_${Math.random().toString(36).substring(2, 9)}`;
+    const dbUrlMatch = createTenantDto.databaseUrl.match(/\/\/(?:[^:]+:[^@]+@)?([^\/:]+)(?::\d+)?\/([^?]+)/);
+    const databaseName = createTenantDto.databaseUrl.includes('shuttle.proxy.rlwy.net')
+      ? `${dbUrlMatch ? dbUrlMatch[1] : 'railway'}_${Date.now()}_${Math.random().toString(36).substring(2, 8)}`
+      : dbUrlMatch
+      ? dbUrlMatch[2]
+      : `tenant_${Date.now()}_${Math.random().toString(36).substring(2, 9)}`;
+
+    // Ensure database name is unique before provisioning
+    const existingByDatabase = await this.masterPrisma.tenant.findUnique({
+      where: { databaseName },
+    });
+
+    if (existingByDatabase) {
+      throw new ConflictException(
+        'A tenant already uses this database connection. Please provide a dedicated database for each tenant.',
+      );
+    }
 
     // Provision tenant database (migrations, seeding, admin user)
     this.logger.log('Provisioning tenant database...');
