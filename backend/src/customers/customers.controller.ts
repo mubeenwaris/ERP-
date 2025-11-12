@@ -5,6 +5,8 @@ import { CreateCustomerDto } from './dto/create-customer.dto';
 import { UpdateCustomerDto } from './dto/update-customer.dto';
 import { CustomerFiltersDto } from './dto/customer-filters.dto';
 import { JwtAuthGuard } from '../auth/guards/jwt-auth.guard';
+import { TenantClient } from '../common/decorators/tenant-client.decorator';
+import { PrismaClient } from '@prisma/client';
 
 @ApiTags('Customers')
 @Controller('customers')
@@ -18,55 +20,62 @@ export class CustomersController {
   @ApiResponse({ status: 201, description: 'Customer created successfully' })
   @ApiResponse({ status: 400, description: 'Bad request' })
   @ApiResponse({ status: 409, description: 'Customer with this email already exists' })
-  create(@Body() createCustomerDto: CreateCustomerDto, @Request() req) {
-    return this.customersService.create(createCustomerDto, req.user.id);
+  create(@TenantClient() tenantClient: PrismaClient, @Body() createCustomerDto: CreateCustomerDto, @Request() req) {
+    return this.customersService.create(tenantClient, createCustomerDto, req.user.id);
   }
 
   @Get()
   @ApiOperation({ summary: 'Get all customers with pagination and filters' })
   @ApiResponse({ status: 200, description: 'Customers retrieved successfully' })
-  findAll(@Query() filters: CustomerFiltersDto) {
-    return this.customersService.findAll(filters);
+  findAll(@TenantClient() tenantClient: PrismaClient, @Query() filters: CustomerFiltersDto) {
+    return this.customersService.findAll(tenantClient, filters);
+  }
+
+  @Get('deleted')
+  @ApiOperation({ summary: 'Get all soft deleted customers' })
+  @ApiResponse({ status: 200, description: 'Deleted customers retrieved successfully' })
+  findDeleted(@TenantClient() tenantClient: PrismaClient) {
+    return this.customersService.findDeleted(tenantClient);
   }
 
   @Get('search')
   @ApiOperation({ summary: 'Quick search customers by name, email, phone, or customer number' })
   @ApiQuery({ name: 'q', description: 'Search query', example: 'John' })
   @ApiResponse({ status: 200, description: 'Search results' })
-  search(@Query('q') query: string) {
-    return this.customersService.searchCustomers(query);
+  search(@TenantClient() tenantClient: PrismaClient, @Query('q') query: string) {
+    return this.customersService.searchCustomers(tenantClient, query);
   }
 
   @Get('ledger-overview')
   @ApiOperation({ summary: 'Get all customers with their ledger summaries' })
   @ApiQuery({ name: 'search', description: 'Search customers by name, email, or phone', required: false })
   @ApiResponse({ status: 200, description: 'Customer ledger overview retrieved successfully' })
-  getLedgerOverview(@Query('search') search?: string) {
-    return this.customersService.getLedgerOverview(search);
+  getLedgerOverview(@TenantClient() tenantClient: PrismaClient, @Query('search') search?: string) {
+    return this.customersService.getLedgerOverview(tenantClient, search);
   }
 
   @Get(':id')
   @ApiOperation({ summary: 'Get customer by ID with purchase history' })
   @ApiResponse({ status: 200, description: 'Customer retrieved successfully' })
   @ApiResponse({ status: 404, description: 'Customer not found' })
-  findOne(@Param('id') id: string) {
-    return this.customersService.findOne(id);
+  findOne(@TenantClient() tenantClient: PrismaClient, @Param('id') id: string) {
+    return this.customersService.findOne(tenantClient, id);
   }
 
   @Get(':id/sales')
   @ApiOperation({ summary: 'Get customer purchase history' })
   @ApiResponse({ status: 200, description: 'Purchase history retrieved successfully' })
   @ApiResponse({ status: 404, description: 'Customer not found' })
-  getCustomerSales(@Param('id') id: string) {
-    return this.customersService.findOne(id);
+  getCustomerSales(@TenantClient() tenantClient: PrismaClient, @Param('id') id: string) {
+    return this.customersService.findOne(tenantClient, id);
   }
 
   @Get(':id/stats')
   @ApiOperation({ summary: 'Get customer statistics' })
   @ApiResponse({ status: 200, description: 'Customer statistics retrieved successfully' })
   @ApiResponse({ status: 404, description: 'Customer not found' })
-  getCustomerStats(@Param('id') id: string) {
-    return this.customersService.getCustomerStats(id);
+  getCustomerStats(@TenantClient() tenantClient: PrismaClient, @Param('id') id: string) {
+    return this.customersService.getCustomerStats(tenantClient, id);
   }
 
   @Patch(':id')
@@ -74,8 +83,13 @@ export class CustomersController {
   @ApiResponse({ status: 200, description: 'Customer updated successfully' })
   @ApiResponse({ status: 404, description: 'Customer not found' })
   @ApiResponse({ status: 409, description: 'Customer with this email already exists' })
-  update(@Param('id') id: string, @Body() updateCustomerDto: UpdateCustomerDto, @Request() req) {
-    return this.customersService.update(id, updateCustomerDto, req.user.id);
+  update(
+    @TenantClient() tenantClient: PrismaClient,
+    @Param('id') id: string,
+    @Body() updateCustomerDto: UpdateCustomerDto,
+    @Request() req,
+  ) {
+    return this.customersService.update(tenantClient, id, updateCustomerDto, req.user.id);
   }
 
   @Patch(':id/loyalty-points')
@@ -83,18 +97,35 @@ export class CustomersController {
   @ApiResponse({ status: 200, description: 'Loyalty points updated successfully' })
   @ApiResponse({ status: 404, description: 'Customer not found' })
   updateLoyaltyPoints(
+    @TenantClient() tenantClient: PrismaClient,
     @Param('id') id: string,
     @Body() body: { points: number; action: 'ADD' | 'SUBTRACT' },
     @Request() req
   ) {
-    return this.customersService.updateLoyaltyPoints(id, body.points, body.action, req.user.id);
+    return this.customersService.updateLoyaltyPoints(tenantClient, id, body.points, body.action, req.user.id);
   }
 
   @Delete(':id')
   @ApiOperation({ summary: 'Soft delete customer (set inactive)' })
   @ApiResponse({ status: 200, description: 'Customer deleted successfully' })
   @ApiResponse({ status: 404, description: 'Customer not found' })
-  delete(@Param('id') id: string, @Request() req) {
-    return this.customersService.delete(id, req.user.id);
+  delete(@TenantClient() tenantClient: PrismaClient, @Param('id') id: string, @Request() req) {
+    return this.customersService.delete(tenantClient, id, req.user.id);
+  }
+
+  @Patch(':id/restore')
+  @ApiOperation({ summary: 'Restore a soft deleted customer' })
+  @ApiResponse({ status: 200, description: 'Customer restored successfully' })
+  @ApiResponse({ status: 404, description: 'Customer not found' })
+  restore(@TenantClient() tenantClient: PrismaClient, @Param('id') id: string, @Request() req) {
+    return this.customersService.restore(tenantClient, id, req.user.id);
+  }
+
+  @Delete(':id/permanent')
+  @ApiOperation({ summary: 'Permanently delete a customer' })
+  @ApiResponse({ status: 200, description: 'Customer permanently deleted successfully' })
+  @ApiResponse({ status: 404, description: 'Customer not found' })
+  permanentDelete(@TenantClient() tenantClient: PrismaClient, @Param('id') id: string, @Request() req) {
+    return this.customersService.permanentDelete(tenantClient, id, req.user.id);
   }
 }

@@ -1,19 +1,29 @@
-import { Injectable } from '@nestjs/common';
-import { PrismaService } from '../prisma/prisma.service';
+import { BadRequestException, Injectable } from '@nestjs/common';
+import { Prisma, PrismaClient } from '@prisma/client';
 import { PaginationDto } from '../common/dto/pagination.dto';
 import { createPaginatedResponse, getPaginationParams } from '../common/utils/pagination.helper';
 
 @Injectable()
 export class StockBalancesService {
-  constructor(private prisma: PrismaService) {}
+  private getPrisma(tenantClient?: PrismaClient | Prisma.TransactionClient) {
+    if (!tenantClient) {
+      throw new BadRequestException('Tenant context is required for stock balance operations');
+    }
+
+    return tenantClient;
+  }
 
   async findAll(
+    tenantClient: PrismaClient,
     paginationDto: PaginationDto,
     productId?: string,
     locationId?: string
   ) {
+    const prisma = this.getPrisma(tenantClient);
     const { page = 1, limit = 10 } = paginationDto;
-    const { skip, take } = getPaginationParams(page, limit);
+    const pageNumber = Number(page) || 1;
+    const limitNumber = Number(limit) || 10;
+    const { skip, take } = getPaginationParams(pageNumber, limitNumber);
     
     const where: any = {};
     
@@ -26,7 +36,7 @@ export class StockBalancesService {
     }
 
     const [stockBalances, total] = await Promise.all([
-      this.prisma.stockBalance.findMany({
+      prisma.stockBalance.findMany({
         where,
         include: {
           product: {
@@ -57,14 +67,15 @@ export class StockBalancesService {
         skip,
         take,
       }),
-      this.prisma.stockBalance.count({ where }),
+      prisma.stockBalance.count({ where }),
     ]);
 
-    return createPaginatedResponse(stockBalances, total, page, limit);
+    return createPaginatedResponse(stockBalances, total, pageNumber, limitNumber);
   }
 
-  async findOne(productId: string, locationId: string) {
-    return this.prisma.stockBalance.findUnique({
+  async findOne(tenantClient: PrismaClient, productId: string, locationId: string) {
+    const prisma = this.getPrisma(tenantClient);
+    return prisma.stockBalance.findUnique({
       where: {
         productId_locationId: {
           productId,
@@ -96,9 +107,10 @@ export class StockBalancesService {
     });
   }
 
-  async getReorderAlerts() {
+  async getReorderAlerts(tenantClient: PrismaClient) {
+    const prisma = this.getPrisma(tenantClient);
     // Get all stock balances with their products
-    const stockBalances = await this.prisma.stockBalance.findMany({
+    const stockBalances = await prisma.stockBalance.findMany({
       include: {
         product: {
           select: {
@@ -131,18 +143,19 @@ export class StockBalancesService {
     return stockBalances.filter(balance => balance.quantity < balance.product.reorderLevel);
   }
 
-  async getTotalStock(productId: string) {
-    const balances = await this.prisma.stockBalance.findMany({
+  async getTotalStock(tenantClient: PrismaClient, productId: string) {
+    const prisma = this.getPrisma(tenantClient);
+    const balances = await prisma.stockBalance.findMany({
       where: { productId },
     });
 
     return balances.reduce((total, balance) => total + balance.quantity, 0);
   }
 
-  async getLocationStock(locationId: string) {
-    console.log(`🔍 Fetching stock for location: ${locationId}`);
-    
-    const stockBalances = await this.prisma.stockBalance.findMany({
+  async getLocationStock(tenantClient: PrismaClient, locationId: string) {
+    const prisma = this.getPrisma(tenantClient);
+
+    return prisma.stockBalance.findMany({
       where: { locationId },
       include: {
         product: {
@@ -168,17 +181,5 @@ export class StockBalancesService {
       },
       orderBy: { product: { name: 'asc' } },
     });
-
-    console.log(`📊 Found ${stockBalances.length} stock balances for location ${locationId}:`, 
-      stockBalances.map(sb => ({
-        productName: sb.product.name,
-        productSku: sb.product.sku,
-        locationName: sb.location.name,
-        locationType: sb.location.type,
-        quantity: sb.quantity
-      }))
-    );
-
-    return stockBalances;
   }
 }

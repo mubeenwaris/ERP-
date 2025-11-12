@@ -10,22 +10,30 @@ export const authOptions: NextAuthOptions = {
       name: 'credentials',
       credentials: {
         email: { label: 'Email', type: 'email' },
-        password: { label: 'Password', type: 'password' }
+        password: { label: 'Password', type: 'password' },
+        tenantId: { label: 'Tenant ID', type: 'text' }
       },
       async authorize(credentials) {
         if (!credentials?.email || !credentials?.password) {
           return null
         }
 
+        // TenantId is required for multi-tenant login
+        if (!credentials?.tenantId) {
+          throw new Error('Tenant ID is required for login')
+        }
+
         try {
-          console.log('Attempting login with:', credentials.email)
+          console.log('Attempting login with:', credentials.email, 'tenantId:', credentials.tenantId)
           
           const response = await axios.post(`${API_BASE_URL}/auth/login`, {
             email: credentials.email,
             password: credentials.password,
+            tenantId: credentials.tenantId,
           }, {
             headers: {
               'Content-Type': 'application/json',
+              'X-Tenant-Id': credentials.tenantId,
             },
             timeout: 10000, // 10 second timeout
           })
@@ -39,6 +47,7 @@ export const authOptions: NextAuthOptions = {
               name: response.data.user.name,
               email: response.data.user.email,
               role: response.data.user.role,
+              tenantId: response.data.user.tenantId, // ← NEW: Include tenantId
               accessToken: response.data.access_token,
             }
           }
@@ -75,6 +84,7 @@ export const authOptions: NextAuthOptions = {
       if (user) {
         token.accessToken = user.accessToken
         token.role = user.role
+        token.tenantId = (user as any).tenantId // ← NEW: Include tenantId in token
         // Set token expiration to match session maxAge (1 year)
         token.exp = Math.floor(Date.now() / 1000) + (365 * 24 * 60 * 60)
       }
@@ -87,6 +97,7 @@ export const authOptions: NextAuthOptions = {
       if (token) {
         session.user.id = token.sub!
         session.user.role = token.role
+        session.user.tenantId = (token as any).tenantId // ← NEW: Include tenantId in session
         session.accessToken = token.accessToken
       }
       return session

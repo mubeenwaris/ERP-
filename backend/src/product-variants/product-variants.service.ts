@@ -1,5 +1,5 @@
-import { Injectable, NotFoundException, ConflictException, Logger } from '@nestjs/common';
-import { PrismaService } from '../prisma/prisma.service';
+import { Injectable, NotFoundException, ConflictException, Logger, BadRequestException } from '@nestjs/common';
+import { Prisma, PrismaClient } from '@prisma/client';
 import { CreateProductVariantDto } from './dto/create-product-variant.dto';
 import { UpdateProductVariantDto } from './dto/update-product-variant.dto';
 
@@ -7,13 +7,24 @@ import { UpdateProductVariantDto } from './dto/update-product-variant.dto';
 export class ProductVariantsService {
   private readonly logger = new Logger(ProductVariantsService.name);
 
-  constructor(private prisma: PrismaService) {}
+  private getPrisma(tenantClient?: PrismaClient | Prisma.TransactionClient) {
+    if (!tenantClient) {
+      throw new BadRequestException('Tenant context is required for product variants');
+    }
 
-  async create(productId: string, createVariantDto: CreateProductVariantDto) {
+    return tenantClient;
+  }
+
+  async create(
+    tenantClient: PrismaClient,
+    productId: string,
+    createVariantDto: CreateProductVariantDto,
+  ) {
+    const prisma = this.getPrisma(tenantClient);
     this.logger.log(`Creating variant for product: ${productId}`);
     
     // Check if product exists
-    const product = await this.prisma.product.findUnique({
+    const product = await prisma.product.findUnique({
       where: { id: productId },
     });
 
@@ -23,7 +34,7 @@ export class ProductVariantsService {
     }
 
     // Check if SKU already exists
-    const existingVariant = await this.prisma.productVariant.findUnique({
+    const existingVariant = await prisma.productVariant.findUnique({
       where: { sku: createVariantDto.sku },
     });
 
@@ -34,7 +45,7 @@ export class ProductVariantsService {
 
     // Check if barcode already exists (if provided)
     if (createVariantDto.barcode) {
-      const existingBarcode = await this.prisma.productVariant.findUnique({
+      const existingBarcode = await prisma.productVariant.findUnique({
         where: { barcode: createVariantDto.barcode },
       });
 
@@ -44,7 +55,7 @@ export class ProductVariantsService {
       }
     }
 
-    const variant = await this.prisma.productVariant.create({
+    const variant = await prisma.productVariant.create({
       data: {
         ...createVariantDto,
         productId,
@@ -55,11 +66,12 @@ export class ProductVariantsService {
     return variant;
   }
 
-  async findAll(productId: string) {
+  async findAll(tenantClient: PrismaClient, productId: string) {
+    const prisma = this.getPrisma(tenantClient);
     this.logger.log(`Fetching variants for product: ${productId}`);
     
     // Check if product exists
-    const product = await this.prisma.product.findUnique({
+    const product = await prisma.product.findUnique({
       where: { id: productId },
     });
 
@@ -68,7 +80,7 @@ export class ProductVariantsService {
       throw new NotFoundException('Product not found');
     }
 
-    const variants = await this.prisma.productVariant.findMany({
+    const variants = await prisma.productVariant.findMany({
       where: { productId },
       orderBy: { createdAt: 'desc' },
     });
@@ -77,10 +89,11 @@ export class ProductVariantsService {
     return variants;
   }
 
-  async findOne(id: string) {
+  async findOne(tenantClient: PrismaClient, id: string) {
+    const prisma = this.getPrisma(tenantClient);
     this.logger.log(`Fetching variant: ${id}`);
     
-    const variant = await this.prisma.productVariant.findUnique({
+    const variant = await prisma.productVariant.findUnique({
       where: { id },
       include: { product: true },
     });
@@ -94,15 +107,20 @@ export class ProductVariantsService {
     return variant;
   }
 
-  async update(id: string, updateVariantDto: UpdateProductVariantDto) {
+  async update(
+    tenantClient: PrismaClient,
+    id: string,
+    updateVariantDto: UpdateProductVariantDto,
+  ) {
+    const prisma = this.getPrisma(tenantClient);
     this.logger.log(`Updating variant: ${id}`);
     
     // Check if variant exists
-    await this.findOne(id);
+    await this.findOne(tenantClient, id);
 
     // Check if SKU is being changed and if new SKU already exists
     if (updateVariantDto.sku) {
-      const existingVariant = await this.prisma.productVariant.findFirst({
+      const existingVariant = await prisma.productVariant.findFirst({
         where: { 
           sku: updateVariantDto.sku,
           id: { not: id }
@@ -117,7 +135,7 @@ export class ProductVariantsService {
 
     // Check if barcode is being changed and if new barcode already exists
     if (updateVariantDto.barcode) {
-      const existingBarcode = await this.prisma.productVariant.findFirst({
+      const existingBarcode = await prisma.productVariant.findFirst({
         where: { 
           barcode: updateVariantDto.barcode,
           id: { not: id }
@@ -130,7 +148,7 @@ export class ProductVariantsService {
       }
     }
 
-    const updatedVariant = await this.prisma.productVariant.update({
+    const updatedVariant = await prisma.productVariant.update({
       where: { id },
       data: updateVariantDto,
     });
@@ -139,13 +157,14 @@ export class ProductVariantsService {
     return updatedVariant;
   }
 
-  async remove(id: string) {
+  async remove(tenantClient: PrismaClient, id: string) {
+    const prisma = this.getPrisma(tenantClient);
     this.logger.log(`Deleting variant: ${id}`);
     
     // Check if variant exists
-    await this.findOne(id);
+    await this.findOne(tenantClient, id);
 
-    await this.prisma.productVariant.delete({
+    await prisma.productVariant.delete({
       where: { id },
     });
 
@@ -153,12 +172,13 @@ export class ProductVariantsService {
     return { message: 'Variant deleted successfully' };
   }
 
-  async toggleActive(id: string) {
+  async toggleActive(tenantClient: PrismaClient, id: string) {
+    const prisma = this.getPrisma(tenantClient);
     this.logger.log(`Toggling active status for variant: ${id}`);
     
-    const variant = await this.findOne(id);
+    const variant = await this.findOne(tenantClient, id);
     
-    const updatedVariant = await this.prisma.productVariant.update({
+    const updatedVariant = await prisma.productVariant.update({
       where: { id },
       data: { isActive: !variant.isActive },
     });

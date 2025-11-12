@@ -6,6 +6,8 @@ import { UpdateLocationDto } from './dto/update-location.dto';
 import { JwtAuthGuard } from '../auth/guards/jwt-auth.guard';
 import { PaginationDto } from '../common/dto/pagination.dto';
 import { LocationsQueryDto } from './dto/locations-query.dto';
+import { TenantClient } from '../common/decorators/tenant-client.decorator';
+import { PrismaClient } from '@prisma/client';
 
 @ApiTags('Locations')
 @Controller('locations')
@@ -19,24 +21,24 @@ export class LocationsController {
   @ApiResponse({ status: 201, description: 'Location created successfully' })
   @ApiResponse({ status: 400, description: 'Bad request' })
   @ApiResponse({ status: 409, description: 'Location with this name already exists' })
-  create(@Body() createLocationDto: CreateLocationDto) {
-    return this.locationsService.create(createLocationDto);
+  create(@TenantClient() tenantClient: PrismaClient, @Body() createLocationDto: CreateLocationDto) {
+    return this.locationsService.create(tenantClient, createLocationDto);
   }
 
   @Get()
   @ApiOperation({ summary: 'Get all locations' })
   @ApiResponse({ status: 200, description: 'Locations retrieved successfully' })
-  findAll(@Query() queryDto: LocationsQueryDto) {
+  findAll(@TenantClient() tenantClient: PrismaClient, @Query() queryDto: LocationsQueryDto) {
     const { page, limit, search, type } = queryDto;
     const paginationDto = { page, limit };
-    return this.locationsService.findAll(paginationDto, search, type);
+    return this.locationsService.findAll(tenantClient, paginationDto, search, type);
   }
 
   @Get('pos')
   @ApiOperation({ summary: 'Get locations optimized for POS' })
   @ApiResponse({ status: 200, description: 'Locations retrieved successfully for POS' })
-  findAllForPOS() {
-    return this.locationsService.findAllForPOS();
+  findAllForPOS(@TenantClient() tenantClient: PrismaClient) {
+    return this.locationsService.findAllForPOS(tenantClient);
   }
 
   @Get('types')
@@ -50,8 +52,8 @@ export class LocationsController {
   @ApiOperation({ summary: 'Get location by ID' })
   @ApiResponse({ status: 200, description: 'Location retrieved successfully' })
   @ApiResponse({ status: 404, description: 'Location not found' })
-  findOne(@Param('id') id: string) {
-    return this.locationsService.findOne(id);
+  findOne(@TenantClient() tenantClient: PrismaClient, @Param('id') id: string) {
+    return this.locationsService.findOne(tenantClient, id);
   }
 
   @Patch(':id')
@@ -59,8 +61,12 @@ export class LocationsController {
   @ApiResponse({ status: 200, description: 'Location updated successfully' })
   @ApiResponse({ status: 404, description: 'Location not found' })
   @ApiResponse({ status: 409, description: 'Location with this name already exists' })
-  update(@Param('id') id: string, @Body() updateLocationDto: UpdateLocationDto) {
-    return this.locationsService.update(id, updateLocationDto);
+  update(
+    @TenantClient() tenantClient: PrismaClient,
+    @Param('id') id: string,
+    @Body() updateLocationDto: UpdateLocationDto,
+  ) {
+    return this.locationsService.update(tenantClient, id, updateLocationDto);
   }
 
   @Delete(':id')
@@ -68,8 +74,8 @@ export class LocationsController {
   @ApiResponse({ status: 200, description: 'Location deleted successfully' })
   @ApiResponse({ status: 404, description: 'Location not found' })
   @ApiResponse({ status: 409, description: 'Cannot delete location with existing stock' })
-  remove(@Param('id') id: string) {
-    return this.locationsService.remove(id);
+  remove(@TenantClient() tenantClient: PrismaClient, @Param('id') id: string) {
+    return this.locationsService.remove(tenantClient, id);
   }
 
   @Delete('bulk')
@@ -77,7 +83,7 @@ export class LocationsController {
   @ApiResponse({ status: 200, description: 'Locations deleted successfully' })
   @ApiResponse({ status: 400, description: 'Bad request' })
   @ApiResponse({ status: 409, description: 'Some locations cannot be deleted' })
-  bulkDelete(@Body() bulkDeleteDto: { ids: string[] }) {
-    return this.locationsService.bulkDelete(bulkDeleteDto.ids);
+  bulkDelete(@TenantClient() tenantClient: PrismaClient, @Body() bulkDeleteDto: { ids: string[] }) {
+    return this.locationsService.bulkDelete(tenantClient, bulkDeleteDto.ids);
   }
 }

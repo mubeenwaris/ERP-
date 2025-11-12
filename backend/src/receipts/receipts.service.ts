@@ -1,10 +1,8 @@
 import { Injectable, NotFoundException, BadRequestException } from '@nestjs/common';
-import { PrismaService } from '../prisma/prisma.service';
+import { Prisma, PrismaClient, ReceiptFormat, ReceiptType } from '@prisma/client';
 import { PDFReceiptTemplate } from './receipt-templates/pdf-template';
 import { ThermalReceiptTemplate } from './receipt-templates/thermal-template';
-import { GenerateReceiptDto } from './dto/generate-receipt.dto';
 import { EmailReceiptDto } from './dto/email-receipt.dto';
-import { ReceiptFormat, ReceiptType } from '@prisma/client';
 import { writeFileSync, mkdirSync, existsSync } from 'fs';
 import { join } from 'path';
 import * as nodemailer from 'nodemailer';
@@ -13,18 +11,31 @@ import * as nodemailer from 'nodemailer';
 export class ReceiptsService {
   private readonly receiptsDir = join(process.cwd(), 'temp', 'receipts');
 
-  constructor(private prisma: PrismaService) {
+  constructor() {
     // Ensure receipts directory exists
     if (!existsSync(this.receiptsDir)) {
       mkdirSync(this.receiptsDir, { recursive: true });
     }
   }
 
-  async generatePDF(saleId: string, userId: string) {
-    const sale = await this.getSaleWithRelations(saleId);
+  private getPrisma(tenantClient?: PrismaClient | Prisma.TransactionClient) {
+    if (!tenantClient) {
+      throw new BadRequestException('Tenant context is required for receipt operations');
+    }
+
+    return tenantClient;
+  }
+
+  async generatePDF(
+    tenantClient: PrismaClient,
+    saleId: string,
+    userId: string,
+  ): Promise<{ receipt: any; filePath: string | null; fileName: string }> {
+    const prisma = this.getPrisma(tenantClient);
+    const sale = await this.getSaleWithRelations(prisma, saleId);
 
     // Check if a PDF receipt already exists for this sale
-    const existingReceipt = await this.prisma.receipt.findFirst({
+    const existingReceipt = await prisma.receipt.findFirst({
       where: {
         saleId,
         format: ReceiptFormat.PDF,
@@ -43,7 +54,7 @@ export class ReceiptsService {
       const chunks: Buffer[] = [];
       doc.on('data', (chunk) => chunks.push(chunk));
       
-      return new Promise((resolve, reject) => {
+      return new Promise<{ receipt: any; filePath: string | null; fileName: string }>((resolve, reject) => {
         doc.on('end', async () => {
           try {
             const pdfBuffer = Buffer.concat(chunks);
@@ -71,7 +82,7 @@ export class ReceiptsService {
     const doc = template.generateReceipt(sale);
 
     // Generate receipt number
-    const receiptNumber = await this.generateReceiptNumber();
+    const receiptNumber = await this.generateReceiptNumber(prisma);
 
     // Create file path
     const fileName = `receipt-${receiptNumber}.pdf`;
@@ -81,14 +92,14 @@ export class ReceiptsService {
     const chunks: Buffer[] = [];
     doc.on('data', (chunk) => chunks.push(chunk));
     
-    return new Promise((resolve, reject) => {
+    return new Promise<{ receipt: any; filePath: string; fileName: string }>((resolve, reject) => {
       doc.on('end', async () => {
         try {
           const pdfBuffer = Buffer.concat(chunks);
           writeFileSync(filePath, pdfBuffer);
 
           // Create receipt record
-          const receipt = await this.prisma.receipt.create({
+          const receipt = await prisma.receipt.create({
             data: {
               saleId,
               receiptNumber,
@@ -114,11 +125,12 @@ export class ReceiptsService {
     });
   }
 
-  async generateThermal(saleId: string, userId: string) {
-    const sale = await this.getSaleWithRelations(saleId);
+  async generateThermal(tenantClient: PrismaClient, saleId: string, userId: string) {
+    const prisma = this.getPrisma(tenantClient);
+    const sale = await this.getSaleWithRelations(prisma, saleId);
 
     // Check if a thermal receipt already exists for this sale
-    const existingReceipt = await this.prisma.receipt.findFirst({
+    const existingReceipt = await prisma.receipt.findFirst({
       where: {
         saleId,
         format: ReceiptFormat.THERMAL,
@@ -142,10 +154,10 @@ export class ReceiptsService {
 
     // No existing receipt, create a new one
     // Generate receipt number
-    const receiptNumber = await this.generateReceiptNumber();
+    const receiptNumber = await this.generateReceiptNumber(prisma);
 
     // Create receipt record (no file path for thermal)
-    const receipt = await this.prisma.receipt.create({
+    const receipt = await prisma.receipt.create({
       data: {
         saleId,
         receiptNumber,
@@ -161,8 +173,9 @@ export class ReceiptsService {
     };
   }
 
-  async emailReceipt(saleId: string, emailReceiptDto: EmailReceiptDto, userId: string) {
-    const sale = await this.getSaleWithRelations(saleId);
+  async emailReceipt(tenantClient: PrismaClient, saleId: string, emailReceiptDto: EmailReceiptDto, userId: string) {
+    const prisma = this.getPrisma(tenantClient);
+    const sale = await this.getSaleWithRelations(prisma, saleId);
 
     if (!sale.customer?.email && !emailReceiptDto.emailAddress) {
       throw new BadRequestException('No email address available for customer');
@@ -171,7 +184,7 @@ export class ReceiptsService {
     const emailAddress = emailReceiptDto.emailAddress || sale.customer!.email!;
 
     // Generate PDF receipt
-    const { filePath, fileName } = await this.generatePDF(saleId, userId) as any;
+    const { receipt, filePath, fileName } = await this.generatePDF(tenantClient, saleId, userId);
 
     // Create email transporter (configure with your SMTP settings)
     const transporter = nodemailer.createTransport({
@@ -215,8 +228,8 @@ export class ReceiptsService {
       const result = await transporter.sendMail(mailOptions);
 
       // Update receipt record with email info
-      await this.prisma.receipt.update({
-        where: { id: (await this.generatePDF(saleId, userId) as any).receipt.id },
+      await prisma.receipt.update({
+        where: { id: receipt.id },
         data: {
           emailedTo: emailAddress,
           emailedAt: new Date(),
@@ -233,8 +246,9 @@ export class ReceiptsService {
     }
   }
 
-  async getReceiptsBySale(saleId: string) {
-    return this.prisma.receipt.findMany({
+  async getReceiptsBySale(tenantClient: PrismaClient, saleId: string) {
+    const prisma = this.getPrisma(tenantClient);
+    return prisma.receipt.findMany({
       where: { saleId },
       include: {
         generator: {
@@ -245,8 +259,9 @@ export class ReceiptsService {
     });
   }
 
-  async downloadReceipt(receiptId: string) {
-    const receipt = await this.prisma.receipt.findUnique({
+  async downloadReceipt(tenantClient: PrismaClient, receiptId: string) {
+    const prisma = this.getPrisma(tenantClient);
+    const receipt = await prisma.receipt.findUnique({
       where: { id: receiptId },
     });
 
@@ -263,7 +278,7 @@ export class ReceiptsService {
     }
 
     // Increment print count
-    await this.prisma.receipt.update({
+    await prisma.receipt.update({
       where: { id: receiptId },
       data: {
         printCount: { increment: 1 },
@@ -277,8 +292,9 @@ export class ReceiptsService {
     };
   }
 
-  async getThermalReceipt(receiptId: string) {
-    const receipt = await this.prisma.receipt.findUnique({
+  async getThermalReceipt(tenantClient: PrismaClient, receiptId: string) {
+    const prisma = this.getPrisma(tenantClient);
+    const receipt = await prisma.receipt.findUnique({
       where: { id: receiptId },
     });
 
@@ -291,12 +307,12 @@ export class ReceiptsService {
     }
 
     // Get sale data and generate thermal text
-    const sale = await this.getSaleWithRelations(receipt.saleId);
+    const sale = await this.getSaleWithRelations(prisma, receipt.saleId);
     const template = new ThermalReceiptTemplate();
     const thermalText = template.generateReceipt(sale);
 
     // Increment print count
-    await this.prisma.receipt.update({
+    await prisma.receipt.update({
       where: { id: receiptId },
       data: {
         printCount: { increment: 1 },
@@ -310,8 +326,8 @@ export class ReceiptsService {
     };
   }
 
-  private async getSaleWithRelations(saleId: string) {
-    const sale = await this.prisma.sale.findUnique({
+  private async getSaleWithRelations(prisma: PrismaClient | Prisma.TransactionClient, saleId: string) {
+    const sale = await prisma.sale.findUnique({
       where: { id: saleId },
       include: {
         customer: true,
@@ -330,11 +346,11 @@ export class ReceiptsService {
     return sale;
   }
 
-  private async generateReceiptNumber(): Promise<string> {
+  private async generateReceiptNumber(prisma: PrismaClient | Prisma.TransactionClient): Promise<string> {
     const today = new Date();
     const dateStr = today.toISOString().slice(0, 10).replace(/-/g, '');
     
-    const lastReceipt = await this.prisma.receipt.findFirst({
+    const lastReceipt = await prisma.receipt.findFirst({
       where: {
         receiptNumber: {
           startsWith: `RCP-${dateStr}`,

@@ -1,5 +1,5 @@
-import { Injectable, NotFoundException, BadRequestException, Logger } from '@nestjs/common';
-import { PrismaService } from '../prisma/prisma.service';
+import { BadRequestException, Injectable, Logger, NotFoundException } from '@nestjs/common';
+import { PrismaClient, Prisma } from '@prisma/client';
 import { StockTransactionsService } from '../stock-transactions/stock-transactions.service';
 import { AuditService } from '../audit/audit.service';
 import { CreatePurchaseOrderDto } from './dto/create-purchase-order.dto';
@@ -9,23 +9,30 @@ import { MarkReceivedDto } from './dto/mark-received.dto';
 import { PurchaseQueryDto } from './dto/purchase-query.dto';
 import { PaginationDto } from '../common/dto/pagination.dto';
 import { createPaginatedResponse } from '../common/utils/pagination.helper';
-import { Prisma } from '@prisma/client';
 
 @Injectable()
 export class PurchaseService {
   private readonly logger = new Logger(PurchaseService.name);
 
   constructor(
-    private prisma: PrismaService,
     private stockTransactionsService: StockTransactionsService,
     private auditService: AuditService,
   ) {}
 
-  async createPurchaseOrder(createPurchaseOrderDto: CreatePurchaseOrderDto, userId: string) {
+  private getPrisma(tenantClient?: PrismaClient): PrismaClient {
+    if (!tenantClient) {
+      throw new BadRequestException('Tenant context is required for purchases');
+    }
+
+    return tenantClient;
+  }
+
+  async createPurchaseOrder(tenantClient: PrismaClient, createPurchaseOrderDto: CreatePurchaseOrderDto, userId: string) {
+    const prisma = this.getPrisma(tenantClient);
     this.logger.log(`Creating purchase order for supplier: ${createPurchaseOrderDto.supplierId}`);
 
     // Validate supplier exists
-    const supplier = await this.prisma.supplier.findUnique({
+    const supplier = await prisma.supplier.findUnique({
       where: { id: createPurchaseOrderDto.supplierId },
     });
 
@@ -35,7 +42,7 @@ export class PurchaseService {
 
     // Validate products exist
     const productIds = createPurchaseOrderDto.items.map(item => item.productId);
-    const products = await this.prisma.product.findMany({
+    const products = await prisma.product.findMany({
       where: { id: { in: productIds } },
     });
 
@@ -44,7 +51,7 @@ export class PurchaseService {
     }
 
     // Generate order number
-    const orderNumber = await this.generateOrderNumber();
+    const orderNumber = await this.generateOrderNumber(prisma);
 
     // Calculate total amount
     const totalAmount = createPurchaseOrderDto.items.reduce(
@@ -53,7 +60,7 @@ export class PurchaseService {
     );
 
     // Create purchase order in transaction
-    const result = await this.prisma.$transaction(async (tx) => {
+    const result = await prisma.$transaction(async (tx) => {
       // Create purchase order
       const purchaseOrder = await tx.purchaseOrder.create({
         data: {
@@ -90,6 +97,7 @@ export class PurchaseService {
 
     // Log audit trail
     await this.auditService.log(
+      tenantClient,
       userId,
       'PurchaseOrder',
       result.purchaseOrder.id,
@@ -107,8 +115,11 @@ export class PurchaseService {
     };
   }
 
-  async findAll(queryDto: PurchaseQueryDto) {
+  async findAll(tenantClient: PrismaClient, queryDto: PurchaseQueryDto) {
+    const prisma = this.getPrisma(tenantClient);
     const { page, limit, search, supplierId, status, paymentStatus, startDate, endDate } = queryDto;
+    const pageNumber = Number(page) || 1;
+    const limitNumber = Number(limit) || 10;
     
     const where: Prisma.PurchaseOrderWhereInput = {};
 
@@ -139,7 +150,7 @@ export class PurchaseService {
     }
 
     const [purchaseOrders, total] = await Promise.all([
-      this.prisma.purchaseOrder.findMany({
+      prisma.purchaseOrder.findMany({
         where,
         include: {
           supplier: {
@@ -176,17 +187,18 @@ export class PurchaseService {
           },
         },
         orderBy: { createdAt: 'desc' },
-        skip: (page - 1) * limit,
-        take: limit,
+        skip: (pageNumber - 1) * limitNumber,
+        take: limitNumber,
       }),
-      this.prisma.purchaseOrder.count({ where }),
+      prisma.purchaseOrder.count({ where }),
     ]);
 
-    return createPaginatedResponse(purchaseOrders, total, page, limit);
+    return createPaginatedResponse(purchaseOrders, total, pageNumber, limitNumber);
   }
 
-  async findOne(id: string) {
-    const purchaseOrder = await this.prisma.purchaseOrder.findUnique({
+  async findOne(tenantClient: PrismaClient, id: string) {
+    const prisma = this.getPrisma(tenantClient);
+    const purchaseOrder = await prisma.purchaseOrder.findUnique({
       where: { id },
       include: {
         supplier: true,
@@ -249,9 +261,13 @@ export class PurchaseService {
     return purchaseOrder;
   }
 
-  async update(id: string, updatePurchaseOrderDto: UpdatePurchaseOrderDto, userId: string) {
-    const existingOrder = await this.prisma.purchaseOrder.findUnique({
+  async update(tenantClient: PrismaClient, id: string, updatePurchaseOrderDto: UpdatePurchaseOrderDto, userId: string) {
+    const prisma = this.getPrisma(tenantClient);
+    const existingOrder = await prisma.purchaseOrder.findUnique({
       where: { id },
+      include: {
+        items: true,
+      },
     });
 
     if (!existingOrder) {
@@ -263,16 +279,100 @@ export class PurchaseService {
       throw new BadRequestException('Cannot update received purchase order');
     }
 
-    const updateData: any = { ...updatePurchaseOrderDto };
-    if (updatePurchaseOrderDto.expectedDate) {
-      updateData.expectedDate = new Date(updatePurchaseOrderDto.expectedDate);
+    const { items, ...orderUpdates } = updatePurchaseOrderDto;
+
+    const updateData: Prisma.PurchaseOrderUpdateInput = {};
+
+    if (orderUpdates.orderDate) {
+      updateData.orderDate = new Date(orderUpdates.orderDate);
     }
 
-    const updatedOrder = await this.prisma.purchaseOrder.update({
+    if (orderUpdates.expectedDate !== undefined) {
+      updateData.expectedDate = orderUpdates.expectedDate ? new Date(orderUpdates.expectedDate) : null;
+    }
+
+    if (orderUpdates.remarks !== undefined) {
+      updateData.remarks = orderUpdates.remarks;
+    }
+
+    if (orderUpdates.referenceNo !== undefined) {
+      updateData.referenceNo = orderUpdates.referenceNo;
+    }
+
+    if (orderUpdates.supplierId) {
+      updateData.supplier = {
+        connect: { id: orderUpdates.supplierId },
+      };
+    }
+
+    if (orderUpdates.status) {
+      updateData.status = orderUpdates.status;
+    }
+
+    if (orderUpdates.paymentStatus) {
+      updateData.paymentStatus = orderUpdates.paymentStatus;
+    }
+
+    if (orderUpdates.amountPaid !== undefined) {
+      updateData.amountPaid = new Prisma.Decimal(orderUpdates.amountPaid);
+    }
+
+    let updatedOrder;
+
+    await prisma.$transaction(async (tx) => {
+      let totalAmount = Number(existingOrder.totalAmount);
+
+      if (items) {
+        if (!items.length) {
+          throw new BadRequestException('Purchase order must include at least one item');
+    }
+
+        const productIds = items.map((item) => item.productId);
+        const products = await tx.product.findMany({
+          where: { id: { in: productIds } },
+        });
+
+        if (products.length !== productIds.length) {
+          throw new BadRequestException('One or more products not found');
+        }
+
+        await tx.purchaseItem.deleteMany({
+          where: { purchaseOrderId: id },
+        });
+
+        const createdItems = await Promise.all(
+          items.map((item) =>
+            tx.purchaseItem.create({
+              data: {
+                purchaseOrderId: id,
+                productId: item.productId,
+                quantity: item.quantity,
+                costPrice: new Prisma.Decimal(item.costPrice),
+                retailPrice: new Prisma.Decimal(item.retailPrice ?? item.costPrice),
+                expiryDate: item.expiryDate ? new Date(item.expiryDate) : null,
+                totalPrice: new Prisma.Decimal(item.totalPrice ?? item.quantity * item.costPrice),
+              },
+            }),
+          )
+        );
+
+        totalAmount = createdItems.reduce((sum, item) => sum + Number(item.totalPrice), 0);
+        updateData.totalAmount = new Prisma.Decimal(totalAmount);
+      }
+
+      updatedOrder = await tx.purchaseOrder.update({
       where: { id },
       data: updateData,
       include: {
-        supplier: true,
+          supplier: {
+            select: {
+              id: true,
+              name: true,
+              contactPerson: true,
+              email: true,
+              phone: true,
+            },
+          },
         items: {
           include: {
             product: {
@@ -283,10 +383,12 @@ export class PurchaseService {
           },
         },
       },
+      });
     });
 
     // Log audit trail
     await this.auditService.log(
+      tenantClient,
       userId,
       'PurchaseOrder',
       id,
@@ -300,8 +402,9 @@ export class PurchaseService {
     return updatedOrder;
   }
 
-  async markAsReceived(id: string, markReceivedDto: MarkReceivedDto, userId: string) {
-    const purchaseOrder = await this.prisma.purchaseOrder.findUnique({
+  async markAsReceived(tenantClient: PrismaClient, id: string, markReceivedDto: MarkReceivedDto, userId: string) {
+    const prisma = this.getPrisma(tenantClient);
+    const purchaseOrder = await prisma.purchaseOrder.findUnique({
       where: { id },
       include: {
         items: {
@@ -322,7 +425,7 @@ export class PurchaseService {
     }
 
     // Get default location (warehouse)
-    const defaultLocation = await this.prisma.location.findFirst({
+    const defaultLocation = await prisma.location.findFirst({
       where: { type: 'WAREHOUSE' },
     });
 
@@ -331,7 +434,7 @@ export class PurchaseService {
     }
 
     // Process received items
-    const result = await this.prisma.$transaction(async (tx) => {
+    const result = await prisma.$transaction(async (tx) => {
       // Update purchase order status
       const updatedOrder = await tx.purchaseOrder.update({
         where: { id },
@@ -341,9 +444,6 @@ export class PurchaseService {
         },
       });
 
-      // Create stock transactions and update stock balances
-      const stockTransactions = [];
-      
       for (const item of purchaseOrder.items) {
         const receivedQuantity = markReceivedDto.receivedItems?.find(
           ri => ri.itemId === item.id
@@ -352,16 +452,14 @@ export class PurchaseService {
         const quantity = parseFloat(receivedQuantity);
 
         // Create stock transaction
-        const stockTransaction = await this.stockTransactionsService.create({
+        await this.stockTransactionsService.create(tenantClient, {
           productId: item.productId,
           toLocationId: defaultLocation.id,
           type: 'RECEIPT',
           quantity,
           referenceNo: purchaseOrder.orderNumber,
           remarks: `Purchase order receipt: ${purchaseOrder.orderNumber}`,
-        }, userId);
-
-        stockTransactions.push(stockTransaction);
+        }, userId, tx);
 
         // Update product cost price if changed
         if (item.costPrice !== item.product.costPrice) {
@@ -372,11 +470,12 @@ export class PurchaseService {
         }
       }
 
-      return { updatedOrder, stockTransactions };
+      return { updatedOrder };
     });
 
     // Log audit trail
     await this.auditService.log(
+      tenantClient,
       userId,
       'PurchaseOrder',
       id,
@@ -390,11 +489,12 @@ export class PurchaseService {
     return result.updatedOrder;
   }
 
-  async createPurchaseReturn(createPurchaseReturnDto: CreatePurchaseReturnDto, userId: string) {
+  async createPurchaseReturn(tenantClient: PrismaClient, createPurchaseReturnDto: CreatePurchaseReturnDto, userId: string) {
+    const prisma = this.getPrisma(tenantClient);
     this.logger.log(`Creating purchase return for order: ${createPurchaseReturnDto.purchaseOrderId}`);
 
     // Validate purchase order exists
-    const purchaseOrder = await this.prisma.purchaseOrder.findUnique({
+    const purchaseOrder = await prisma.purchaseOrder.findUnique({
       where: { id: createPurchaseReturnDto.purchaseOrderId },
       include: { supplier: true },
     });
@@ -404,7 +504,7 @@ export class PurchaseService {
     }
 
     // Generate return number
-    const returnNumber = await this.generateReturnNumber();
+    const returnNumber = await this.generateReturnNumber(prisma);
 
     // Calculate total amount
     const totalAmount = createPurchaseReturnDto.items.reduce(
@@ -413,7 +513,7 @@ export class PurchaseService {
     );
 
     // Create purchase return in transaction
-    const result = await this.prisma.$transaction(async (tx) => {
+    const result = await prisma.$transaction(async (tx) => {
       // Create purchase return
       const purchaseReturn = await tx.purchaseReturn.create({
         data: {
@@ -448,6 +548,7 @@ export class PurchaseService {
 
     // Log audit trail
     await this.auditService.log(
+      tenantClient,
       userId,
       'PurchaseReturn',
       result.purchaseReturn.id,
@@ -465,8 +566,9 @@ export class PurchaseService {
     };
   }
 
-  async remove(id: string, userId: string) {
-    const purchaseOrder = await this.prisma.purchaseOrder.findUnique({
+  async remove(tenantClient: PrismaClient, id: string, userId: string) {
+    const prisma = this.getPrisma(tenantClient);
+    const purchaseOrder = await prisma.purchaseOrder.findUnique({
       where: { id },
     });
 
@@ -478,12 +580,13 @@ export class PurchaseService {
       throw new BadRequestException('Cannot delete received purchase order');
     }
 
-    await this.prisma.purchaseOrder.delete({
+    await prisma.purchaseOrder.delete({
       where: { id },
     });
 
     // Log audit trail
     await this.auditService.log(
+      tenantClient,
       userId,
       'PurchaseOrder',
       id,
@@ -497,13 +600,14 @@ export class PurchaseService {
     return { message: 'Purchase order deleted successfully' };
   }
 
-  private async generateOrderNumber(): Promise<string> {
-    const count = await this.prisma.purchaseOrder.count();
+  private async generateOrderNumber(prisma: PrismaClient): Promise<string> {
+    const count = await prisma.purchaseOrder.count();
     return `PO-${String(count + 1).padStart(6, '0')}`;
   }
 
-  async updatePayment(id: string, updatePaymentDto: any, userId: string) {
-    const purchaseOrder = await this.prisma.purchaseOrder.findUnique({
+  async updatePayment(tenantClient: PrismaClient, id: string, updatePaymentDto: any, userId: string) {
+    const prisma = this.getPrisma(tenantClient);
+    const purchaseOrder = await prisma.purchaseOrder.findUnique({
       where: { id },
       include: { supplier: true },
     });
@@ -534,7 +638,7 @@ export class PurchaseService {
       }
     }
 
-    const updatedPurchaseOrder = await this.prisma.$transaction(async (tx) => {
+    const updatedPurchaseOrder = await prisma.$transaction(async (tx) => {
       // Create payment record
       await tx.purchasePayment.create({
         data: {
@@ -589,6 +693,7 @@ export class PurchaseService {
 
     // Log audit trail
     await this.auditService.log(
+      tenantClient,
       userId,
       'PurchaseOrder',
       id,
@@ -609,8 +714,9 @@ export class PurchaseService {
     return updatedPurchaseOrder;
   }
 
-  async getPaymentHistory(id: string) {
-    const purchaseOrder = await this.prisma.purchaseOrder.findUnique({
+  async getPaymentHistory(tenantClient: PrismaClient, id: string) {
+    const prisma = this.getPrisma(tenantClient);
+    const purchaseOrder = await prisma.purchaseOrder.findUnique({
       where: { id },
       select: {
         id: true,
@@ -640,7 +746,8 @@ export class PurchaseService {
     };
   }
 
-  async findAllReturns(queryDto: any) {
+  async findAllReturns(tenantClient: PrismaClient, queryDto: any) {
+    const prisma = this.getPrisma(tenantClient);
     try {
       this.logger.log('Finding all purchase returns with query:', queryDto);
 
@@ -676,7 +783,7 @@ export class PurchaseService {
       this.logger.log('Where clause:', JSON.stringify(where, null, 2));
 
       const [returns, total] = await Promise.all([
-        this.prisma.purchaseReturn.findMany({
+        prisma.purchaseReturn.findMany({
           where,
           include: {
             purchaseOrder: {
@@ -724,7 +831,7 @@ export class PurchaseService {
           skip,
           take: limitNum,
         }),
-        this.prisma.purchaseReturn.count({ where }),
+        prisma.purchaseReturn.count({ where }),
       ]);
 
       this.logger.log(`Found ${returns.length} returns out of ${total} total`);
@@ -742,12 +849,13 @@ export class PurchaseService {
     }
   }
 
-  async approvePurchaseReturn(returnId: string, userId: string) {
+  async approvePurchaseReturn(tenantClient: PrismaClient, returnId: string, userId: string) {
+    const prisma = this.getPrisma(tenantClient);
     try {
       this.logger.log(`Approving purchase return ${returnId} by user ${userId}`);
 
       // Check if return exists and is in PENDING status
-      const purchaseReturn = await this.prisma.purchaseReturn.findUnique({
+      const purchaseReturn = await prisma.purchaseReturn.findUnique({
         where: { id: returnId },
         include: {
           items: {
@@ -767,7 +875,7 @@ export class PurchaseService {
       }
 
       // Update return status to APPROVED
-      const updatedReturn = await this.prisma.purchaseReturn.update({
+      const updatedReturn = await prisma.purchaseReturn.update({
         where: { id: returnId },
         data: {
           status: 'APPROVED',
@@ -800,12 +908,13 @@ export class PurchaseService {
     }
   }
 
-  async rejectPurchaseReturn(returnId: string, userId: string) {
+  async rejectPurchaseReturn(tenantClient: PrismaClient, returnId: string, userId: string) {
+    const prisma = this.getPrisma(tenantClient);
     try {
       this.logger.log(`Rejecting purchase return ${returnId} by user ${userId}`);
 
       // Check if return exists and is in PENDING status
-      const purchaseReturn = await this.prisma.purchaseReturn.findUnique({
+      const purchaseReturn = await prisma.purchaseReturn.findUnique({
         where: { id: returnId },
       });
 
@@ -818,7 +927,7 @@ export class PurchaseService {
       }
 
       // Update return status to REJECTED
-      const updatedReturn = await this.prisma.purchaseReturn.update({
+      const updatedReturn = await prisma.purchaseReturn.update({
         where: { id: returnId },
         data: {
           status: 'REJECTED',
@@ -851,12 +960,13 @@ export class PurchaseService {
     }
   }
 
-  async completePurchaseReturn(returnId: string, userId: string) {
+  async completePurchaseReturn(tenantClient: PrismaClient, returnId: string, userId: string) {
+    const prisma = this.getPrisma(tenantClient);
     try {
       this.logger.log(`Completing purchase return ${returnId} by user ${userId}`);
 
       // Check if return exists and is in APPROVED status
-      const purchaseReturn = await this.prisma.purchaseReturn.findUnique({
+      const purchaseReturn = await prisma.purchaseReturn.findUnique({
         where: { id: returnId },
       });
 
@@ -869,7 +979,7 @@ export class PurchaseService {
       }
 
       // Update return status to COMPLETED
-      const updatedReturn = await this.prisma.purchaseReturn.update({
+      const updatedReturn = await prisma.purchaseReturn.update({
         where: { id: returnId },
         data: {
           status: 'COMPLETED',
@@ -902,8 +1012,8 @@ export class PurchaseService {
     }
   }
 
-  private async generateReturnNumber(): Promise<string> {
-    const count = await this.prisma.purchaseReturn.count();
+  private async generateReturnNumber(prisma: PrismaClient): Promise<string> {
+    const count = await prisma.purchaseReturn.count();
     return `PR-${String(count + 1).padStart(6, '0')}`;
   }
 }

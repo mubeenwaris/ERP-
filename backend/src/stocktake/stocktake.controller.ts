@@ -1,9 +1,11 @@
-import { Controller, Get, Post, Body, Param, Query, UseGuards, Request, BadRequestException } from '@nestjs/common';
+import { Controller, Get, Post, Body, Param, Query, UseGuards, Request } from '@nestjs/common';
 import { ApiTags, ApiOperation, ApiResponse, ApiBearerAuth, ApiQuery } from '@nestjs/swagger';
 import { StocktakeService } from './stocktake.service';
 import { CreateStocktakeDto } from './dto/create-stocktake.dto';
 import { JwtAuthGuard } from '../auth/guards/jwt-auth.guard';
 import { PaginationDto } from '../common/dto/pagination.dto';
+import { TenantClient } from '../common/decorators/tenant-client.decorator';
+import { PrismaClient } from '@prisma/client';
 
 @ApiTags('Stocktake')
 @Controller('stocktake')
@@ -17,24 +19,12 @@ export class StocktakeController {
   @ApiResponse({ status: 201, description: 'Stocktake created successfully' })
   @ApiResponse({ status: 400, description: 'Bad request' })
   @ApiResponse({ status: 404, description: 'Product or location not found' })
-  async create(@Body() createStocktakeDto: CreateStocktakeDto, @Request() req) {
-    try {
-      console.log('Stocktake request received:', createStocktakeDto);
-      console.log('User ID:', req.user.id);
-      console.log('Data types:', {
-        productId: typeof createStocktakeDto.productId,
-        locationId: typeof createStocktakeDto.locationId,
-        countedQuantity: typeof createStocktakeDto.countedQuantity,
-        remarks: typeof createStocktakeDto.remarks
-      });
-      
-      const result = await this.stocktakeService.create(createStocktakeDto, req.user.id);
-      console.log('Stocktake created successfully:', result);
-      return result;
-    } catch (error) {
-      console.error('Error in stocktake controller:', error);
-      throw error;
-    }
+  async create(
+    @TenantClient() tenantClient: PrismaClient,
+    @Body() createStocktakeDto: CreateStocktakeDto,
+    @Request() req,
+  ) {
+    return this.stocktakeService.create(tenantClient, createStocktakeDto, req.user.id);
   }
 
   @Get()
@@ -43,26 +33,27 @@ export class StocktakeController {
   @ApiQuery({ name: 'productId', required: false, description: 'Filter by product ID' })
   @ApiQuery({ name: 'locationId', required: false, description: 'Filter by location ID' })
   findAll(
+    @TenantClient() tenantClient: PrismaClient,
     @Query() paginationDto: PaginationDto,
     @Query('productId') productId?: string,
     @Query('locationId') locationId?: string,
   ) {
-    return this.stocktakeService.findAll(paginationDto, productId, locationId);
+    return this.stocktakeService.findAll(tenantClient, paginationDto, productId, locationId);
   }
 
   @Get('summary')
   @ApiOperation({ summary: 'Get stocktake summary' })
   @ApiResponse({ status: 200, description: 'Summary retrieved successfully' })
   @ApiQuery({ name: 'locationId', required: false, description: 'Filter by location ID' })
-  getSummary(@Query('locationId') locationId?: string) {
-    return this.stocktakeService.getStocktakeSummary(locationId);
+  getSummary(@TenantClient() tenantClient: PrismaClient, @Query('locationId') locationId?: string) {
+    return this.stocktakeService.getStocktakeSummary(tenantClient, locationId);
   }
 
   @Get(':id')
   @ApiOperation({ summary: 'Get stocktake by ID' })
   @ApiResponse({ status: 200, description: 'Stocktake retrieved successfully' })
   @ApiResponse({ status: 404, description: 'Stocktake not found' })
-  findOne(@Param('id') id: string) {
-    return this.stocktakeService.findOne(id);
+  findOne(@TenantClient() tenantClient: PrismaClient, @Param('id') id: string) {
+    return this.stocktakeService.findOne(tenantClient, id);
   }
 }

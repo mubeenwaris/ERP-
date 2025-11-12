@@ -13,6 +13,7 @@ import Image from 'next/image'
 export default function LoginPage() {
   const [email, setEmail] = useState('')
   const [password, setPassword] = useState('')
+  const [tenantId, setTenantId] = useState('')
   const [isLoading, setIsLoading] = useState(false)
   const [error, setError] = useState('')
   const [showPassword, setShowPassword] = useState(false)
@@ -101,25 +102,35 @@ export default function LoginPage() {
     setIsLoading(true)
     setError('')
 
+    if (!tenantId) {
+      setError('Tenant ID or 4-digit code is required')
+      setIsLoading(false)
+      return
+    }
+
     try {
       const result = await signIn('credentials', {
         email,
         password,
+        tenantId,
         redirect: false,
       })
 
       if (result?.error) {
-        setError('Invalid email or password')
+        setError(result.error === 'CredentialsSignin' ? 'Invalid email, password, or tenant identifier' : result.error)
       } else {
         // Store tokens in localStorage
         const session = await getSession()
         if (session?.accessToken) {
           localStorage.setItem('accessToken', session.accessToken)
+          if (session.user?.tenantId) {
+            localStorage.setItem('tenantId', session.user.tenantId)
+          }
         }
         router.push('/dashboard')
       }
-    } catch (error) {
-      setError('An error occurred. Please try again.')
+    } catch (error: any) {
+      setError(error?.message || 'An error occurred. Please try again.')
     } finally {
       setIsLoading(false)
     }
@@ -293,6 +304,24 @@ export default function LoginPage() {
               </div>
 
               <div className="space-y-2">
+                <Label htmlFor="tenantId" className="text-sm font-medium text-gray-100">
+                  Tenant ID / 4-digit code
+                </Label>
+                <Input
+                  id="tenantId"
+                  type="text"
+                  value={tenantId}
+                  onChange={(e) => setTenantId(e.target.value)}
+                  required
+                  placeholder="Enter your tenant ID or 4-digit code"
+                  className="h-12 px-4 bg-white/15 border-white/30 text-white placeholder-gray-400 rounded-xl focus:ring-2 focus:ring-green-400 focus:border-green-400 transition-all duration-300 backdrop-blur-sm"
+                />
+                <p className="text-xs text-gray-400 mt-1">
+                  Use the 4-digit code or full tenant ID. Contact your administrator if you don't have one.
+                </p>
+              </div>
+
+              <div className="space-y-2">
                 <Label htmlFor="password" className="text-sm font-medium text-gray-100">
                   Password
                 </Label>
@@ -334,8 +363,8 @@ export default function LoginPage() {
                 )}
               </Button>
             </form>
-
-            {/* Demo Credentials */}
+{/*
+           
             <div className="mt-8 p-4 bg-white/10 backdrop-blur-sm rounded-xl border border-white/20">
               <p className="text-sm font-semibold text-gray-100 mb-3 text-center">Demo Credentials</p>
               <div className="space-y-2 text-xs">
@@ -349,6 +378,7 @@ export default function LoginPage() {
                 </div>
               </div>
             </div>
+*/}
             </div>
           </div>
         </div>

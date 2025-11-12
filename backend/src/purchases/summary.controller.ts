@@ -3,6 +3,8 @@ import { ApiTags, ApiOperation, ApiResponse, ApiBearerAuth, ApiQuery } from '@ne
 import { PurchaseSummaryService } from './summary.service';
 import { JwtAuthGuard } from '../auth/guards/jwt-auth.guard';
 import { SummaryQueryDto } from './dto/summary-query.dto';
+import { TenantClient } from '../common/decorators/tenant-client.decorator';
+import { PrismaClient } from '@prisma/client';
 
 @ApiTags('Purchase Summary')
 @Controller('purchases/summary')
@@ -14,21 +16,21 @@ export class PurchaseSummaryController {
   @Get()
   @ApiOperation({ summary: 'Get purchase summary and analytics' })
   @ApiResponse({ status: 200, description: 'Purchase summary retrieved successfully' })
-  getSummary(@Query() queryDto: SummaryQueryDto) {
-    return this.summaryService.getSummary(queryDto);
+  getSummary(@TenantClient() tenantClient: PrismaClient, @Query() queryDto: SummaryQueryDto) {
+    return this.summaryService.getSummary(tenantClient, queryDto);
   }
 
   @Get('monthly-trends')
   @ApiOperation({ summary: 'Get monthly purchase trends' })
   @ApiResponse({ status: 200, description: 'Monthly trends retrieved successfully' })
-  getMonthlyTrends(@Query() queryDto: SummaryQueryDto) {
-    return this.summaryService.getMonthlyTrends(queryDto);
+  getMonthlyTrends(@TenantClient() tenantClient: PrismaClient, @Query() queryDto: SummaryQueryDto) {
+    return this.summaryService.getMonthlyTrends(tenantClient, queryDto);
   }
 
   @Get('top-suppliers')
   @ApiOperation({ summary: 'Get top suppliers by purchase value' })
   @ApiResponse({ status: 200, description: 'Top suppliers retrieved successfully' })
-  getTopSuppliers(@Query() queryDto: SummaryQueryDto) {
-    return this.summaryService.getTopSuppliers(queryDto);
+  getTopSuppliers(@TenantClient() tenantClient: PrismaClient, @Query() queryDto: SummaryQueryDto) {
+    return this.summaryService.getTopSuppliers(tenantClient, queryDto);
   }
 }

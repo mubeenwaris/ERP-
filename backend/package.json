@@ -25,6 +25,11 @@
     "prisma:migrate": "prisma migrate dev",
     "prisma:deploy": "prisma migrate deploy",
     "prisma:seed": "ts-node prisma/seed.ts",
+    "master:generate": "prisma generate --schema=prisma/master/schema.prisma",
+    "master:migrate": "prisma migrate dev --schema=prisma/master/schema.prisma",
+    "master:deploy": "prisma migrate deploy --schema=prisma/master/schema.prisma",
+    "master:seed": "ts-node prisma/master/seed.ts",
+    "master:studio": "prisma studio --schema=prisma/master/schema.prisma",
     "db:clear": "ts-node scripts/clear-db.ts",
     "db:clear-safe": "ts-node scripts/clear-db-safe.ts",
     "db:clear-keep-users": "ts-node scripts/clear-db-keep-users.ts",
@@ -34,7 +39,8 @@
     "fix:cash-direct": "ts-node scripts/fix-cash-opening-direct.ts",
     "fix:cash-auto": "ts-node scripts/fix-cash-values-auto.ts",
     "migrate:enhanced-products": "ts-node scripts/migrate-enhanced-products.ts",
-    "setup:logs": "ts-node scripts/setup-logs.ts"
+    "setup:logs": "ts-node scripts/setup-logs.ts",
+    "tenants:delete:hard": "ts-node scripts/delete-all-tenants.ts"
   },
   "dependencies": {
     "@nestjs/common": "^10.3.0",

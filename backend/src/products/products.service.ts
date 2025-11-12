@@ -1,5 +1,5 @@
 import { Injectable, NotFoundException, ConflictException, BadRequestException, Logger } from '@nestjs/common';
-import { PrismaService } from '../prisma/prisma.service';
+import { PrismaClient } from '@prisma/client';
 import { CreateProductDto } from './dto/create-product.dto';
 import { UpdateProductDto } from './dto/update-product.dto';
 import { AuditService } from '../audit/audit.service';
@@ -11,15 +11,23 @@ export class ProductsService {
   private readonly logger = new Logger(ProductsService.name);
 
   constructor(
-    private prisma: PrismaService,
     private auditService: AuditService,
   ) {}
 
-  async create(createProductDto: CreateProductDto, userId?: string) {
+  private getPrisma(tenantClient?: PrismaClient): PrismaClient {
+    if (!tenantClient) {
+      throw new BadRequestException('Tenant context is required for product operations');
+    }
+
+    return tenantClient;
+  }
+
+  async create(tenantClient: PrismaClient, createProductDto: CreateProductDto, userId?: string) {
+    const prisma = this.getPrisma(tenantClient);
     this.logger.log(`Creating product: ${createProductDto.name} (SKU: ${createProductDto.sku})`);
     
     // Check if SKU already exists
-    const existingProduct = await this.prisma.product.findUnique({
+    const existingProduct = await prisma.product.findUnique({
       where: { sku: createProductDto.sku },
     });
 
@@ -29,7 +37,7 @@ export class ProductsService {
     }
 
     // Validate UOM exists
-    const uom = await this.prisma.uOM.findUnique({
+    const uom = await prisma.uOM.findUnique({
       where: { id: createProductDto.uomId },
     });
     
@@ -40,7 +48,7 @@ export class ProductsService {
 
     // Validate supplier if provided
     if (createProductDto.supplierId) {
-      const supplier = await this.prisma.supplier.findUnique({
+      const supplier = await prisma.supplier.findUnique({
         where: { id: createProductDto.supplierId },
       });
       
@@ -52,7 +60,7 @@ export class ProductsService {
 
     // Validate category if provided
     if (createProductDto.categoryId) {
-      const category = await this.prisma.category.findUnique({
+      const category = await prisma.category.findUnique({
         where: { id: createProductDto.categoryId },
       });
       
@@ -65,7 +73,7 @@ export class ProductsService {
     // Validate company if provided
     const inputAsAny: any = createProductDto as any;
     if (inputAsAny.companyId) {
-      const company = await this.prisma.company.findUnique({ where: { id: inputAsAny.companyId } });
+      const company = await prisma.company.findUnique({ where: { id: inputAsAny.companyId } });
       if (!company) {
         this.logger.warn(`Company not found: ${inputAsAny.companyId}`);
         throw new BadRequestException('Invalid company ID provided');
@@ -74,7 +82,7 @@ export class ProductsService {
 
     // Validate barcode uniqueness if provided and not empty
     if (createProductDto.barcode && createProductDto.barcode.trim() !== '') {
-      const existingProduct = await this.prisma.product.findFirst({
+      const existingProduct = await prisma.product.findFirst({
         where: { barcode: createProductDto.barcode },
       });
       
@@ -104,7 +112,7 @@ export class ProductsService {
       images: createProductDto.images || [],
     };
 
-    const product = await this.prisma.product.create({
+    const product = await prisma.product.create({
       data: productData,
       include: {
         uom: {
@@ -133,6 +141,7 @@ export class ProductsService {
     if (userId) {
       try {
         await this.auditService.log(
+          tenantClient,
           userId,
           'Product',
           product.id,
@@ -160,6 +169,7 @@ export class ProductsService {
   }
 
   async findAll(
+    tenantClient: PrismaClient,
     paginationDto: PaginationDto,
     search?: string,
     category?: string,
@@ -167,6 +177,7 @@ export class ProductsService {
     locationId?: string,
     companyId?: string
   ) {
+    const prisma = this.getPrisma(tenantClient);
     // If no page/limit specified, fetch all products (no pagination)
     // If only page is provided without limit, default limit to 100
     // If limit is provided, use it for pagination
@@ -206,7 +217,7 @@ export class ProductsService {
     if (category) {
       // If category is provided as a string (name), find the category ID
       if (typeof category === 'string' && !category.includes('-')) {
-        const categoryRecord = await this.prisma.category.findFirst({
+        const categoryRecord = await prisma.category.findFirst({
           where: { 
             name: {
               equals: category,
@@ -256,7 +267,7 @@ export class ProductsService {
     
     // Optimized query with minimal data fetching for POS
     const [products, total] = await Promise.all([
-      this.prisma.product.findMany({
+      prisma.product.findMany({
         where,
         select: {
           id: true,
@@ -300,7 +311,7 @@ export class ProductsService {
         orderBy: { createdAt: 'desc' },
         ...(skip !== undefined && take !== undefined ? { skip, take } : {}),
       }),
-      this.prisma.product.count({ where }),
+      prisma.product.count({ where }),
     ]);
 
     this.logger.log(`Found ${total} total products, returning ${products.length}${finalPage ? ` for page ${finalPage}` : ' (all products)'}`);
@@ -308,11 +319,11 @@ export class ProductsService {
     // Debug: Check if there are any products at all in the database
     if (total === 0) {
       this.logger.warn(`⚠️ No products found with current filters. Checking if any products exist in database...`);
-      const totalProductsInDb = await this.prisma.product.count();
+      const totalProductsInDb = await prisma.product.count();
       this.logger.log(`📊 Total products in database: ${totalProductsInDb}`);
       
       if (totalProductsInDb > 0) {
-        const sampleProducts = await this.prisma.product.findMany({
+        const sampleProducts = await prisma.product.findMany({
           take: 3,
           select: { id: true, name: true, isActive: true, deletedAt: true }
         });
@@ -330,15 +341,16 @@ export class ProductsService {
     return createPaginatedResponse(products, total, page, limit);
   }
 
-  async debugProducts() {
+  async debugProducts(tenantClient: PrismaClient) {
+    const prisma = this.getPrisma(tenantClient);
     this.logger.log('🔍 Debug: Checking products in database...');
     
-    const totalProducts = await this.prisma.product.count();
-    const activeProducts = await this.prisma.product.count({ where: { isActive: true, deletedAt: null } });
-    const inactiveProducts = await this.prisma.product.count({ where: { isActive: false, deletedAt: null } });
-    const deletedProducts = await this.prisma.product.count({ where: { deletedAt: { not: null } } });
+    const totalProducts = await prisma.product.count();
+    const activeProducts = await prisma.product.count({ where: { isActive: true, deletedAt: null } });
+    const inactiveProducts = await prisma.product.count({ where: { isActive: false, deletedAt: null } });
+    const deletedProducts = await prisma.product.count({ where: { deletedAt: { not: null } } });
     
-    const sampleProducts = await this.prisma.product.findMany({
+    const sampleProducts = await prisma.product.findMany({
       take: 5,
       select: {
         id: true,
@@ -361,7 +373,8 @@ export class ProductsService {
   }
 
   // Optimized method specifically for POS - faster loading
-  async findForPOS(locationId: string, search?: string, limit: number = 50) {
+  async findForPOS(tenantClient: PrismaClient, locationId: string, search?: string, limit: number = 50) {
+    const prisma = this.getPrisma(tenantClient);
     this.logger.log(`🚀 Fast POS query for location: ${locationId}, search: ${search || 'none'}`);
     
     const where: any = {
@@ -387,7 +400,7 @@ export class ProductsService {
       };
     }
 
-    const products = await this.prisma.product.findMany({
+    const products = await prisma.product.findMany({
       where,
       select: {
         id: true,
@@ -426,10 +439,11 @@ export class ProductsService {
     return products;
   }
 
-  async findOne(id: string) {
+  async findOne(tenantClient: PrismaClient, id: string) {
+    const prisma = this.getPrisma(tenantClient);
     this.logger.log(`Fetching product: ${id}`);
     
-    const product = await this.prisma.product.findUnique({
+    const product = await prisma.product.findUnique({
       where: { id },
       include: {
         uom: {
@@ -460,24 +474,26 @@ export class ProductsService {
     return product;
   }
 
-  async findBySku(sku: string) {
-    return this.prisma.product.findUnique({
+  async findBySku(tenantClient: PrismaClient, sku: string) {
+    const prisma = this.getPrisma(tenantClient);
+    return prisma.product.findUnique({
       where: { sku },
     });
   }
 
-  async update(id: string, updateProductDto: UpdateProductDto, userId?: string) {
+  async update(tenantClient: PrismaClient, id: string, updateProductDto: UpdateProductDto, userId?: string) {
+    const prisma = this.getPrisma(tenantClient);
     this.logger.log(`Updating product: ${id}`);
     this.logger.log(`Received update data: ${JSON.stringify(updateProductDto, null, 2)}`);
     
     try {
       // Check if product exists and get current data for audit logging
-      const existingProduct = await this.findOne(id);
+      const existingProduct = await this.findOne(prisma, id);
 
     // Check if SKU is being changed and if new SKU already exists
     if (updateProductDto.sku) {
       this.logger.log(`Checking SKU conflict for: ${updateProductDto.sku}`);
-      const skuConflict = await this.prisma.product.findFirst({
+      const skuConflict = await prisma.product.findFirst({
         where: { 
           sku: updateProductDto.sku,
           id: { not: id }
@@ -493,7 +509,7 @@ export class ProductsService {
     // Check if barcode is being changed and if new barcode already exists
     if (updateProductDto.barcode && updateProductDto.barcode.trim() !== '') {
       this.logger.log(`Checking barcode conflict for: ${updateProductDto.barcode}`);
-      const barcodeConflict = await this.prisma.product.findFirst({
+      const barcodeConflict = await prisma.product.findFirst({
         where: { 
           barcode: updateProductDto.barcode,
           id: { not: id }
@@ -508,7 +524,7 @@ export class ProductsService {
 
     // Validate category if provided
     if (updateProductDto.categoryId) {
-      const category = await this.prisma.category.findUnique({
+      const category = await prisma.category.findUnique({
         where: { id: updateProductDto.categoryId },
       });
       
@@ -570,7 +586,7 @@ export class ProductsService {
       };
     }
 
-    const updatedProduct = await this.prisma.product.update({
+    const updatedProduct = await prisma.product.update({
       where: { id },
       data: updatePayload,
       include: {
@@ -605,7 +621,7 @@ export class ProductsService {
 
 
     // Refetch the product with updated stock balances
-    const finalProduct = await this.prisma.product.findUnique({
+    const finalProduct = await prisma.product.findUnique({
       where: { id },
       include: {
         uom: {
@@ -613,6 +629,12 @@ export class ProductsService {
             id: true,
             name: true,
             symbol: true
+          }
+        },
+        company: {
+          select: {
+            id: true,
+            name: true
           }
         },
         category: {
@@ -641,6 +663,7 @@ export class ProductsService {
     if (userId) {
       try {
         await this.auditService.log(
+          tenantClient,
           userId,
           'Product',
           id,
@@ -682,11 +705,12 @@ export class ProductsService {
     }
   }
 
-  async remove(id: string, userId?: string) {
+  async remove(tenantClient: PrismaClient, id: string, userId?: string) {
+    const prisma = this.getPrisma(tenantClient);
     this.logger.log(`Soft deleting product: ${id}`);
     
     // Check if product exists and is not already deleted
-    const product = await this.prisma.product.findUnique({
+    const product = await prisma.product.findUnique({
       where: { id },
     });
 
@@ -699,7 +723,7 @@ export class ProductsService {
     }
 
     // Check if product has stock balances
-    const stockBalances = await this.prisma.stockBalance.findMany({
+    const stockBalances = await prisma.stockBalance.findMany({
       where: { productId: id },
     });
 
@@ -709,7 +733,7 @@ export class ProductsService {
     }
 
     // Soft delete by setting deletedAt
-    await this.prisma.product.update({
+    await prisma.product.update({
       where: { id },
       data: { 
         deletedAt: new Date(),
@@ -721,6 +745,7 @@ export class ProductsService {
     if (userId) {
       try {
         await this.auditService.log(
+          tenantClient,
           userId,
           'Product',
           id,
@@ -748,10 +773,11 @@ export class ProductsService {
     return { message: 'Product deleted successfully' };
   }
 
-  async getDeletedProducts() {
+  async getDeletedProducts(tenantClient: PrismaClient) {
+    const prisma = this.getPrisma(tenantClient);
     this.logger.log('Fetching deleted products');
     
-    const deletedProducts = await this.prisma.product.findMany({
+    const deletedProducts = await prisma.product.findMany({
       where: {
         deletedAt: { not: null }
       },
@@ -777,10 +803,11 @@ export class ProductsService {
     return deletedProducts;
   }
 
-  async restoreProduct(id: string, userId?: string) {
+  async restoreProduct(tenantClient: PrismaClient, id: string, userId?: string) {
+    const prisma = this.getPrisma(tenantClient);
     this.logger.log(`Restoring product: ${id}`);
     
-    const product = await this.prisma.product.findUnique({
+    const product = await prisma.product.findUnique({
       where: { id },
     });
 
@@ -792,7 +819,7 @@ export class ProductsService {
       throw new ConflictException('Product is not deleted');
     }
 
-    await this.prisma.product.update({
+    await prisma.product.update({
       where: { id },
       data: { 
         deletedAt: null,
@@ -803,7 +830,8 @@ export class ProductsService {
     // Log audit trail
     if (userId) {
       try {
-        await this.auditService.log(
+              await this.auditService.log(
+                tenantClient,
           userId,
           'Product',
           id,
@@ -846,10 +874,11 @@ export class ProductsService {
     return { message: 'Product restored successfully' };
   }
 
-  async permanentDelete(id: string) {
+  async permanentDelete(tenantClient: PrismaClient, id: string) {
+    const prisma = this.getPrisma(tenantClient);
     this.logger.log(`Permanently deleting product: ${id}`);
     
-    const product = await this.prisma.product.findUnique({
+    const product = await prisma.product.findUnique({
       where: { id },
     });
 
@@ -862,7 +891,7 @@ export class ProductsService {
     }
 
     // Check if product has stock balances
-    const stockBalances = await this.prisma.stockBalance.findMany({
+    const stockBalances = await prisma.stockBalance.findMany({
       where: { productId: id },
     });
 
@@ -871,7 +900,7 @@ export class ProductsService {
       throw new ConflictException('Cannot permanently delete product with existing stock balances');
     }
 
-    await this.prisma.product.delete({
+    await prisma.product.delete({
       where: { id },
     });
 
@@ -879,7 +908,8 @@ export class ProductsService {
     return { message: 'Product permanently deleted' };
   }
 
-  async bulkPermanentDelete(ids: string[]) {
+  async bulkPermanentDelete(tenantClient: PrismaClient, ids: string[]) {
+    const prisma = this.getPrisma(tenantClient);
     this.logger.log(`Bulk permanently deleting ${ids.length} products`);
     
     if (ids.length === 0) {
@@ -887,7 +917,7 @@ export class ProductsService {
     }
 
     // Check if all products exist and are soft deleted
-    const products = await this.prisma.product.findMany({
+    const products = await prisma.product.findMany({
       where: { 
         id: { in: ids },
         deletedAt: { not: null }
@@ -901,7 +931,7 @@ export class ProductsService {
     }
 
     // Check if any products have stock balances
-    const productsWithStock = await this.prisma.stockBalance.findMany({
+    const productsWithStock = await prisma.stockBalance.findMany({
       where: { 
         productId: { in: ids }
       },
@@ -914,7 +944,7 @@ export class ProductsService {
     }
 
     // Permanently delete all products
-    const deletedProducts = await this.prisma.product.deleteMany({
+    const deletedProducts = await prisma.product.deleteMany({
       where: { id: { in: ids } },
     });
 
@@ -925,18 +955,19 @@ export class ProductsService {
     };
   }
 
-  async downloadTemplate() {
+  async downloadTemplate(tenantClient: PrismaClient) {
+    const prisma = this.getPrisma(tenantClient);
     this.logger.log('Generating bulk import template with UOMs');
     
     // Fetch existing UOMs for dropdown
-    const uoms = await this.prisma.uOM.findMany({
+    const uoms = await prisma.uOM.findMany({
       where: { isActive: true },
       select: { symbol: true, name: true },
       orderBy: { name: 'asc' }
     });
 
     // Fetch existing companies for reference
-    const companies = await this.prisma.company.findMany({
+    const companies = await prisma.company.findMany({
       where: { isActive: true },
       select: { name: true },
       orderBy: { name: 'asc' }
@@ -1049,11 +1080,12 @@ export class ProductsService {
     };
   }
 
-  async previewBulkImport(file: Express.Multer.File) {
+  async previewBulkImport(tenantClient: PrismaClient, file: Express.Multer.File) {
+    const prisma = this.getPrisma(tenantClient);
     this.logger.log(`Previewing bulk import file: ${file.originalname}`);
     
     try {
-      const data = await this.parseFile(file);
+      const data = await this.parseFile(prisma, file);
       this.logger.log(`Parsed ${data.length} products from file`);
       return data;
     } catch (error) {
@@ -1062,13 +1094,14 @@ export class ProductsService {
     }
   }
 
-  async bulkImport(file: Express.Multer.File, userId?: string) {
+  async bulkImport(tenantClient: PrismaClient, file: Express.Multer.File, userId?: string) {
+    const prisma = this.getPrisma(tenantClient);
     this.logger.log(`Starting bulk import for file: ${file.originalname}`);
     
     // Create bulk import record
     let importRecord = null;
     if (userId) {
-      importRecord = await this.prisma.bulkImportRecord.create({
+      importRecord = await prisma.bulkImportRecord.create({
         data: {
           fileName: file.filename || file.originalname,
           originalFileName: file.originalname,
@@ -1089,7 +1122,7 @@ export class ProductsService {
     }
     
     try {
-      const data = await this.parseFile(file);
+      const data = await this.parseFile(prisma, file);
       const results = {
         imported: 0,
         failed: 0,
@@ -1102,7 +1135,7 @@ export class ProductsService {
 
       // Update total records count
       if (importRecord) {
-        await this.prisma.bulkImportRecord.update({
+        await prisma.bulkImportRecord.update({
           where: { id: importRecord.id },
           data: { totalRecords: data.length }
         });
@@ -1131,7 +1164,7 @@ export class ProductsService {
           // Ensure SKU is unique (very unlikely but check anyway)
           let finalSku = generatedSku;
           let counter = 1;
-          while (await this.prisma.product.findUnique({ where: { sku: finalSku } })) {
+          while (await prisma.product.findUnique({ where: { sku: finalSku } })) {
             finalSku = `${generatedSku}-${counter}`;
             counter++;
           }
@@ -1160,7 +1193,7 @@ export class ProductsService {
           const normalizedUom = uomVariations[uomValue] || uomValue;
           
           // First try exact match (case-insensitive)
-          let uom = await this.prisma.uOM.findFirst({
+          let uom = await prisma.uOM.findFirst({
             where: { 
               symbol: {
                 equals: normalizedUom,
@@ -1172,7 +1205,7 @@ export class ProductsService {
 
           // If not found, try matching by name
           if (!uom) {
-            uom = await this.prisma.uOM.findFirst({
+            uom = await prisma.uOM.findFirst({
               where: { 
                 name: {
                   equals: rawUomValue,
@@ -1186,7 +1219,7 @@ export class ProductsService {
           // If still not found, try manual matching against all active UOMs
           if (!uom) {
             // Get all active UOMs and do manual matching
-            const allUoms = await this.prisma.uOM.findMany({
+            const allUoms = await prisma.uOM.findMany({
               where: { isActive: true }
             });
             
@@ -1202,7 +1235,7 @@ export class ProductsService {
             results.failed++;
             // Get available UOM symbols for better error message (cache to avoid multiple queries)
             if (!results.availableUomsCache) {
-              results.availableUomsCache = await this.prisma.uOM.findMany({
+              results.availableUomsCache = await prisma.uOM.findMany({
                 where: { isActive: true },
                 select: { symbol: true, name: true },
                 orderBy: { symbol: 'asc' }
@@ -1224,7 +1257,7 @@ export class ProductsService {
           // Handle category - find existing or create new
           let categoryId = null;
           if (productData.category) {
-            let category = await this.prisma.category.findFirst({
+            let category = await prisma.category.findFirst({
               where: { 
                 name: {
                   equals: productData.category,
@@ -1235,7 +1268,7 @@ export class ProductsService {
             
             if (!category) {
               // Create new category
-              category = await this.prisma.category.create({
+              category = await prisma.category.create({
                 data: {
                   name: productData.category.trim(), // Ensure trimmed name
                   description: `Category for ${productData.category.trim()}`,
@@ -1253,7 +1286,7 @@ export class ProductsService {
           let companyId = null;
           if (productData.company && String(productData.company).trim() !== '') {
             const companyName = String(productData.company).trim();
-            let company = await this.prisma.company.findFirst({
+            let company = await prisma.company.findFirst({
               where: { 
                 name: {
                   equals: companyName,
@@ -1264,7 +1297,7 @@ export class ProductsService {
             
             if (!company) {
               // Create new company
-              company = await this.prisma.company.create({
+              company = await prisma.company.create({
                 data: {
                   name: companyName, // Use trimmed name
                   isActive: true,
@@ -1278,7 +1311,7 @@ export class ProductsService {
           }
 
           // Create product with auto-generated SKU
-          const createdProduct = await this.prisma.product.create({
+          const createdProduct = await prisma.product.create({
             data: {
               name: productData.name,
               sku: finalSku, // Use auto-generated SKU
@@ -1301,6 +1334,7 @@ export class ProductsService {
           if (userId) {
             try {
               await this.auditService.log(
+                tenantClient,
                 userId,
                 'Product',
                 createdProduct.id,
@@ -1334,7 +1368,7 @@ export class ProductsService {
       
       // Update import record with results
       if (importRecord) {
-        await this.prisma.bulkImportRecord.update({
+        await prisma.bulkImportRecord.update({
           where: { id: importRecord.id },
           data: {
             status: results.failed === 0 ? 'completed' : 'completed',
@@ -1356,6 +1390,7 @@ export class ProductsService {
         if (userId) {
           try {
             await this.auditService.log(
+              tenantClient,
               userId,
               'BulkImport',
               importRecord.id,
@@ -1392,7 +1427,7 @@ export class ProductsService {
       
       // Update import record with error status
       if (importRecord) {
-        await this.prisma.bulkImportRecord.update({
+        await prisma.bulkImportRecord.update({
           where: { id: importRecord.id },
           data: {
             status: 'failed',
@@ -1450,7 +1485,7 @@ export class ProductsService {
     return true;
   }
 
-  private async parseFile(file: Express.Multer.File): Promise<any[]> {
+  private async parseFile(prisma: PrismaClient, file: Express.Multer.File): Promise<any[]> {
     const fs = require('fs');
     const path = require('path');
     const csv = require('csv-parser');
@@ -1556,10 +1591,11 @@ export class ProductsService {
     }
   }
 
-  async getCategories() {
+  async getCategories(tenantClient: PrismaClient) {
+    const prisma = this.getPrisma(tenantClient);
     this.logger.log('Fetching product categories');
     
-    const categories = await this.prisma.category.findMany({
+    const categories = await prisma.category.findMany({
       where: { isActive: true },
       orderBy: { name: 'asc' },
       include: {
@@ -1573,11 +1609,12 @@ export class ProductsService {
     return categories;
   }
 
-  async createCategory(name: string) {
+  async createCategory(tenantClient: PrismaClient, name: string) {
+    const prisma = this.getPrisma(tenantClient);
     this.logger.log(`Creating category: ${name}`);
     
     // Check if category already exists
-    const existingCategory = await this.prisma.category.findFirst({
+    const existingCategory = await prisma.category.findFirst({
       where: { 
         name: {
           equals: name,
@@ -1592,7 +1629,7 @@ export class ProductsService {
     }
 
     // Create the category using the new Category model
-    const category = await this.prisma.category.create({
+    const category = await prisma.category.create({
       data: {
         name: name,
         description: `Category for ${name}`,
@@ -1604,11 +1641,12 @@ export class ProductsService {
     return category;
   }
 
-  async updateCategory(oldName: string, newName: string) {
+  async updateCategory(tenantClient: PrismaClient, oldName: string, newName: string) {
+    const prisma = this.getPrisma(tenantClient);
     this.logger.log(`Updating category from ${oldName} to ${newName}`);
     
     // Find the category by name
-    const category = await this.prisma.category.findFirst({
+    const category = await prisma.category.findFirst({
       where: { 
         name: {
           equals: oldName,
@@ -1623,7 +1661,7 @@ export class ProductsService {
     }
 
     // Check if new category name already exists
-    const newCategoryExists = await this.prisma.category.findFirst({
+    const newCategoryExists = await prisma.category.findFirst({
       where: { 
         name: {
           equals: newName,
@@ -1639,7 +1677,7 @@ export class ProductsService {
     }
 
     // Update the category
-    const updatedCategory = await this.prisma.category.update({
+    const updatedCategory = await prisma.category.update({
       where: { id: category.id },
       data: { name: newName },
     });
@@ -1648,11 +1686,12 @@ export class ProductsService {
     return updatedCategory;
   }
 
-  async deleteCategory(name: string) {
+  async deleteCategory(tenantClient: PrismaClient, name: string) {
+    const prisma = this.getPrisma(tenantClient);
     this.logger.log(`Deleting category: ${name}`);
     
     // Find the category by name
-    const category = await this.prisma.category.findFirst({
+    const category = await prisma.category.findFirst({
       where: { 
         name: {
           equals: name,
@@ -1667,7 +1706,7 @@ export class ProductsService {
     }
 
     // Check if category has products
-    const productCount = await this.prisma.product.count({
+    const productCount = await prisma.product.count({
       where: { categoryId: category.id },
     });
 
@@ -1677,7 +1716,7 @@ export class ProductsService {
     }
 
     // Delete the category
-    await this.prisma.category.delete({
+    await prisma.category.delete({
       where: { id: category.id },
     });
 
@@ -1685,10 +1724,11 @@ export class ProductsService {
     return { message: 'Category deleted successfully', category: name };
   }
 
-  async getUOMs() {
+  async getUOMs(tenantClient: PrismaClient) {
+    const prisma = this.getPrisma(tenantClient);
     this.logger.log('Fetching units of measure');
     
-    const uoms = await this.prisma.uOM.findMany({
+    const uoms = await prisma.uOM.findMany({
       where: { isActive: true },
       orderBy: { name: 'asc' },
       include: {
@@ -1714,10 +1754,11 @@ export class ProductsService {
   }
 
 
-  async findByBarcode(barcode: string) {
+  async findByBarcode(tenantClient: PrismaClient, barcode: string) {
+    const prisma = this.getPrisma(tenantClient);
     this.logger.log(`Finding product by barcode: ${barcode}`);
     
-    const product = await this.prisma.product.findUnique({
+    const product = await prisma.product.findUnique({
       where: { barcode },
     });
 
@@ -1730,7 +1771,8 @@ export class ProductsService {
     return product;
   }
 
-  async bulkCreate(products: CreateProductDto[]) {
+  async bulkCreate(tenantClient: PrismaClient, products: CreateProductDto[]) {
+    const prisma = this.getPrisma(tenantClient);
     this.logger.log(`Bulk creating ${products.length} products`);
     
     // Validate all SKUs are unique
@@ -1741,7 +1783,7 @@ export class ProductsService {
     }
 
     // Check for existing SKUs
-    const existingProducts = await this.prisma.product.findMany({
+    const existingProducts = await prisma.product.findMany({
       where: { sku: { in: skus } },
       select: { sku: true },
     });
@@ -1751,7 +1793,7 @@ export class ProductsService {
       throw new ConflictException(`Products with SKUs already exist: ${existingSkus.join(', ')}`);
     }
 
-    const createdProducts = await this.prisma.product.createMany({
+    const createdProducts = await prisma.product.createMany({
       data: products,
     });
 
@@ -1759,14 +1801,15 @@ export class ProductsService {
     return { count: createdProducts.count, message: 'Products created successfully' };
   }
 
-  async bulkUpdate(updates: { id: string; data: UpdateProductDto }[]) {
+  async bulkUpdate(tenantClient: PrismaClient, updates: { id: string; data: UpdateProductDto }[]) {
+    const prisma = this.getPrisma(tenantClient);
     this.logger.log(`Bulk updating ${updates.length} products`);
     
     const results = [];
     
     for (const update of updates) {
       try {
-        const updatedProduct = await this.update(update.id, update.data);
+        const updatedProduct = await this.update(tenantClient, update.id, update.data);
         results.push({ id: update.id, success: true, data: updatedProduct });
       } catch (error) {
         results.push({ id: update.id, success: false, error: error.message });
@@ -1779,11 +1822,12 @@ export class ProductsService {
     return { results, successCount, totalCount: updates.length };
   }
 
-  async bulkDelete(ids: string[], userId?: string) {
+  async bulkDelete(tenantClient: PrismaClient, ids: string[], userId?: string) {
+    const prisma = this.getPrisma(tenantClient);
     this.logger.log(`Bulk soft deleting ${ids.length} products`);
     
     // Check if products exist and are not already deleted
-    const products = await this.prisma.product.findMany({
+    const products = await prisma.product.findMany({
       where: { 
         id: { in: ids },
         deletedAt: null // Only get non-deleted products
@@ -1808,7 +1852,7 @@ export class ProductsService {
     }
 
     // Check for products with stock balances
-    const productsWithStock = await this.prisma.stockBalance.findMany({
+    const productsWithStock = await prisma.stockBalance.findMany({
       where: { productId: { in: products.map(p => p.id) } },
       select: { productId: true },
     });
@@ -1819,7 +1863,7 @@ export class ProductsService {
     }
 
     // Soft delete by setting deletedAt and isActive to false
-    const deletedProducts = await this.prisma.product.updateMany({
+    const deletedProducts = await prisma.product.updateMany({
       where: { 
         id: { in: products.map(p => p.id) },
         deletedAt: null // Only update non-deleted products
@@ -1834,8 +1878,9 @@ export class ProductsService {
     if (userId) {
       for (const product of products) {
         try {
-          await this.auditService.log(
-            userId,
+            await this.auditService.log(
+              tenantClient,
+              userId,
             'Product',
             product.id,
             'DELETE',
@@ -1863,12 +1908,13 @@ export class ProductsService {
     return { count: deletedProducts.count, message: 'Products deleted successfully' };
   }
 
-  async toggleActive(id: string) {
+  async toggleActive(tenantClient: PrismaClient, id: string) {
+    const prisma = this.getPrisma(tenantClient);
     this.logger.log(`Toggling active status for product: ${id}`);
     
-    const product = await this.findOne(id);
+    const product = await this.findOne(prisma, id);
     
-    const updatedProduct = await this.prisma.product.update({
+    const updatedProduct = await prisma.product.update({
       where: { id },
       data: { isActive: !product.isActive },
     });
@@ -1877,14 +1923,15 @@ export class ProductsService {
     return updatedProduct;
   }
 
-  async getProductPerformance(filters?: { category?: string; supplierId?: string }) {
+  async getProductPerformance(tenantClient: PrismaClient, filters?: { category?: string; supplierId?: string }) {
+    const prisma = this.getPrisma(tenantClient);
     this.logger.log('Fetching product performance metrics');
     
     const where: any = {};
     if (filters?.category) {
       // If category is provided as a string (name), find the category ID
       if (typeof filters.category === 'string' && !filters.category.includes('-')) {
-        const categoryRecord = await this.prisma.category.findFirst({
+        const categoryRecord = await prisma.category.findFirst({
           where: { 
             name: {
               equals: filters.category,
@@ -1914,28 +1961,28 @@ export class ProductsService {
       categoryStats,
       supplierStats
     ] = await Promise.all([
-      this.prisma.product.count({ where }),
-      this.prisma.product.count({ where: { ...where, isActive: true } }),
-      this.prisma.product.count({ 
+      prisma.product.count({ where }),
+      prisma.product.count({ where: { ...where, isActive: true } }),
+      prisma.product.count({ 
         where: { 
           ...where, 
           isActive: true,
           reorderLevel: { gt: 0 }
         } 
       }),
-      this.prisma.product.count({ 
+      prisma.product.count({ 
         where: { 
           ...where, 
           isActive: true,
           reorderLevel: { lte: 0 }
         } 
       }),
-      this.prisma.product.groupBy({
+      prisma.product.groupBy({
         by: ['categoryId'],
         where: { ...where, categoryId: { not: null } },
         _count: { categoryId: true },
       }),
-      this.prisma.product.groupBy({
+      prisma.product.groupBy({
         by: ['supplierId'],
         where: { ...where, supplierId: { not: null } },
         _count: { supplierId: true },

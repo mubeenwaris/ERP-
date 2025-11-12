@@ -1,7 +1,7 @@
 'use client'
 
 import { useState, useEffect, useMemo, useCallback, memo, useRef } from 'react'
-import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query'
+import { useQuery, useMutation, useQueryClient, keepPreviousData } from '@tanstack/react-query'
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card'
 import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
@@ -91,6 +91,7 @@ const ProductsTable = memo(({
             <TableHead>Name</TableHead>
             <TableHead>SKU</TableHead>
             <TableHead>Category</TableHead>
+            <TableHead>Company</TableHead>
             <TableHead>Unit</TableHead>
             <TableHead>Quantity</TableHead>
             <TableHead>Supplier</TableHead>
@@ -114,6 +115,7 @@ const ProductsTable = memo(({
               <TableCell className="font-medium">{product.name}</TableCell>
               <TableCell>{product.sku}</TableCell>
               <TableCell>{product.category?.name || 'N/A'}</TableCell>
+              <TableCell>{product.company?.name || 'N/A'}</TableCell>
               <TableCell>{product.uom.symbol}</TableCell>
               <TableCell>
                 <span className={`px-2 py-1 rounded-full text-xs font-medium ${
@@ -189,6 +191,12 @@ const ProductsGrid = memo(({
                 <span className="text-sm text-gray-500">Category:</span>
                 <span className="text-sm font-medium">{product.category?.name || 'N/A'}</span>
               </div>
+              {product.company?.name && (
+                <div className="flex justify-between">
+                  <span className="text-sm text-gray-500">Company:</span>
+                  <span className="text-sm font-medium">{product.company.name}</span>
+                </div>
+              )}
               <div className="flex justify-between">
                 <span className="text-sm text-gray-500">Unit:</span>
                 <span className="text-sm font-medium">{product.uom.symbol}</span>
@@ -270,6 +278,10 @@ interface Product {
     id: string
     name: string
   }
+  company?: {
+    id: string
+    name: string
+  }
   uom: {
     id: string
     name: string
@@ -296,10 +308,18 @@ interface Product {
   updatedAt: string
 }
 
+interface Company {
+  id: string
+  name: string
+  code?: string
+  isActive: boolean
+}
+
 interface ProductFormData {
   name: string
   sku: string
   categoryId?: string
+  companyId?: string
   uomId: string
   reorderLevel: number
   description?: string
@@ -459,7 +479,7 @@ export default function ProductsPage() {
   }
 
   // Fetch products - using debouncedSearch instead of search to prevent immediate re-renders
-  const { data: productsResponse, isLoading, error } = useQuery<Product[] | {data: Product[], meta: any}>({
+  const { data: productsResponse, isLoading, isFetching, error } = useQuery<Product[] | {data: Product[], meta: any}>({
     queryKey: ['products', debouncedSearch, categoryFilter, statusFilter, currentPage, pageSize],
     queryFn: async () => {
       console.log('🔍 Fetching products with search:', debouncedSearch, 'category:', categoryFilter, 'status:', statusFilter, 'page:', currentPage, 'limit:', pageSize)
@@ -506,12 +526,17 @@ export default function ProductsPage() {
         throw error
       }
     },
+    placeholderData: keepPreviousData,
+    staleTime: 60 * 1000,
   })
 
-  // Extract products array from paginated response
-  const products: Product[] = Array.isArray(productsResponse) 
-    ? productsResponse 
-    : productsResponse?.data || []
+  // Extract products array from paginated response with explicit narrowing
+  let products: Product[] = []
+  if (Array.isArray(productsResponse)) {
+    products = productsResponse
+  } else if (productsResponse) {
+    products = productsResponse.data || []
+  }
 
   // Debug logging
   console.log('🔍 Products response:', productsResponse)
@@ -557,16 +582,65 @@ export default function ProductsPage() {
     ? suppliersResponse 
     : suppliersResponse?.data || []
 
+  // Fetch companies
+  const { data: companiesResponse } = useQuery<Company[] | {data: Company[], meta: any}>({
+    queryKey: ['companies'],
+    queryFn: async () => {
+      console.log('🏭 Fetching companies...')
+      try {
+        const response = await apiClient.get('/companies')
+        console.log('✅ Companies fetched successfully:', response.data)
+        return response.data
+      } catch (error: any) {
+        console.error('❌ Error fetching companies:', error)
+        throw error
+      }
+    },
+  })
+  const companies: Company[] = Array.isArray(companiesResponse)
+    ? companiesResponse
+    : companiesResponse?.data || []
+
+  const sanitizeProductFormData = useCallback((data: ProductFormData) => {
+    const normalizeRelationalId = (value?: string) => {
+      if (value === undefined) return undefined
+      return value === '' ? null : value
+    }
+
+    const sanitizeOptionalNumber = (value?: number) => {
+      if (value === undefined || value === null) return undefined
+      return Number.isFinite(value) ? value : undefined
+    }
+
+    const sanitizeRequiredNumber = (value?: number, fallback = 0) => {
+      if (value === undefined || value === null) return fallback
+      return Number.isFinite(value) ? value : fallback
+    }
+
+    return {
+      ...data,
+      categoryId: normalizeRelationalId(data.categoryId),
+      companyId: normalizeRelationalId(data.companyId),
+      supplierId: normalizeRelationalId(data.supplierId),
+      supplierName: data.supplierId ? data.supplierName : undefined,
+      barcode: data.barcode ? data.barcode : undefined,
+      reorderLevel: sanitizeRequiredNumber(data.reorderLevel, 0),
+      minStock: sanitizeRequiredNumber(data.minStock, 0),
+      maxStock: sanitizeOptionalNumber(data.maxStock),
+      costPrice: sanitizeOptionalNumber(data.costPrice),
+      sellingPrice: sanitizeOptionalNumber(data.sellingPrice),
+    }
+  }, [])
+
   // Create product mutation
   const createMutation = useMutation({
     mutationFn: async (data: ProductFormData) => {
       console.log('➕ Creating product:', data)
       console.log('🔍 UOM ID being sent:', data.uomId)
       try {
-        // Remove any old 'category' field if it exists
-        const { category, ...cleanData } = data as any
-        console.log('🧹 Cleaned data:', cleanData)
-        const response = await apiClient.post('/products', cleanData)
+        const payload = sanitizeProductFormData(data)
+        console.log('🧹 Sanitized payload:', payload)
+        const response = await apiClient.post('/products', payload)
         console.log('✅ Product created successfully:', response.data)
         return response.data
       } catch (error: any) {
@@ -589,10 +663,9 @@ export default function ProductsPage() {
     mutationFn: async ({ id, data }: { id: string; data: ProductFormData }) => {
       console.log('✏️ Updating product:', id, data)
       try {
-        // Remove any old 'category' field if it exists
-        const { category, ...cleanData } = data as any
-        console.log('🧹 Cleaned data:', cleanData)
-        const response = await apiClient.patch(`/products/${id}`, cleanData)
+        const payload = sanitizeProductFormData(data)
+        console.log('🧹 Sanitized payload:', payload)
+        const response = await apiClient.patch(`/products/${id}`, payload)
         console.log('✅ Product updated successfully:', response.data)
         console.log('📊 Response stock balances:', response.data.stockBalances)
         return response.data
@@ -615,6 +688,13 @@ export default function ProductsPage() {
         isVisible: true
       })
     },
+    onError: (error: any) => {
+      setToast({
+        message: `❌ Error updating product: ${error.response?.data?.message || error.message || 'Unknown error'}`,
+        type: 'error',
+        isVisible: true
+      })
+    },
   })
 
   // Delete product mutation
@@ -634,6 +714,18 @@ export default function ProductsPage() {
       console.log('🔄 Invalidating queries after product deletion')
       queryClient.invalidateQueries({ queryKey: ['products'] })
       setDeleteProductId(null)
+      setToast({
+        message: '✅ Product deleted successfully!',
+        type: 'success',
+        isVisible: true,
+      })
+    },
+    onError: (error: any) => {
+      setToast({
+        message: `❌ Error deleting product: ${error.response?.data?.message || error.message || 'Unknown error'}`,
+        type: 'error',
+        isVisible: true
+      })
     },
   })
 
@@ -678,6 +770,7 @@ export default function ProductsPage() {
       name: '',
       sku: '',
       categoryId: '',
+      companyId: '',
       uomId: 'uom-pcs',
       reorderLevel: 0,
       description: '',
@@ -744,6 +837,7 @@ export default function ProductsPage() {
     setValue('maxStock', product.maxStock || 0)
     setValue('isActive', product.isActive)
     setValue('images', product.images || [])
+    setValue('companyId', product.company?.id || '')
     setAutoGenerateSku(false) // Disable auto-SKU for editing
     setIsEditOpen(true)
   }, [setValue])
@@ -823,6 +917,7 @@ export default function ProductsPage() {
         name: '',
         sku: '',
         categoryId: '',
+        companyId: '',
         uomId: 'uom-pcs',
         reorderLevel: 0,
         description: '',
@@ -847,6 +942,7 @@ export default function ProductsPage() {
         name: '',
         sku: '',
         categoryId: '',
+        companyId: '',
         uomId: 'uom-pcs',
         reorderLevel: 0,
         description: '',
@@ -900,7 +996,9 @@ export default function ProductsPage() {
     return null
   }
 
-  if (isLoading) {
+  const isInitialLoading = isLoading && !productsResponse
+
+  if (isInitialLoading) {
     return (
       <div className="flex items-center justify-center h-64">
         <div className="animate-spin rounded-full h-32 w-32 border-b-2 border-primary"></div>
@@ -908,7 +1006,7 @@ export default function ProductsPage() {
     )
   }
 
-  if (error) {
+  if (error && !productsResponse) {
     return (
       <Alert>
         <AlertDescription>
@@ -1111,35 +1209,43 @@ export default function ProductsPage() {
         </Alert>
       )}
 
-      {/* Products Display - Memoized components only re-render when products data changes */}
-      {viewMode === 'grid' ? (
-        <ProductsGrid
-          products={filteredProducts || []}
-          onEdit={handleEdit}
-          onDelete={handleDelete}
-          isDeleting={deleteMutation.isPending}
-          getTotalQuantity={getTotalQuantity}
-        />
-      ) : (
-        <ProductsTable
-          products={filteredProducts || []}
-          selectedProducts={selectedProducts}
-          onSelectProduct={handleSelectProduct}
-          onSelectAll={handleSelectAll}
-          onEdit={handleEdit}
-          onDelete={handleDelete}
-          isDeleting={deleteMutation.isPending}
-          getTotalQuantity={getTotalQuantity}
-        />
-      )}
+      <div className="relative">
+        {(isInitialLoading || (isFetching && !isInitialLoading)) && (
+          <div className="absolute inset-0 z-20 flex items-center justify-center bg-black/20 backdrop-blur-sm">
+            <div className="h-12 w-12 rounded-full border-b-2 border-primary animate-spin" />
+          </div>
+        )}
 
-      {filteredProducts?.length === 0 && (
-        <div className="text-center py-12">
-          <p className="text-gray-500">
-            {search || categoryFilter !== 'all' || statusFilter !== 'all' ? 'No products found matching your search' : 'No products found'}
-          </p>
-        </div>
-      )}
+        {/* Products Display - Memoized components only re-render when products data changes */}
+        {viewMode === 'grid' ? (
+          <ProductsGrid
+            products={filteredProducts || []}
+            onEdit={handleEdit}
+            onDelete={handleDelete}
+            isDeleting={deleteMutation.isPending}
+            getTotalQuantity={getTotalQuantity}
+          />
+        ) : (
+          <ProductsTable
+            products={filteredProducts || []}
+            selectedProducts={selectedProducts}
+            onSelectProduct={handleSelectProduct}
+            onSelectAll={handleSelectAll}
+            onEdit={handleEdit}
+            onDelete={handleDelete}
+            isDeleting={deleteMutation.isPending}
+            getTotalQuantity={getTotalQuantity}
+          />
+        )}
+
+        {filteredProducts?.length === 0 && (
+          <div className="text-center py-12">
+            <p className="text-gray-500">
+              {search || categoryFilter !== 'all' || statusFilter !== 'all' ? 'No products found matching your search' : 'No products found'}
+            </p>
+          </div>
+        )}
+      </div>
 
       {/* Pagination Controls */}
       {filteredProducts && filteredProducts.length > 0 && (
@@ -1383,6 +1489,25 @@ export default function ProductsPage() {
                   </Button>
                 )}
               </div>
+            </div>
+            <div>
+              <Label htmlFor="edit-company">Company</Label>
+              <Select
+                value={watch('companyId') || ''}
+                onValueChange={(value) => setValue('companyId', value === 'no-company' ? '' : value)}
+              >
+                <SelectTrigger>
+                  <SelectValue placeholder="Select company (optional)" />
+                </SelectTrigger>
+                <SelectContent>
+                  <SelectItem value="no-company">No Company</SelectItem>
+                  {companies?.map((company: Company) => (
+                    <SelectItem key={company.id} value={company.id}>
+                      {company.name}
+                    </SelectItem>
+                  ))}
+                </SelectContent>
+              </Select>
             </div>
             <div>
               <Label htmlFor="edit-uomId">Unit of Measure *</Label>

@@ -6,6 +6,8 @@ import { UpdateSupplierDto } from './dto/update-supplier.dto';
 import { JwtAuthGuard } from '../auth/guards/jwt-auth.guard';
 import { PaginationDto } from '../common/dto/pagination.dto';
 import { SuppliersQueryDto } from './dto/suppliers-query.dto';
+import { TenantClient } from '../common/decorators/tenant-client.decorator';
+import { PrismaClient } from '@prisma/client';
 
 @ApiTags('Suppliers')
 @Controller('suppliers')
@@ -19,25 +21,25 @@ export class SuppliersController {
   @ApiResponse({ status: 201, description: 'Supplier created successfully' })
   @ApiResponse({ status: 400, description: 'Bad request' })
   @ApiResponse({ status: 409, description: 'Supplier with this name already exists' })
-  create(@Body() createSupplierDto: CreateSupplierDto) {
-    return this.suppliersService.create(createSupplierDto);
+  create(@TenantClient() tenantClient: PrismaClient, @Body() createSupplierDto: CreateSupplierDto) {
+    return this.suppliersService.create(tenantClient, createSupplierDto);
   }
 
   @Get()
   @ApiOperation({ summary: 'Get all suppliers' })
   @ApiResponse({ status: 200, description: 'Suppliers retrieved successfully' })
-  findAll(@Query() queryDto: SuppliersQueryDto) {
+  findAll(@TenantClient() tenantClient: PrismaClient, @Query() queryDto: SuppliersQueryDto) {
     const { page, limit, search } = queryDto;
     const paginationDto = { page, limit };
-    return this.suppliersService.findAll(paginationDto, search);
+    return this.suppliersService.findAll(tenantClient, paginationDto, search);
   }
 
   @Get(':id')
   @ApiOperation({ summary: 'Get supplier by ID' })
   @ApiResponse({ status: 200, description: 'Supplier retrieved successfully' })
   @ApiResponse({ status: 404, description: 'Supplier not found' })
-  findOne(@Param('id') id: string) {
-    return this.suppliersService.findOne(id);
+  findOne(@TenantClient() tenantClient: PrismaClient, @Param('id') id: string) {
+    return this.suppliersService.findOne(tenantClient, id);
   }
 
   @Patch(':id')
@@ -45,8 +47,12 @@ export class SuppliersController {
   @ApiResponse({ status: 200, description: 'Supplier updated successfully' })
   @ApiResponse({ status: 404, description: 'Supplier not found' })
   @ApiResponse({ status: 409, description: 'Supplier with this name already exists' })
-  update(@Param('id') id: string, @Body() updateSupplierDto: UpdateSupplierDto) {
-    return this.suppliersService.update(id, updateSupplierDto);
+  update(
+    @TenantClient() tenantClient: PrismaClient,
+    @Param('id') id: string,
+    @Body() updateSupplierDto: UpdateSupplierDto,
+  ) {
+    return this.suppliersService.update(tenantClient, id, updateSupplierDto);
   }
 
   @Delete(':id')
@@ -54,16 +60,16 @@ export class SuppliersController {
   @ApiResponse({ status: 200, description: 'Supplier deleted successfully' })
   @ApiResponse({ status: 404, description: 'Supplier not found' })
   @ApiResponse({ status: 409, description: 'Cannot delete supplier with associated products' })
-  remove(@Param('id') id: string) {
-    return this.suppliersService.remove(id);
+  remove(@TenantClient() tenantClient: PrismaClient, @Param('id') id: string) {
+    return this.suppliersService.remove(tenantClient, id);
   }
 
   @Patch(':id/toggle-active')
   @ApiOperation({ summary: 'Toggle supplier active status' })
   @ApiResponse({ status: 200, description: 'Supplier status toggled successfully' })
   @ApiResponse({ status: 404, description: 'Supplier not found' })
-  toggleActive(@Param('id') id: string) {
-    return this.suppliersService.toggleActive(id);
+  toggleActive(@TenantClient() tenantClient: PrismaClient, @Param('id') id: string) {
+    return this.suppliersService.toggleActive(tenantClient, id);
   }
 
   @Delete('bulk')
@@ -71,7 +77,7 @@ export class SuppliersController {
   @ApiResponse({ status: 200, description: 'Suppliers deleted successfully' })
   @ApiResponse({ status: 400, description: 'Bad request' })
   @ApiResponse({ status: 409, description: 'Some suppliers cannot be deleted' })
-  bulkDelete(@Body() bulkDeleteDto: { ids: string[] }) {
-    return this.suppliersService.bulkDelete(bulkDeleteDto.ids);
+  bulkDelete(@TenantClient() tenantClient: PrismaClient, @Body() bulkDeleteDto: { ids: string[] }) {
+    return this.suppliersService.bulkDelete(tenantClient, bulkDeleteDto.ids);
   }
 }

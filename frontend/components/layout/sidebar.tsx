@@ -104,6 +104,7 @@ const navigation = [
   { name: 'Stocktake', href: '/dashboard/stocktake', icon: ClipboardList },
   { name: 'Reorder Alerts', href: '/dashboard/reorder', icon: AlertTriangle },
   { name: 'Audit Logs', href: '/dashboard/audit', icon: FileText },
+  { name: 'Account Settings', href: '/settings/account', icon: Settings },
 ]
 
 export function Sidebar() {

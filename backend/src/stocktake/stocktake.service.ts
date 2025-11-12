@@ -1,5 +1,5 @@
 import { Injectable, NotFoundException, BadRequestException } from '@nestjs/common';
-import { PrismaService } from '../prisma/prisma.service';
+import { PrismaClient } from '@prisma/client';
 import { StockTransactionsService } from '../stock-transactions/stock-transactions.service';
 import { CreateStocktakeDto } from './dto/create-stocktake.dto';
 import { PaginationDto } from '../common/dto/pagination.dto';
@@ -8,17 +8,23 @@ import { createPaginatedResponse, getPaginationParams } from '../common/utils/pa
 @Injectable()
 export class StocktakeService {
   constructor(
-    private prisma: PrismaService,
     private stockTransactionsService: StockTransactionsService,
   ) {}
 
-  async create(createStocktakeDto: CreateStocktakeDto, userId: string) {
-    console.log('StocktakeService.create called with:', createStocktakeDto);
-    console.log('User ID:', userId);
+  private getPrisma(tenantClient?: PrismaClient): PrismaClient {
+    if (!tenantClient) {
+      throw new BadRequestException('Tenant context is required for stocktake operations');
+    }
+
+    return tenantClient;
+  }
+
+  async create(tenantClient: PrismaClient, createStocktakeDto: CreateStocktakeDto, userId: string) {
+    const prisma = this.getPrisma(tenantClient);
     const { productId, locationId, countedQuantity, remarks } = createStocktakeDto;
 
     // Validate product exists
-    const product = await this.prisma.product.findUnique({
+    const product = await prisma.product.findUnique({
       where: { id: productId },
     });
 
@@ -27,7 +33,7 @@ export class StocktakeService {
     }
 
     // Validate location exists
-    const location = await this.prisma.location.findUnique({
+    const location = await prisma.location.findUnique({
       where: { id: locationId },
     });
 
@@ -36,7 +42,7 @@ export class StocktakeService {
     }
 
     // Get current system quantity
-    const currentBalance = await this.prisma.stockBalance.findUnique({
+    const currentBalance = await prisma.stockBalance.findUnique({
       where: {
         productId_locationId: {
           productId,
@@ -54,7 +60,7 @@ export class StocktakeService {
     }
 
     // Execute stocktake in a database transaction
-    return this.prisma.$transaction(async (tx) => {
+    return prisma.$transaction(async (tx) => {
       // Create stocktake record
       const stocktake = await tx.stocktake.create({
         data: {
@@ -74,6 +80,7 @@ export class StocktakeService {
           : `Stocktake adjustment - System: ${systemQuantity}, Counted: ${countedQuantity}`;
           
         await this.stockTransactionsService.create(
+          tenantClient,
           {
             productId,
             fromLocationId: locationId,
@@ -83,6 +90,7 @@ export class StocktakeService {
             remarks: transactionRemarks,
           },
           userId,
+          tx,
         );
       }
 
@@ -91,12 +99,16 @@ export class StocktakeService {
   }
 
   async findAll(
+    tenantClient: PrismaClient,
     paginationDto: PaginationDto,
     productId?: string,
     locationId?: string
   ) {
+    const prisma = this.getPrisma(tenantClient);
     const { page = 1, limit = 10 } = paginationDto;
-    const { skip, take } = getPaginationParams(page, limit);
+    const pageNumber = Number(page) || 1;
+    const limitNumber = Number(limit) || 10;
+    const { skip, take } = getPaginationParams(pageNumber, limitNumber);
     
     const where: any = {};
     
@@ -109,7 +121,7 @@ export class StocktakeService {
     }
 
     const [stocktakes, total] = await Promise.all([
-      this.prisma.stocktake.findMany({
+      prisma.stocktake.findMany({
         where,
         include: {
           product: {
@@ -143,14 +155,15 @@ export class StocktakeService {
         skip,
         take,
       }),
-      this.prisma.stocktake.count({ where }),
+      prisma.stocktake.count({ where }),
     ]);
 
-    return createPaginatedResponse(stocktakes, total, page, limit);
+    return createPaginatedResponse(stocktakes, total, pageNumber, limitNumber);
   }
 
-  async findOne(id: string) {
-    const stocktake = await this.prisma.stocktake.findUnique({
+  async findOne(tenantClient: PrismaClient, id: string) {
+    const prisma = this.getPrisma(tenantClient);
+    const stocktake = await prisma.stocktake.findUnique({
       where: { id },
       include: {
         product: {
@@ -189,14 +202,15 @@ export class StocktakeService {
     return stocktake;
   }
 
-  async getStocktakeSummary(locationId?: string) {
+  async getStocktakeSummary(tenantClient: PrismaClient, locationId?: string) {
+    const prisma = this.getPrisma(tenantClient);
     const where: any = {};
     
     if (locationId) {
       where.locationId = locationId;
     }
 
-    const stocktakes = await this.prisma.stocktake.findMany({
+    const stocktakes = await prisma.stocktake.findMany({
       where,
       include: {
         product: {

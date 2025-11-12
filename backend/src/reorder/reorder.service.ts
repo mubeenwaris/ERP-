@@ -1,13 +1,20 @@
-import { Injectable } from '@nestjs/common';
-import { PrismaService } from '../prisma/prisma.service';
+import { BadRequestException, Injectable } from '@nestjs/common';
+import { Prisma, PrismaClient } from '@prisma/client';
 
 @Injectable()
 export class ReorderService {
-  constructor(private prisma: PrismaService) {}
+  private getPrisma(tenantClient?: PrismaClient | Prisma.TransactionClient) {
+    if (!tenantClient) {
+      throw new BadRequestException('Tenant context is required for reorder operations');
+    }
 
-  async getReorderAlerts() {
+    return tenantClient;
+  }
+
+  async getReorderAlerts(tenantClient: PrismaClient) {
+    const prisma = this.getPrisma(tenantClient);
     // Get all stock balances with their products
-    const stockBalances = await this.prisma.stockBalance.findMany({
+    const stockBalances = await prisma.stockBalance.findMany({
       include: {
         product: {
           select: {
@@ -40,8 +47,8 @@ export class ReorderService {
     return stockBalances.filter(balance => balance.quantity < balance.product.reorderLevel);
   }
 
-  async getReorderSummary() {
-    const alerts = await this.getReorderAlerts();
+  async getReorderSummary(tenantClient: PrismaClient) {
+    const alerts = await this.getReorderAlerts(tenantClient);
     
     const summary = {
       totalAlerts: alerts.length,
@@ -54,8 +61,9 @@ export class ReorderService {
     return summary;
   }
 
-  async getReorderSuggestions(productId: string) {
-    const product = await this.prisma.product.findUnique({
+  async getReorderSuggestions(tenantClient: PrismaClient, productId: string) {
+    const prisma = this.getPrisma(tenantClient);
+    const product = await prisma.product.findUnique({
       where: { id: productId },
       include: {
         uom: {

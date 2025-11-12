@@ -4,6 +4,8 @@ import { Response } from 'express';
 import { PurchaseReportsService } from './reports.service';
 import { JwtAuthGuard } from '../auth/guards/jwt-auth.guard';
 import { ReportsQueryDto } from './dto/reports-query.dto';
+import { TenantClient } from '../common/decorators/tenant-client.decorator';
+import { PrismaClient } from '@prisma/client';
 
 @ApiTags('Purchase Reports')
 @Controller('purchases/reports')
@@ -15,15 +17,15 @@ export class PurchaseReportsController {
   @Get()
   @ApiOperation({ summary: 'Get comprehensive purchase reports' })
   @ApiResponse({ status: 200, description: 'Purchase reports retrieved successfully' })
-  getReports(@Query() queryDto: ReportsQueryDto) {
-    return this.reportsService.getReports(queryDto);
+  getReports(@TenantClient() tenantClient: PrismaClient, @Query() queryDto: ReportsQueryDto) {
+    return this.reportsService.getReports(tenantClient, queryDto);
   }
 
   @Get('export/csv')
   @ApiOperation({ summary: 'Export purchase reports to CSV' })
   @ApiResponse({ status: 200, description: 'CSV export generated successfully' })
-  async exportCsv(@Query() queryDto: ReportsQueryDto, @Res() res: Response) {
-    const csvData = await this.reportsService.exportToCsv(queryDto);
+  async exportCsv(@TenantClient() tenantClient: PrismaClient, @Query() queryDto: ReportsQueryDto, @Res() res: Response) {
+    const csvData = await this.reportsService.exportToCsv(tenantClient, queryDto);
     
     res.setHeader('Content-Type', 'text/csv');
     res.setHeader('Content-Disposition', 'attachment; filename=purchase-reports.csv');
@@ -33,8 +35,8 @@ export class PurchaseReportsController {
   @Get('export/pdf')
   @ApiOperation({ summary: 'Export purchase reports to PDF' })
   @ApiResponse({ status: 200, description: 'PDF export generated successfully' })
-  async exportPdf(@Query() queryDto: ReportsQueryDto, @Res() res: Response) {
-    const pdfBuffer = await this.reportsService.exportToPdf(queryDto);
+  async exportPdf(@TenantClient() tenantClient: PrismaClient, @Query() queryDto: ReportsQueryDto, @Res() res: Response) {
+    const pdfBuffer = await this.reportsService.exportToPdf(tenantClient, queryDto);
     
     res.setHeader('Content-Type', 'application/pdf');
     res.setHeader('Content-Disposition', 'attachment; filename=purchase-reports.pdf');
@@ -44,14 +46,14 @@ export class PurchaseReportsController {
   @Get('monthly-comparison')
   @ApiOperation({ summary: 'Get monthly purchase vs return comparison' })
   @ApiResponse({ status: 200, description: 'Monthly comparison retrieved successfully' })
-  getMonthlyComparison(@Query() queryDto: ReportsQueryDto) {
-    return this.reportsService.getMonthlyComparison(queryDto);
+  getMonthlyComparison(@TenantClient() tenantClient: PrismaClient, @Query() queryDto: ReportsQueryDto) {
+    return this.reportsService.getMonthlyComparison(tenantClient, queryDto);
   }
 
   @Get('product-analysis')
   @ApiOperation({ summary: 'Get top purchased products analysis' })
   @ApiResponse({ status: 200, description: 'Product analysis retrieved successfully' })
-  getProductAnalysis(@Query() queryDto: ReportsQueryDto) {
-    return this.reportsService.getProductAnalysis(queryDto);
+  getProductAnalysis(@TenantClient() tenantClient: PrismaClient, @Query() queryDto: ReportsQueryDto) {
+    return this.reportsService.getProductAnalysis(tenantClient, queryDto);
   }
 }

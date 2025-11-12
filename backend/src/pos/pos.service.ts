@@ -1,5 +1,5 @@
 import { Injectable, NotFoundException, BadRequestException, ForbiddenException } from '@nestjs/common';
-import { PrismaService } from '../prisma/prisma.service';
+import { Prisma, PrismaClient } from '@prisma/client';
 import { StockTransactionsService } from '../stock-transactions/stock-transactions.service';
 import { AuditService } from '../audit/audit.service';
 import { CashInHandService } from '../cash-in-hand/cash-in-hand.service';
@@ -16,17 +16,25 @@ import PDFDocument from 'pdfkit';
 @Injectable()
 export class PosService {
   constructor(
-    private prisma: PrismaService,
     private stockTransactionsService: StockTransactionsService,
     private auditService: AuditService,
     private cashInHandService: CashInHandService,
   ) {}
 
-  async createSale(createSaleDto: CreateSaleDto, userId: string) {
+  private getPrisma(tenantClient?: PrismaClient | Prisma.TransactionClient): PrismaClient | Prisma.TransactionClient {
+    if (!tenantClient) {
+      throw new BadRequestException('Tenant context is required for POS operations');
+    }
+
+    return tenantClient;
+  }
+
+  async createSale(tenantClient: PrismaClient, createSaleDto: CreateSaleDto, userId: string) {
+    const prisma = this.getPrisma(tenantClient);
     const { items, payments, ...saleData } = createSaleDto;
 
     // Validate location exists
-    const location = await this.prisma.location.findUnique({
+    const location = await prisma.location.findUnique({
       where: { id: saleData.locationId },
     });
     if (!location) {
@@ -35,7 +43,7 @@ export class PosService {
 
     // Validate customer if provided
     if (saleData.customerId) {
-      const customer = await this.prisma.customer.findUnique({
+      const customer = await prisma.customer.findUnique({
         where: { id: saleData.customerId },
       });
       if (!customer) {
@@ -44,7 +52,7 @@ export class PosService {
     }
 
     // Validate products and stock for PRODUCT items
-    await this.validateStock(items, saleData.locationId);
+    await this.validateStock(prisma, items, saleData.locationId);
 
     // Use the tax rate from frontend (default to 0 if not provided)
     const taxRate = saleData.taxRate !== undefined ? Number(saleData.taxRate) : 0;
@@ -135,10 +143,10 @@ export class PosService {
     let lastError: any;
     for (let attempt = 0; attempt < 3; attempt++) {
       // Generate sale number per attempt
-      const saleNumber = await this.generateSaleNumber();
+      const saleNumber = await this.generateSaleNumber(prisma);
 
       try {
-        const result = await this.prisma.$transaction(async (tx) => {
+        const result = await tenantClient.$transaction(async (tx) => {
       // Create sale record - filter out non-database fields
       const { discountValue, isCreditSale: creditSaleFlag, amountPaid: paidAmount, totalAmount: saleTotal, ...saleDataWithoutExtra } = saleData;
       const sale = await tx.sale.create({
@@ -173,7 +181,7 @@ export class PosService {
       );
 
       // Create stock transactions for PRODUCT items
-      await this.createStockTransactions(sale, items, saleData.locationId, userId, tx);
+      await this.createStockTransactions(tenantClient, sale, items, saleData.locationId, userId, tx);
 
       // Create payments if provided
       let totalPaid = 0;
@@ -249,7 +257,7 @@ export class PosService {
             const remainingBalance = Number(result.updatedSale.totalAmount) - result.actualAmountPaid;
             
             if (remainingBalance > 0) {
-              await this.prisma.customer.update({
+              await prisma.customer.update({
                 where: { id: saleData.customerId },
                 data: {
                   balance: { increment: remainingBalance },
@@ -258,7 +266,7 @@ export class PosService {
                 }
               });
             } else if (remainingBalance < 0) {
-              await this.prisma.customer.update({
+              await prisma.customer.update({
                 where: { id: saleData.customerId },
                 data: {
                   balance: { increment: remainingBalance },
@@ -267,7 +275,7 @@ export class PosService {
                 }
               });
             } else {
-              await this.prisma.customer.update({
+              await prisma.customer.update({
                 where: { id: saleData.customerId },
                 data: {
                   totalPurchases: { increment: Number(result.updatedSale.totalAmount) },
@@ -302,6 +310,7 @@ export class PosService {
               // Only record actual amount paid (not change given)
               if (cashPortion > 0) {
                 await this.cashInHandService.createTransaction(
+                  tenantClient,
                   {
                     locationId: saleData.locationId,
                     type: 'CASH_SALE',
@@ -324,6 +333,7 @@ export class PosService {
         // Log audit trail after transaction completes to avoid timeout
         try {
           await this.auditService.log(
+            prisma,
             userId,
             'Sale',
             result.sale.id,
@@ -355,9 +365,12 @@ export class PosService {
     throw lastError;
   }
 
-  async getSales(filters: SaleFiltersDto) {
+  async getSales(tenantClient: PrismaClient, filters: SaleFiltersDto) {
+    const prisma = this.getPrisma(tenantClient);
     const { page = 1, limit = 10, ...filterParams } = filters;
-    const skip = (page - 1) * limit;
+    const pageNumber = Number(page) || 1;
+    const limitNumber = Number(limit) || 10;
+    const skip = (pageNumber - 1) * limitNumber;
 
     const where: any = {};
 
@@ -389,10 +402,10 @@ export class PosService {
     if (filterParams.saleNumber) where.saleNumber = { contains: filterParams.saleNumber };
 
     const [sales, total] = await Promise.all([
-      this.prisma.sale.findMany({
+      prisma.sale.findMany({
         where,
         skip,
-        take: limit,
+        take: limitNumber,
         orderBy: { saleDate: 'desc' },
         include: {
           customer: { select: { id: true, name: true, email: true, balance: true } },
@@ -412,13 +425,14 @@ export class PosService {
           _count: { select: { saleItems: true, payments: true } },
         },
       }),
-      this.prisma.sale.count({ where }),
+      prisma.sale.count({ where }),
     ]);
 
-    return createPaginatedResponse(sales, total, page, limit);
+    return createPaginatedResponse(sales, total, pageNumber, limitNumber);
   }
 
-  async getSalesStats(filters: SaleFiltersDto) {
+  async getSalesStats(tenantClient: PrismaClient, filters: SaleFiltersDto) {
+    const prisma = this.getPrisma(tenantClient);
     const where: any = {};
 
     // Apply same filters as getSales
@@ -442,12 +456,12 @@ export class PosService {
 
     // Get aggregated statistics
     const [totalSales, totalAmount, pendingPayments] = await Promise.all([
-      this.prisma.sale.count({ where }),
-      this.prisma.sale.aggregate({
+      prisma.sale.count({ where }),
+      prisma.sale.aggregate({
         where,
         _sum: { totalAmount: true },
       }),
-      this.prisma.sale.count({
+      prisma.sale.count({
         where: { ...where, paymentStatus: 'PENDING' },
       }),
     ]);
@@ -463,8 +477,9 @@ export class PosService {
     };
   }
 
-  async getSaleById(id: string) {
-    const sale = await this.prisma.sale.findUnique({
+  async getSaleById(tenantClient: PrismaClient, id: string) {
+    const prisma = this.getPrisma(tenantClient);
+    const sale = await prisma.sale.findUnique({
       where: { id },
       include: {
         customer: true,
@@ -497,13 +512,14 @@ export class PosService {
     return sale;
   }
 
-  async updateSaleStatus(id: string, updateSaleStatusDto: UpdateSaleStatusDto, userId: string) {
-    const sale = await this.getSaleById(id);
+  async updateSaleStatus(tenantClient: PrismaClient, id: string, updateSaleStatusDto: UpdateSaleStatusDto, userId: string) {
+    const prisma = this.getPrisma(tenantClient);
+    const sale = await this.getSaleById(tenantClient, id);
 
     // Validate status transitions
     this.validateStatusTransition(sale.status, updateSaleStatusDto.status);
 
-    return this.prisma.$transaction(async (tx) => {
+    return tenantClient.$transaction(async (tx) => {
       const updatedSale = await tx.sale.update({
         where: { id },
         data: {
@@ -524,11 +540,12 @@ export class PosService {
 
       // If cancelling a completed sale, reverse stock transactions
       if (sale.status === SaleStatus.COMPLETED && updateSaleStatusDto.status === SaleStatus.CANCELLED) {
-        await this.reverseStockTransactions(id, userId, tx);
+        await this.reverseStockTransactions(tenantClient, id, userId, tx);
       }
 
       // Log audit trail
       await this.auditService.log(
+        tx,
         userId,
         'Sale',
         id,
@@ -541,14 +558,15 @@ export class PosService {
     });
   }
 
-  async addPayment(saleId: string, addPaymentDto: AddPaymentDto, userId: string) {
-    const sale = await this.getSaleById(saleId);
+  async addPayment(tenantClient: PrismaClient, saleId: string, addPaymentDto: AddPaymentDto, userId: string) {
+    const prisma = this.getPrisma(tenantClient);
+    const sale = await this.getSaleById(tenantClient, saleId);
 
     if (sale.status === SaleStatus.CANCELLED || sale.status === SaleStatus.REFUNDED) {
       throw new BadRequestException('Cannot add payment to cancelled or refunded sale');
     }
 
-    return this.prisma.$transaction(async (tx) => {
+    return tenantClient.$transaction(async (tx) => {
       // Create payment
       const payment = await tx.payment.create({
         data: {
@@ -646,6 +664,7 @@ export class PosService {
 
       // Log audit trail
       await this.auditService.log(
+        tx,
         userId,
         'Payment',
         payment.id,
@@ -670,6 +689,7 @@ export class PosService {
           const cashAmount = Math.min(Number(addPaymentDto.amount), remainingBalance);
           
           await this.cashInHandService.createTransaction(
+            tenantClient,
             {
               locationId: sale.locationId,
               type: 'CASH_SALE',
@@ -691,13 +711,20 @@ export class PosService {
     });
   }
 
-  async processRefund(saleId: string, refundSaleDto: RefundSaleDto, userId: string, userRole: string) {
+  async processRefund(
+    tenantClient: PrismaClient,
+    saleId: string,
+    refundSaleDto: RefundSaleDto,
+    userId: string,
+    userRole: string,
+  ) {
     // Check if user has ADMIN role
     if (userRole !== 'ADMIN') {
       throw new ForbiddenException('Only administrators can process refunds');
     }
 
-    const sale = await this.getSaleById(saleId);
+    const prisma = this.getPrisma(tenantClient);
+    const sale = await this.getSaleById(tenantClient, saleId);
 
     // Check if sale can be refunded - validate status and payment status first
     if (sale.status === SaleStatus.CANCELLED) {
@@ -730,9 +757,9 @@ export class PosService {
     }
 
     // Generate refund number
-    const refundNumber = await this.generateRefundNumber();
+    const refundNumber = await this.generateRefundNumber(prisma);
 
-    return this.prisma.$transaction(async (tx) => {
+    return tenantClient.$transaction(async (tx) => {
       // Create refund record
       const refund = await tx.saleRefund.create({
         data: {
@@ -765,7 +792,7 @@ export class PosService {
       // Create reverse stock transactions (restore inventory)
       // Only reverse stock if sale has product items
       try {
-        await this.reverseStockTransactions(saleId, userId, tx);
+        await this.reverseStockTransactions(tenantClient, saleId, userId, tx);
       } catch (error) {
         // Log error but don't fail the refund if stock reversal fails
         console.error('Error reversing stock transactions:', error);
@@ -811,6 +838,7 @@ export class PosService {
       // Log audit trail
       try {
         await this.auditService.log(
+          tx,
           userId,
           'SaleRefund',
           refund.id,
@@ -833,6 +861,7 @@ export class PosService {
       if (refundSaleDto.refundMethod === PaymentMethod.CASH) {
         try {
           await this.cashInHandService.createTransaction(
+            tenantClient,
             {
               locationId: sale.locationId,
               type: 'REFUND',
@@ -854,7 +883,8 @@ export class PosService {
     });
   }
 
-  async getDailySummary(locationId?: string, date?: string) {
+  async getDailySummary(tenantClient: PrismaClient, locationId?: string, date?: string) {
+    const prisma = this.getPrisma(tenantClient);
     const targetDate = date ? new Date(date) : new Date();
     const startOfDay = new Date(targetDate);
     startOfDay.setHours(0, 0, 0, 0);
@@ -879,19 +909,19 @@ export class PosService {
       uniqueCustomers,
       grossProfitData,
     ] = await Promise.all([
-      this.prisma.sale.aggregate({
+      prisma.sale.aggregate({
         where,
         _sum: { totalAmount: true, subtotal: true },
         _avg: { totalAmount: true },
       }),
-      this.prisma.sale.count({ where }),
-      this.prisma.payment.groupBy({
+      prisma.sale.count({ where }),
+      prisma.payment.groupBy({
         by: ['paymentMethod'],
         where: { sale: where },
         _sum: { amount: true },
         _count: { id: true },
       }),
-      this.prisma.saleItem.groupBy({
+      prisma.saleItem.groupBy({
         by: ['itemName'],
         where: { sale: where },
         _sum: { quantity: true, lineTotal: true },
@@ -899,19 +929,19 @@ export class PosService {
         orderBy: { _sum: { lineTotal: 'desc' } },
         take: 10,
       }),
-      this.prisma.sale.groupBy({
+      prisma.sale.groupBy({
         by: ['createdBy'],
         where,
         _sum: { totalAmount: true },
         _count: { id: true },
         _avg: { totalAmount: true },
       }),
-      this.prisma.sale.findMany({
+      prisma.sale.findMany({
         where,
         select: { customerId: true },
         distinct: ['customerId'],
       }),
-      this.prisma.saleItem.findMany({
+      prisma.saleItem.findMany({
         where: {
           sale: where,
           costPrice: { not: null },
@@ -967,7 +997,8 @@ export class PosService {
     };
   }
 
-  async getHourlySalesReport(date?: string, locationId?: string) {
+  async getHourlySalesReport(tenantClient: PrismaClient, date?: string, locationId?: string) {
+    const prisma = this.getPrisma(tenantClient);
     const targetDate = date ? new Date(date) : new Date();
     const startOfDay = new Date(targetDate);
     startOfDay.setHours(0, 0, 0, 0);
@@ -984,7 +1015,7 @@ export class PosService {
     }
 
     // Get all sales for the day
-    const sales = await this.prisma.sale.findMany({
+    const sales = await prisma.sale.findMany({
       where,
       select: {
         id: true,
@@ -1019,7 +1050,8 @@ export class PosService {
     return hourlyData;
   }
 
-  async getSalesByUserReport(startDate?: string, endDate?: string, locationId?: string) {
+  async getSalesByUserReport(tenantClient: PrismaClient, startDate?: string, endDate?: string, locationId?: string) {
+    const prisma = this.getPrisma(tenantClient);
     const start = startDate ? new Date(startDate) : new Date();
     start.setHours(0, 0, 0, 0);
     
@@ -1036,7 +1068,7 @@ export class PosService {
     }
 
     // Group sales by user
-    const salesByUser = await this.prisma.sale.groupBy({
+    const salesByUser = await prisma.sale.groupBy({
       by: ['createdBy'],
       where,
       _sum: { totalAmount: true, subtotal: true },
@@ -1046,7 +1078,7 @@ export class PosService {
 
     // Get user details
     const userIds = salesByUser.map(s => s.createdBy);
-    const users = await this.prisma.user.findMany({
+    const users = await prisma.user.findMany({
       where: { id: { in: userIds } },
       select: { id: true, name: true, email: true },
     });
@@ -1066,7 +1098,8 @@ export class PosService {
     }).sort((a, b) => b.totalSales - a.totalSales); // Sort by total sales descending
   }
 
-  async getTopProductsReport(startDate?: string, endDate?: string, limit: number = 10) {
+  async getTopProductsReport(tenantClient: PrismaClient, startDate?: string, endDate?: string, limit: number = 10) {
+    const prisma = this.getPrisma(tenantClient);
     const start = startDate ? new Date(startDate) : new Date();
     start.setHours(0, 0, 0, 0);
     
@@ -1081,7 +1114,7 @@ export class PosService {
     };
 
     // Group sale items by product name
-    const topProducts = await this.prisma.saleItem.groupBy({
+    const topProducts = await prisma.saleItem.groupBy({
       by: ['itemName', 'productId', 'sku'],
       where,
       _sum: {
@@ -1104,7 +1137,7 @@ export class PosService {
     
     let products: any[] = [];
     if (productIds.length > 0) {
-      products = await this.prisma.product.findMany({
+      products = await prisma.product.findMany({
         where: { id: { in: productIds } },
         select: {
           id: true,
@@ -1142,8 +1175,9 @@ export class PosService {
     });
   }
 
-  async getParkedSales(userId: string) {
-    return this.prisma.sale.findMany({
+  async getParkedSales(tenantClient: PrismaClient, userId: string) {
+    const prisma = this.getPrisma(tenantClient);
+    return prisma.sale.findMany({
       where: {
         status: SaleStatus.DRAFT,
         createdBy: userId,
@@ -1157,8 +1191,9 @@ export class PosService {
     });
   }
 
-  async parkSale(saleId: string, userId: string) {
-    const sale = await this.getSaleById(saleId);
+  async parkSale(tenantClient: PrismaClient, saleId: string, userId: string) {
+    const prisma = this.getPrisma(tenantClient);
+    const sale = await this.getSaleById(tenantClient, saleId);
 
     if (sale.createdBy !== userId) {
       throw new ForbiddenException('You can only park your own sales');
@@ -1168,14 +1203,14 @@ export class PosService {
       throw new BadRequestException('Can only park draft sales');
     }
 
-    return this.prisma.sale.update({
+    return prisma.sale.update({
       where: { id: saleId },
       data: { status: SaleStatus.DRAFT },
     });
   }
 
-  async resumeSale(saleId: string, userId: string) {
-    const sale = await this.getSaleById(saleId);
+  async resumeSale(tenantClient: PrismaClient, saleId: string, userId: string) {
+    const sale = await this.getSaleById(tenantClient, saleId);
 
     if (sale.createdBy !== userId) {
       throw new ForbiddenException('You can only resume your own sales');
@@ -1189,10 +1224,14 @@ export class PosService {
   }
 
   // Helper methods
-  private async validateStock(items: any[], locationId: string) {
+  private async validateStock(
+    prisma: PrismaClient | Prisma.TransactionClient,
+    items: any[],
+    locationId: string,
+  ) {
     for (const item of items) {
       if (item.itemType === ItemType.PRODUCT && item.productId) {
-        const stockBalance = await this.prisma.stockBalance.findUnique({
+        const stockBalance = await prisma.stockBalance.findUnique({
           where: {
             productId_locationId: {
               productId: item.productId,
@@ -1264,60 +1303,40 @@ export class PosService {
     }
   }
 
-  private async createStockTransactions(sale: any, items: any[], locationId: string, userId: string, tx: any) {
+  private async createStockTransactions(
+    tenantClient: PrismaClient,
+    sale: any,
+    items: any[],
+    locationId: string,
+    userId: string,
+    tx: Prisma.TransactionClient,
+  ) {
     for (const item of items) {
       if (item.itemType === ItemType.PRODUCT && item.productId) {
-        // Create stock transaction directly within the existing transaction
-        await tx.stockTransaction.create({
-          data: {
+        await this.stockTransactionsService.create(
+          tenantClient,
+          {
             productId: item.productId,
             fromLocationId: locationId,
             type: 'ISSUE',
-            quantity: item.quantity,
+            quantity: Number(item.quantity),
             referenceNo: `SALE-${sale.saleNumber}`,
             remarks: `POS Sale ${sale.saleNumber}`,
             saleId: sale.id,
-            createdBy: userId,
           },
-        });
-
-        // Update stock balance directly
-        await this.updateStockBalanceForSale(tx, item.productId, locationId, item.quantity);
+          userId,
+          tx,
+        );
       }
     }
   }
 
-  private async updateStockBalanceForSale(tx: any, productId: string, locationId: string, quantity: number) {
-    // Find existing stock balance
-    const stockBalance = await tx.stockBalance.findUnique({
-      where: {
-        productId_locationId: {
-          productId,
-          locationId,
-        },
-      },
-    });
-
-    if (stockBalance) {
-      // Update existing stock balance
-      await tx.stockBalance.update({
-        where: {
-          productId_locationId: {
-            productId,
-            locationId,
-          },
-        },
-        data: {
-          quantity: stockBalance.quantity - quantity,
-        },
-      });
-    } else {
-      // Create new stock balance (shouldn't happen in normal flow)
-      console.warn(`No stock balance found for product ${productId} at location ${locationId}`);
-    }
-  }
-
-  private async reverseStockTransactions(saleId: string, userId: string, tx: any) {
+  private async reverseStockTransactions(
+    tenantClient: PrismaClient,
+    saleId: string,
+    userId: string,
+    tx: Prisma.TransactionClient,
+  ) {
     // Get the sale with items to properly reverse stock
     const sale = await tx.sale.findUnique({
       where: { id: saleId },
@@ -1348,60 +1367,21 @@ export class PosService {
     // Reverse stock for each product item
     for (const item of sale.saleItems) {
       if (item.productId && item.itemType === ItemType.PRODUCT) {
-        // Create reverse stock transaction
-        // For RECEIPT type, we need toLocationId, not fromLocationId
-        await tx.stockTransaction.create({
-          data: {
+        await this.stockTransactionsService.create(
+          tenantClient,
+          {
             productId: item.productId,
-            toLocationId: locationId, // RECEIPT adds stock TO this location
-            type: 'RECEIPT', // RECEIPT type for returning stock to inventory
-            quantity: item.quantity,
+            toLocationId: locationId,
+            type: 'RECEIPT',
+            quantity: Number(item.quantity),
             referenceNo: `REFUND-${sale.saleNumber}`,
             remarks: `Stock return for refund - Sale ${sale.saleNumber}`,
             saleId: sale.id,
-            createdBy: userId,
           },
-        });
-
-        // Restore stock balance directly
-        await this.restoreStockBalance(tx, item.productId, locationId, item.quantity);
+          userId,
+          tx,
+        );
       }
-    }
-  }
-
-  private async restoreStockBalance(tx: any, productId: string, locationId: string, quantity: number) {
-    // Find existing stock balance
-    const stockBalance = await tx.stockBalance.findUnique({
-      where: {
-        productId_locationId: {
-          productId,
-          locationId,
-        },
-      },
-    });
-
-    if (stockBalance) {
-      // Restore stock by adding quantity back
-      await tx.stockBalance.update({
-        where: {
-          productId_locationId: {
-            productId,
-            locationId,
-          },
-        },
-        data: {
-          quantity: stockBalance.quantity + quantity,
-        },
-      });
-    } else {
-      // Create new stock balance if it doesn't exist (shouldn't happen but handle it)
-      await tx.stockBalance.create({
-        data: {
-          productId,
-          locationId,
-          quantity,
-        },
-      });
     }
   }
 
@@ -1432,11 +1412,11 @@ export class PosService {
     }
   }
 
-  private async generateSaleNumber(): Promise<string> {
+  private async generateSaleNumber(prisma: PrismaClient | Prisma.TransactionClient): Promise<string> {
     const today = new Date();
     const dateStr = today.toISOString().slice(0, 10).replace(/-/g, '');
     
-    const lastSale = await this.prisma.sale.findFirst({
+    const lastSale = await prisma.sale.findFirst({
       where: {
         saleNumber: {
           startsWith: `POS-${dateStr}`,
@@ -1454,11 +1434,11 @@ export class PosService {
     return `POS-${dateStr}-${sequence.toString().padStart(4, '0')}`;
   }
 
-  private async generateHeldInvoiceReferenceNumber(): Promise<string> {
+  private async generateHeldInvoiceReferenceNumber(prisma: PrismaClient | Prisma.TransactionClient): Promise<string> {
     const today = new Date();
     const dateStr = today.toISOString().slice(0, 10).replace(/-/g, '');
     
-    const lastHeld = await this.prisma.heldInvoice.findFirst({
+    const lastHeld = await prisma.heldInvoice.findFirst({
       where: {
         referenceNumber: {
           startsWith: `HOLD-${dateStr}`,
@@ -1476,9 +1456,10 @@ export class PosService {
     return `HOLD-${dateStr}-${sequence.toString().padStart(4, '0')}`;
   }
 
-  async holdInvoice(holdInvoiceDto: HoldInvoiceDto, userId: string) {
+  async holdInvoice(tenantClient: PrismaClient, holdInvoiceDto: HoldInvoiceDto, userId: string) {
+    const prisma = this.getPrisma(tenantClient);
     // Validate location exists
-    const location = await this.prisma.location.findUnique({
+    const location = await prisma.location.findUnique({
       where: { id: holdInvoiceDto.locationId },
     });
 
@@ -1488,7 +1469,7 @@ export class PosService {
 
     // Validate customer if provided
     if (holdInvoiceDto.customerId) {
-      const customer = await this.prisma.customer.findUnique({
+      const customer = await prisma.customer.findUnique({
         where: { id: holdInvoiceDto.customerId },
       });
 
@@ -1503,13 +1484,13 @@ export class PosService {
     }
 
     // Generate reference number
-    const referenceNumber = await this.generateHeldInvoiceReferenceNumber();
+    const referenceNumber = await this.generateHeldInvoiceReferenceNumber(prisma);
 
     // Round monetary values to 2 decimal places
     const roundToTwoDecimals = (num: number) => Math.round(num * 100) / 100;
 
     // Create held invoice
-    const heldInvoice = await this.prisma.heldInvoice.create({
+    const heldInvoice = await prisma.heldInvoice.create({
       data: {
         referenceNumber,
         locationId: holdInvoiceDto.locationId,
@@ -1558,7 +1539,8 @@ export class PosService {
     return heldInvoice;
   }
 
-  async getHeldInvoices(locationId?: string) {
+  async getHeldInvoices(tenantClient: PrismaClient, locationId?: string) {
+    const prisma = this.getPrisma(tenantClient);
     const where: any = {
       restoredAt: null, // Only get non-restored held invoices
     };
@@ -1567,7 +1549,7 @@ export class PosService {
       where.locationId = locationId;
     }
 
-    const heldInvoices = await this.prisma.heldInvoice.findMany({
+    const heldInvoices = await prisma.heldInvoice.findMany({
       where,
       orderBy: { heldAt: 'desc' },
       include: {
@@ -1598,8 +1580,9 @@ export class PosService {
     return heldInvoices;
   }
 
-  async getHeldInvoiceById(id: string) {
-    const heldInvoice = await this.prisma.heldInvoice.findUnique({
+  async getHeldInvoiceById(tenantClient: PrismaClient, id: string) {
+    const prisma = this.getPrisma(tenantClient);
+    const heldInvoice = await prisma.heldInvoice.findUnique({
       where: { id },
       include: {
         customer: {
@@ -1635,8 +1618,9 @@ export class PosService {
     return heldInvoice;
   }
 
-  async deleteHeldInvoice(id: string) {
-    const heldInvoice = await this.prisma.heldInvoice.findUnique({
+  async deleteHeldInvoice(tenantClient: PrismaClient, id: string) {
+    const prisma = this.getPrisma(tenantClient);
+    const heldInvoice = await prisma.heldInvoice.findUnique({
       where: { id },
     });
 
@@ -1648,15 +1632,16 @@ export class PosService {
       throw new BadRequestException('Cannot delete a restored held invoice');
     }
 
-    await this.prisma.heldInvoice.delete({
+    await prisma.heldInvoice.delete({
       where: { id },
     });
 
     return { message: 'Held invoice deleted successfully' };
   }
 
-  async restoreHeldInvoice(heldInvoiceId: string, userId: string) {
-    const heldInvoice = await this.prisma.heldInvoice.findUnique({
+  async restoreHeldInvoice(tenantClient: PrismaClient, heldInvoiceId: string, userId: string) {
+    const prisma = this.getPrisma(tenantClient);
+    const heldInvoice = await prisma.heldInvoice.findUnique({
       where: { id: heldInvoiceId },
       include: {
         customer: true,
@@ -1673,7 +1658,7 @@ export class PosService {
     }
 
     // Mark as restored
-    await this.prisma.heldInvoice.update({
+    await prisma.heldInvoice.update({
       where: { id: heldInvoiceId },
       data: {
         restoredAt: new Date(),
@@ -1685,11 +1670,11 @@ export class PosService {
     return heldInvoice;
   }
 
-  private async generateRefundNumber(): Promise<string> {
+  private async generateRefundNumber(prisma: PrismaClient | Prisma.TransactionClient): Promise<string> {
     const today = new Date();
     const dateStr = today.toISOString().slice(0, 10).replace(/-/g, '');
     
-    const lastRefund = await this.prisma.saleRefund.findFirst({
+    const lastRefund = await prisma.saleRefund.findFirst({
       where: {
         refundNumber: {
           startsWith: `RFN-${dateStr}`,
@@ -1707,17 +1692,18 @@ export class PosService {
     return `RFN-${dateStr}-${sequence.toString().padStart(4, '0')}`;
   }
 
-  async exportDailySalesToCsv(date?: string, locationId?: string): Promise<string> {
-    const summary = await this.getDailySummary(locationId, date);
-    const hourlyData = await this.getHourlySalesReport(date, locationId);
-    const salesByUser = await this.getSalesByUserReport(date, date, locationId);
-    const topProducts = await this.getTopProductsReport(date, date, 20);
+  async exportDailySalesToCsv(tenantClient: PrismaClient, date?: string, locationId?: string): Promise<string> {
+    const prisma = this.getPrisma(tenantClient);
+    const summary = await this.getDailySummary(tenantClient, locationId, date);
+    const hourlyData = await this.getHourlySalesReport(tenantClient, date, locationId);
+    const salesByUser = await this.getSalesByUserReport(tenantClient, date, date, locationId);
+    const topProducts = await this.getTopProductsReport(tenantClient, date, date, 20);
     
     // Build CSV content
     let csv = 'DAILY SALES REPORT\n';
     csv += `Date: ${summary.date}\n`;
     if (locationId) {
-      const location = await this.prisma.location.findUnique({ where: { id: locationId } });
+      const location = await prisma.location.findUnique({ where: { id: locationId } });
       csv += `Location: ${location?.name || 'Unknown'}\n`;
     }
     csv += '\n';
@@ -1771,11 +1757,12 @@ export class PosService {
     return csv;
   }
 
-  async exportDailySalesToPdf(date?: string, locationId?: string): Promise<Buffer> {
-    const summary = await this.getDailySummary(locationId, date);
-    const hourlyData = await this.getHourlySalesReport(date, locationId);
-    const salesByUser = await this.getSalesByUserReport(date, date, locationId);
-    const topProducts = await this.getTopProductsReport(date, date, 20);
+  async exportDailySalesToPdf(tenantClient: PrismaClient, date?: string, locationId?: string): Promise<Buffer> {
+    const prisma = this.getPrisma(tenantClient);
+    const summary = await this.getDailySummary(tenantClient, locationId, date);
+    const hourlyData = await this.getHourlySalesReport(tenantClient, date, locationId);
+    const salesByUser = await this.getSalesByUserReport(tenantClient, date, date, locationId);
+    const topProducts = await this.getTopProductsReport(tenantClient, date, date, 20);
     
     // Create PDF document
     const doc = new PDFDocument({ 
@@ -1825,7 +1812,7 @@ export class PosService {
     currentY += 20;
     
     if (locationId) {
-      const location = await this.prisma.location.findUnique({ where: { id: locationId } });
+      const location = await prisma.location.findUnique({ where: { id: locationId } });
       doc.fontSize(11)
         .font('Helvetica')
         .text(`Location: ${location?.name || 'Unknown'}`, margin, currentY);

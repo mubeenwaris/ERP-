@@ -1,6 +1,6 @@
 'use client'
 
-import { useState, useEffect } from 'react'
+import { useMemo, useState } from 'react'
 import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query'
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card'
 import { Button } from '@/components/ui/button'
@@ -51,21 +51,13 @@ export default function CategoriesPage() {
   const router = useRouter()
 
   // Fetch categories with product counts
-  const { data: categoriesResponse, isLoading, error } = useQuery<Category[]>({
-    queryKey: ['categories', search],
+  const { data: categoriesResponse, isLoading, isFetching, error } = useQuery<Category[]>({
+    queryKey: ['categories'],
     queryFn: async () => {
-      console.log('🏷️ Fetching categories with search:', search)
+      console.log('🏷️ Fetching categories')
       try {
         const response = await apiClient.get('/products/categories')
-        let categoriesData = response.data?.data || response.data || []
-        
-        // Filter categories based on search
-        if (search) {
-          categoriesData = categoriesData.filter((category: Category) =>
-            category.name.toLowerCase().includes(search.toLowerCase())
-          )
-        }
-        
+        const categoriesData = response.data?.data || response.data || []
         console.log('✅ Categories fetched successfully:', categoriesData)
         return categoriesData
       } catch (error) {
@@ -73,9 +65,21 @@ export default function CategoriesPage() {
         throw error
       }
     },
+    staleTime: 5 * 60 * 1000,
   })
   
   const categories = categoriesResponse || []
+  const filteredCategories = useMemo(() => {
+    if (!search.trim()) {
+      return categories
+    }
+    const query = search.toLowerCase()
+    return categories.filter((category: Category) =>
+      category.name.toLowerCase().includes(query)
+    )
+  }, [categories, search])
+
+  const displayedCategories = Array.isArray(filteredCategories) ? filteredCategories : []
 
   // Create category mutation
   const createMutation = useMutation({
@@ -238,11 +242,16 @@ export default function CategoriesPage() {
     )
   }
 
+  const allDisplayedSelected =
+    displayedCategories.length > 0 && displayedCategories.every((category) => selectedCategories.includes(category.id))
+
   const handleSelectAll = () => {
-    if (selectedCategories.length === categories?.length) {
-      setSelectedCategories([])
+    if (allDisplayedSelected) {
+      const displayIds = new Set(displayedCategories.map((category) => category.id))
+      setSelectedCategories(prev => prev.filter(id => !displayIds.has(id)))
     } else {
-      setSelectedCategories((categories || [])?.map((c: Category) => c.id) || [])
+      const idsToAdd = displayedCategories.map((category) => category.id)
+      setSelectedCategories(prev => Array.from(new Set([...prev, ...idsToAdd])))
     }
   }
 
@@ -418,7 +427,7 @@ export default function CategoriesPage() {
       {/* Categories Display */}
       {viewMode === 'grid' ? (
         <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-3">
-          {categories?.map((category: Category) => (
+          {displayedCategories.map((category: Category) => (
             <Card key={category.id}>
               <CardHeader>
                 <CardTitle className="flex items-center gap-2">
@@ -489,7 +498,7 @@ export default function CategoriesPage() {
                   <TableHead className="w-12">
                     <input
                       type="checkbox"
-                      checked={selectedCategories.length === categories?.length && categories?.length > 0}
+                      checked={allDisplayedSelected}
                       onChange={handleSelectAll}
                       className="rounded border-gray-300"
                     />
@@ -503,7 +512,7 @@ export default function CategoriesPage() {
                 </TableRow>
               </TableHeader>
               <TableBody>
-                {categories?.map((category: Category) => (
+                {displayedCategories.map((category: Category) => (
                   <TableRow key={category.id}>
                     <TableCell>
                       <input
@@ -576,7 +585,7 @@ export default function CategoriesPage() {
         </Card>
       )}
 
-      {categories?.length === 0 && (
+      {displayedCategories.length === 0 && (
         <div className="text-center py-12">
           <p className="text-gray-300">
             {search ? 'No categories found matching your search' : 'No categories found'}

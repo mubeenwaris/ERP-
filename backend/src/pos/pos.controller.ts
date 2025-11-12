@@ -9,6 +9,8 @@ import { SaleFiltersDto } from './dto/sale-filters.dto';
 import { UpdateSaleStatusDto } from './dto/update-sale-status.dto';
 import { HoldInvoiceDto, RestoreHeldInvoiceDto } from './dto/hold-invoice.dto';
 import { JwtAuthGuard } from '../auth/guards/jwt-auth.guard';
+import { TenantClient } from '../common/decorators/tenant-client.decorator';
+import { PrismaClient } from '@prisma/client';
 
 @ApiTags('POS')
 @Controller('pos')
@@ -22,22 +24,26 @@ export class PosController {
   @ApiResponse({ status: 201, description: 'Sale created successfully' })
   @ApiResponse({ status: 400, description: 'Bad request - validation failed' })
   @ApiResponse({ status: 404, description: 'Location or customer not found' })
-  createSale(@Body() createSaleDto: CreateSaleDto, @Request() req) {
-    return this.posService.createSale(createSaleDto, req.user.id);
+  createSale(
+    @TenantClient() tenantClient: PrismaClient,
+    @Body() createSaleDto: CreateSaleDto,
+    @Request() req,
+  ) {
+    return this.posService.createSale(tenantClient, createSaleDto, req.user.id);
   }
 
   @Get('sales')
   @ApiOperation({ summary: 'Get all sales with filters and pagination' })
   @ApiResponse({ status: 200, description: 'Sales retrieved successfully' })
-  getSales(@Query() filters: SaleFiltersDto) {
-    return this.posService.getSales(filters);
+  getSales(@TenantClient() tenantClient: PrismaClient, @Query() filters: SaleFiltersDto) {
+    return this.posService.getSales(tenantClient, filters);
   }
 
   @Get('sales-statistics')
   @ApiOperation({ summary: 'Get sales statistics with filters' })
   @ApiResponse({ status: 200, description: 'Sales statistics retrieved successfully' })
-  getSalesStats(@Query() filters: SaleFiltersDto) {
-    return this.posService.getSalesStats(filters);
+  getSalesStats(@TenantClient() tenantClient: PrismaClient, @Query() filters: SaleFiltersDto) {
+    return this.posService.getSalesStats(tenantClient, filters);
   }
 
   @Get('sales/daily-summary')
@@ -45,8 +51,12 @@ export class PosController {
   @ApiQuery({ name: 'locationId', description: 'Filter by location', required: false })
   @ApiQuery({ name: 'date', description: 'Date (YYYY-MM-DD)', required: false })
   @ApiResponse({ status: 200, description: 'Daily summary retrieved successfully' })
-  getDailySummary(@Query('locationId') locationId?: string, @Query('date') date?: string) {
-    return this.posService.getDailySummary(locationId, date);
+  getDailySummary(
+    @TenantClient() tenantClient: PrismaClient,
+    @Query('locationId') locationId?: string,
+    @Query('date') date?: string,
+  ) {
+    return this.posService.getDailySummary(tenantClient, locationId, date);
   }
 
   @Get('sales/daily-summary/export/csv')
@@ -55,11 +65,12 @@ export class PosController {
   @ApiQuery({ name: 'date', description: 'Date (YYYY-MM-DD)', required: false })
   @ApiResponse({ status: 200, description: 'CSV export generated successfully' })
   async exportDailySalesCsv(
+    @TenantClient() tenantClient: PrismaClient,
     @Query('locationId') locationId?: string,
     @Query('date') date?: string,
     @Res() res?: Response,
   ) {
-    const csvData = await this.posService.exportDailySalesToCsv(date, locationId);
+    const csvData = await this.posService.exportDailySalesToCsv(tenantClient, date, locationId);
     
     if (res) {
       res.setHeader('Content-Type', 'text/csv');
@@ -76,11 +87,12 @@ export class PosController {
   @ApiQuery({ name: 'date', description: 'Date (YYYY-MM-DD)', required: false })
   @ApiResponse({ status: 200, description: 'PDF export generated successfully' })
   async exportDailySalesPdf(
+    @TenantClient() tenantClient: PrismaClient,
     @Query('locationId') locationId?: string,
     @Query('date') date?: string,
     @Res() res?: Response,
   ) {
-    const pdfBuffer = await this.posService.exportDailySalesToPdf(date, locationId);
+    const pdfBuffer = await this.posService.exportDailySalesToPdf(tenantClient, date, locationId);
     
     if (res) {
       res.setHeader('Content-Type', 'application/pdf');
@@ -95,8 +107,8 @@ export class PosController {
   @ApiOperation({ summary: 'Get sale details by ID' })
   @ApiResponse({ status: 200, description: 'Sale details retrieved successfully' })
   @ApiResponse({ status: 404, description: 'Sale not found' })
-  getSaleById(@Param('id') id: string) {
-    return this.posService.getSaleById(id);
+  getSaleById(@TenantClient() tenantClient: PrismaClient, @Param('id') id: string) {
+    return this.posService.getSaleById(tenantClient, id);
   }
 
   @Patch('sales/:id/status')
@@ -105,11 +117,12 @@ export class PosController {
   @ApiResponse({ status: 400, description: 'Invalid status transition' })
   @ApiResponse({ status: 404, description: 'Sale not found' })
   updateSaleStatus(
+    @TenantClient() tenantClient: PrismaClient,
     @Param('id') id: string,
     @Body() updateSaleStatusDto: UpdateSaleStatusDto,
     @Request() req,
   ) {
-    return this.posService.updateSaleStatus(id, updateSaleStatusDto, req.user.id);
+    return this.posService.updateSaleStatus(tenantClient, id, updateSaleStatusDto, req.user.id);
   }
 
   @Post('sales/:id/payments')
@@ -117,8 +130,13 @@ export class PosController {
   @ApiResponse({ status: 200, description: 'Payment added successfully' })
   @ApiResponse({ status: 400, description: 'Cannot add payment to this sale' })
   @ApiResponse({ status: 404, description: 'Sale not found' })
-  addPayment(@Param('id') saleId: string, @Body() addPaymentDto: AddPaymentDto, @Request() req) {
-    return this.posService.addPayment(saleId, addPaymentDto, req.user.id);
+  addPayment(
+    @TenantClient() tenantClient: PrismaClient,
+    @Param('id') saleId: string,
+    @Body() addPaymentDto: AddPaymentDto,
+    @Request() req,
+  ) {
+    return this.posService.addPayment(tenantClient, saleId, addPaymentDto, req.user.id);
   }
 
   @Post('sales/:id/refund')
@@ -128,12 +146,13 @@ export class PosController {
   @ApiResponse({ status: 403, description: 'Only administrators can process refunds' })
   @ApiResponse({ status: 404, description: 'Sale not found' })
   async processRefund(
+    @TenantClient() tenantClient: PrismaClient,
     @Param('id') saleId: string,
     @Body() refundSaleDto: RefundSaleDto,
     @Request() req,
   ) {
     try {
-      return await this.posService.processRefund(saleId, refundSaleDto, req.user.id, req.user.role);
+      return await this.posService.processRefund(tenantClient, saleId, refundSaleDto, req.user.id, req.user.role);
     } catch (error) {
       console.error('Refund error:', error);
       console.error('Sale ID:', saleId);
@@ -145,8 +164,8 @@ export class PosController {
   @Get('parked')
   @ApiOperation({ summary: 'Get parked (draft) sales for current user' })
   @ApiResponse({ status: 200, description: 'Parked sales retrieved successfully' })
-  getParkedSales(@Request() req) {
-    return this.posService.getParkedSales(req.user.id);
+  getParkedSales(@TenantClient() tenantClient: PrismaClient, @Request() req) {
+    return this.posService.getParkedSales(tenantClient, req.user.id);
   }
 
   @Post('park/:id')
@@ -155,8 +174,12 @@ export class PosController {
   @ApiResponse({ status: 400, description: 'Cannot park this sale' })
   @ApiResponse({ status: 403, description: 'You can only park your own sales' })
   @ApiResponse({ status: 404, description: 'Sale not found' })
-  parkSale(@Param('id') saleId: string, @Request() req) {
-    return this.posService.parkSale(saleId, req.user.id);
+  parkSale(
+    @TenantClient() tenantClient: PrismaClient,
+    @Param('id') saleId: string,
+    @Request() req,
+  ) {
+    return this.posService.parkSale(tenantClient, saleId, req.user.id);
   }
 
   @Post('resume/:id')
@@ -165,8 +188,12 @@ export class PosController {
   @ApiResponse({ status: 400, description: 'Cannot resume this sale' })
   @ApiResponse({ status: 403, description: 'You can only resume your own sales' })
   @ApiResponse({ status: 404, description: 'Sale not found' })
-  resumeSale(@Param('id') saleId: string, @Request() req) {
-    return this.posService.resumeSale(saleId, req.user.id);
+  resumeSale(
+    @TenantClient() tenantClient: PrismaClient,
+    @Param('id') saleId: string,
+    @Request() req,
+  ) {
+    return this.posService.resumeSale(tenantClient, saleId, req.user.id);
   }
 
   @Get('reports/sales-by-user')
@@ -176,11 +203,12 @@ export class PosController {
   @ApiQuery({ name: 'locationId', description: 'Filter by location', required: false })
   @ApiResponse({ status: 200, description: 'Sales by user report retrieved successfully' })
   getSalesByUserReport(
+    @TenantClient() tenantClient: PrismaClient,
     @Query('startDate') startDate?: string,
     @Query('endDate') endDate?: string,
     @Query('locationId') locationId?: string,
   ) {
-    return this.posService.getSalesByUserReport(startDate, endDate, locationId);
+    return this.posService.getSalesByUserReport(tenantClient, startDate, endDate, locationId);
   }
 
   @Get('reports/top-products')
@@ -190,11 +218,12 @@ export class PosController {
   @ApiQuery({ name: 'limit', description: 'Number of top products to return', required: false })
   @ApiResponse({ status: 200, description: 'Top products report retrieved successfully' })
   getTopProductsReport(
+    @TenantClient() tenantClient: PrismaClient,
     @Query('startDate') startDate?: string,
     @Query('endDate') endDate?: string,
     @Query('limit') limit?: number,
   ) {
-    return this.posService.getTopProductsReport(startDate, endDate, limit);
+    return this.posService.getTopProductsReport(tenantClient, startDate, endDate, limit);
   }
 
   @Get('reports/hourly-sales')
@@ -203,10 +232,11 @@ export class PosController {
   @ApiQuery({ name: 'locationId', description: 'Filter by location', required: false })
   @ApiResponse({ status: 200, description: 'Hourly sales report retrieved successfully' })
   getHourlySalesReport(
+    @TenantClient() tenantClient: PrismaClient,
     @Query('date') date?: string,
     @Query('locationId') locationId?: string,
   ) {
-    return this.posService.getHourlySalesReport(date, locationId);
+    return this.posService.getHourlySalesReport(tenantClient, date, locationId);
   }
 
   // Held Invoice Endpoints
@@ -215,24 +245,28 @@ export class PosController {
   @ApiResponse({ status: 201, description: 'Invoice held successfully' })
   @ApiResponse({ status: 400, description: 'Bad request - validation failed' })
   @ApiResponse({ status: 404, description: 'Location or customer not found' })
-  holdInvoice(@Body() holdInvoiceDto: HoldInvoiceDto, @Request() req) {
-    return this.posService.holdInvoice(holdInvoiceDto, req.user.id);
+  holdInvoice(
+    @TenantClient() tenantClient: PrismaClient,
+    @Body() holdInvoiceDto: HoldInvoiceDto,
+    @Request() req,
+  ) {
+    return this.posService.holdInvoice(tenantClient, holdInvoiceDto, req.user.id);
   }
 
   @Get('held-invoices')
   @ApiOperation({ summary: 'Get all held invoices' })
   @ApiQuery({ name: 'locationId', description: 'Filter by location', required: false })
   @ApiResponse({ status: 200, description: 'Held invoices retrieved successfully' })
-  getHeldInvoices(@Query('locationId') locationId?: string) {
-    return this.posService.getHeldInvoices(locationId);
+  getHeldInvoices(@TenantClient() tenantClient: PrismaClient, @Query('locationId') locationId?: string) {
+    return this.posService.getHeldInvoices(tenantClient, locationId);
   }
 
   @Get('held-invoices/:id')
   @ApiOperation({ summary: 'Get a specific held invoice by ID' })
   @ApiResponse({ status: 200, description: 'Held invoice retrieved successfully' })
   @ApiResponse({ status: 404, description: 'Held invoice not found' })
-  getHeldInvoiceById(@Param('id') id: string) {
-    return this.posService.getHeldInvoiceById(id);
+  getHeldInvoiceById(@TenantClient() tenantClient: PrismaClient, @Param('id') id: string) {
+    return this.posService.getHeldInvoiceById(tenantClient, id);
   }
 
   @Post('held-invoices/:id/restore')
@@ -240,8 +274,12 @@ export class PosController {
   @ApiResponse({ status: 200, description: 'Held invoice restored successfully' })
   @ApiResponse({ status: 400, description: 'Held invoice already restored' })
   @ApiResponse({ status: 404, description: 'Held invoice not found' })
-  restoreHeldInvoice(@Param('id') id: string, @Request() req) {
-    return this.posService.restoreHeldInvoice(id, req.user.id);
+  restoreHeldInvoice(
+    @TenantClient() tenantClient: PrismaClient,
+    @Param('id') id: string,
+    @Request() req,
+  ) {
+    return this.posService.restoreHeldInvoice(tenantClient, id, req.user.id);
   }
 
   @Delete('held-invoices/:id')
@@ -249,7 +287,7 @@ export class PosController {
   @ApiResponse({ status: 200, description: 'Held invoice deleted successfully' })
   @ApiResponse({ status: 400, description: 'Cannot delete restored invoice' })
   @ApiResponse({ status: 404, description: 'Held invoice not found' })
-  deleteHeldInvoice(@Param('id') id: string) {
-    return this.posService.deleteHeldInvoice(id);
+  deleteHeldInvoice(@TenantClient() tenantClient: PrismaClient, @Param('id') id: string) {
+    return this.posService.deleteHeldInvoice(tenantClient, id);
   }
 }

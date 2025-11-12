@@ -1,5 +1,5 @@
-import { Injectable, Logger } from '@nestjs/common';
-import { PrismaService } from '../prisma/prisma.service';
+import { BadRequestException, Injectable, Logger } from '@nestjs/common';
+import { PrismaClient } from '@prisma/client';
 import { ProductsService } from '../products/products.service';
 import { LocationsService } from '../locations/locations.service';
 import csv from 'csv-parser';
@@ -13,13 +13,22 @@ export class CsvService {
   private readonly logger = new Logger(CsvService.name);
 
   constructor(
-    private prisma: PrismaService,
     private productsService: ProductsService,
     private locationsService: LocationsService,
   ) {}
 
-  async exportProducts() {
-    const products = await this.prisma.product.findMany({
+  private getPrisma(tenantClient?: PrismaClient): PrismaClient {
+    if (!tenantClient) {
+      throw new BadRequestException('Tenant context is required for CSV operations');
+    }
+
+    return tenantClient;
+  }
+
+  async exportProducts(tenantClient: PrismaClient) {
+    const prisma = this.getPrisma(tenantClient);
+
+    const products = await prisma.product.findMany({
       orderBy: { createdAt: 'desc' },
     });
 
@@ -39,8 +48,10 @@ export class CsvService {
     return 'temp/products.csv';
   }
 
-  async exportStockBalances() {
-    const balances = await this.prisma.stockBalance.findMany({
+  async exportStockBalances(tenantClient: PrismaClient) {
+    const prisma = this.getPrisma(tenantClient);
+
+    const balances = await prisma.stockBalance.findMany({
       include: {
         product: {
           select: {
@@ -93,8 +104,10 @@ export class CsvService {
     return 'temp/stock-balances.csv';
   }
 
-  async exportStockTransactions() {
-    const transactions = await this.prisma.stockTransaction.findMany({
+  async exportStockTransactions(tenantClient: PrismaClient) {
+    const prisma = this.getPrisma(tenantClient);
+
+    const transactions = await prisma.stockTransaction.findMany({
       include: {
         product: {
           select: {
@@ -164,7 +177,9 @@ export class CsvService {
     return 'temp/stock-transactions.csv';
   }
 
-  async importProducts(file: Express.Multer.File) {
+  async importProducts(tenantClient: PrismaClient, file: Express.Multer.File) {
+    const prisma = this.getPrisma(tenantClient);
+
     const results = [];
     const errors = [];
 
@@ -192,13 +207,13 @@ export class CsvService {
             }
 
             // Check if product already exists
-            const existingProduct = await this.productsService.findBySku(productData.sku);
+            const existingProduct = await this.productsService.findBySku(tenantClient, productData.sku);
             if (existingProduct) {
               errors.push({ row, error: 'Product with this SKU already exists' });
               return;
             }
 
-            const product = await this.productsService.create(productData);
+            const product = await this.productsService.create(tenantClient, productData as any);
             results.push(product);
           } catch (error) {
             errors.push({ row, error: error.message });
@@ -212,10 +227,11 @@ export class CsvService {
   }
 
   // Bulk Import History Methods
-  async createBulkImportRecord(createDto: CreateBulkImportRecordDto) {
+  async createBulkImportRecord(tenantClient: PrismaClient, createDto: CreateBulkImportRecordDto) {
+    const prisma = this.getPrisma(tenantClient);
     this.logger.log(`Creating bulk import record for file: ${createDto.fileName}`);
     
-    const record = await this.prisma.bulkImportRecord.create({
+    const record = await prisma.bulkImportRecord.create({
       data: {
         fileName: createDto.fileName,
         originalFileName: createDto.originalFileName,
@@ -246,7 +262,7 @@ export class CsvService {
     return record;
   }
 
-  async updateBulkImportRecord(id: string, updateData: {
+  async updateBulkImportRecord(tenantClient: PrismaClient, id: string, updateData: {
     status?: ImportStatus;
     successfulRecords?: number;
     failedRecords?: number;
@@ -259,9 +275,10 @@ export class CsvService {
       uomsCreated: number;
     };
   }) {
+    const prisma = this.getPrisma(tenantClient);
     this.logger.log(`Updating bulk import record: ${id}`);
     
-    const record = await this.prisma.bulkImportRecord.update({
+    const record = await prisma.bulkImportRecord.update({
       where: { id },
       data: updateData,
       include: {
@@ -278,10 +295,11 @@ export class CsvService {
     return record;
   }
 
-  async getBulkImportHistory() {
+  async getBulkImportHistory(tenantClient: PrismaClient) {
+    const prisma = this.getPrisma(tenantClient);
     this.logger.log('Fetching bulk import history');
     
-    const records = await this.prisma.bulkImportRecord.findMany({
+    const records = await prisma.bulkImportRecord.findMany({
       orderBy: { createdAt: 'desc' },
       include: {
         user: {
@@ -297,10 +315,11 @@ export class CsvService {
     return records;
   }
 
-  async getBulkImportRecord(id: string) {
+  async getBulkImportRecord(tenantClient: PrismaClient, id: string) {
+    const prisma = this.getPrisma(tenantClient);
     this.logger.log(`Fetching bulk import record: ${id}`);
     
-    const record = await this.prisma.bulkImportRecord.findUnique({
+    const record = await prisma.bulkImportRecord.findUnique({
       where: { id },
       include: {
         user: {
@@ -321,10 +340,11 @@ export class CsvService {
     return record;
   }
 
-  async deleteBulkImportRecord(id: string) {
+  async deleteBulkImportRecord(tenantClient: PrismaClient, id: string) {
+    const prisma = this.getPrisma(tenantClient);
     this.logger.log(`Deleting bulk import record: ${id}`);
     
-    await this.prisma.bulkImportRecord.delete({
+    await prisma.bulkImportRecord.delete({
       where: { id }
     });
 

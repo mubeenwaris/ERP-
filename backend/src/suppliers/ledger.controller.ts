@@ -4,6 +4,8 @@ import { Response } from 'express';
 import { SupplierLedgerService } from './ledger.service';
 import { JwtAuthGuard } from '../auth/guards/jwt-auth.guard';
 import { LedgerQueryDto } from './dto/ledger-query.dto';
+import { TenantClient } from '../common/decorators/tenant-client.decorator';
+import { PrismaClient } from '@prisma/client';
 
 @ApiTags('Supplier Ledger')
 @Controller('suppliers')
@@ -16,15 +18,24 @@ export class SupplierLedgerController {
   @ApiOperation({ summary: 'Get supplier ledger with running balance' })
   @ApiResponse({ status: 200, description: 'Supplier ledger retrieved successfully' })
   @ApiResponse({ status: 404, description: 'Supplier not found' })
-  getSupplierLedger(@Param('id') id: string, @Query() queryDto: LedgerQueryDto) {
-    return this.ledgerService.getSupplierLedger(id, queryDto);
+  getSupplierLedger(
+    @TenantClient() tenantClient: PrismaClient,
+    @Param('id') id: string,
+    @Query() queryDto: LedgerQueryDto,
+  ) {
+    return this.ledgerService.getSupplierLedger(tenantClient, id, queryDto);
   }
 
   @Get(':id/ledger/export/csv')
   @ApiOperation({ summary: 'Export supplier ledger to CSV' })
   @ApiResponse({ status: 200, description: 'CSV export generated successfully' })
-  async exportCsv(@Param('id') id: string, @Query() queryDto: LedgerQueryDto, @Res() res: Response) {
-    const csvData = await this.ledgerService.exportToCsv(id, queryDto);
+  async exportCsv(
+    @TenantClient() tenantClient: PrismaClient,
+    @Param('id') id: string,
+    @Query() queryDto: LedgerQueryDto,
+    @Res() res: Response,
+  ) {
+    const csvData = await this.ledgerService.exportToCsv(tenantClient, id, queryDto);
     
     res.setHeader('Content-Type', 'text/csv');
     res.setHeader('Content-Disposition', `attachment; filename=supplier-${id}-ledger.csv`);
@@ -34,8 +45,13 @@ export class SupplierLedgerController {
   @Get(':id/ledger/export/pdf')
   @ApiOperation({ summary: 'Export supplier ledger to PDF' })
   @ApiResponse({ status: 200, description: 'PDF export generated successfully' })
-  async exportPdf(@Param('id') id: string, @Query() queryDto: LedgerQueryDto, @Res() res: Response) {
-    const pdfBuffer = await this.ledgerService.exportToPdf(id, queryDto);
+  async exportPdf(
+    @TenantClient() tenantClient: PrismaClient,
+    @Param('id') id: string,
+    @Query() queryDto: LedgerQueryDto,
+    @Res() res: Response,
+  ) {
+    const pdfBuffer = await this.ledgerService.exportToPdf(tenantClient, id, queryDto);
     
     res.setHeader('Content-Type', 'application/pdf');
     res.setHeader('Content-Disposition', `attachment; filename=supplier-${id}-ledger.pdf`);

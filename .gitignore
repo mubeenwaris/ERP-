@@ -105,3 +105,5 @@ Thumbs.db
 
 # Prisma
 prisma/migrations/
+backend/prisma/generated/
+backend/prisma/master/migrations/

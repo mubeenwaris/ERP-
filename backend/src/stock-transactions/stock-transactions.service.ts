@@ -1,5 +1,5 @@
-import { Injectable, BadRequestException, NotFoundException } from '@nestjs/common';
-import { PrismaService } from '../prisma/prisma.service';
+import { BadRequestException, Injectable, NotFoundException } from '@nestjs/common';
+import { Prisma, PrismaClient } from '@prisma/client';
 import { CreateStockTransactionDto } from './dto/create-stock-transaction.dto';
 import { AuditService } from '../audit/audit.service';
 import { PaginationDto } from '../common/dto/pagination.dto';
@@ -8,15 +8,28 @@ import { createPaginatedResponse, getPaginationParams } from '../common/utils/pa
 @Injectable()
 export class StockTransactionsService {
   constructor(
-    private prisma: PrismaService,
     private auditService: AuditService,
   ) {}
 
-  async create(createStockTransactionDto: CreateStockTransactionDto, userId: string) {
+  private getPrisma(tenantClient?: PrismaClient): PrismaClient {
+    if (!tenantClient) {
+      throw new BadRequestException('Tenant context is required for stock transactions');
+    }
+
+    return tenantClient;
+  }
+
+  async create(
+    tenantClient: PrismaClient,
+    createStockTransactionDto: CreateStockTransactionDto,
+    userId: string,
+    txOverride?: Prisma.TransactionClient,
+  ) {
+    const prisma = this.getPrisma(tenantClient);
     const { productId, fromLocationId, toLocationId, type, quantity, referenceNo, remarks, saleId } = createStockTransactionDto;
 
     // Validate product exists
-    const product = await this.prisma.product.findUnique({
+    const product = await prisma.product.findUnique({
       where: { id: productId },
     });
 
@@ -26,7 +39,7 @@ export class StockTransactionsService {
 
     // Validate locations exist
     if (fromLocationId) {
-      const fromLocation = await this.prisma.location.findUnique({
+      const fromLocation = await prisma.location.findUnique({
         where: { id: fromLocationId },
       });
       if (!fromLocation) {
@@ -35,7 +48,7 @@ export class StockTransactionsService {
     }
 
     if (toLocationId) {
-      const toLocation = await this.prisma.location.findUnique({
+      const toLocation = await prisma.location.findUnique({
         where: { id: toLocationId },
       });
       if (!toLocation) {
@@ -57,7 +70,7 @@ export class StockTransactionsService {
 
     // Check sufficient stock for ISSUE and TRANSFER
     if (type === 'ISSUE' || type === 'TRANSFER') {
-      const currentBalance = await this.getCurrentBalance(productId, fromLocationId);
+      const currentBalance = await this.getCurrentBalance(prisma, productId, fromLocationId);
       if (currentBalance < quantity) {
         throw new BadRequestException('Insufficient stock');
       }
@@ -66,9 +79,49 @@ export class StockTransactionsService {
     // Generate reference number if not provided
     const finalReferenceNo = referenceNo || await this.generateReferenceNumber(type);
 
-    // Execute transaction in a database transaction
-    return this.prisma.$transaction(async (tx) => {
-      // Create the transaction record
+    if (txOverride) {
+      const transaction = await txOverride.stockTransaction.create({
+        data: {
+          productId,
+          fromLocationId,
+          toLocationId,
+          type,
+          quantity,
+          referenceNo: finalReferenceNo,
+          remarks,
+          saleId,
+          createdBy: userId,
+        },
+      });
+
+      await this.updateStockBalances(txOverride, productId, fromLocationId, toLocationId, type, quantity);
+
+      try {
+        await this.auditService.log(
+          txOverride,
+          userId,
+          'StockTransaction',
+          transaction.id,
+          'CREATE',
+          null,
+          {
+            productId: transaction.productId,
+            fromLocationId: transaction.fromLocationId,
+            toLocationId: transaction.toLocationId,
+            type: transaction.type,
+            quantity: transaction.quantity,
+            referenceNo: transaction.referenceNo,
+            remarks: transaction.remarks,
+          }
+        );
+      } catch (auditError) {
+        console.warn(`Failed to log audit trail for stock transaction: ${auditError.message}`);
+      }
+
+      return transaction;
+    }
+
+    return prisma.$transaction(async (tx) => {
       const transaction = await tx.stockTransaction.create({
         data: {
           productId,
@@ -83,12 +136,11 @@ export class StockTransactionsService {
         },
       });
 
-      // Update stock balances based on transaction type
       await this.updateStockBalances(tx, productId, fromLocationId, toLocationId, type, quantity);
 
-      // Log audit trail
       try {
         await this.auditService.log(
+          tx,
           userId,
           'StockTransaction',
           transaction.id,
@@ -113,13 +165,17 @@ export class StockTransactionsService {
   }
 
   async findAll(
+    tenantClient: PrismaClient,
     paginationDto: PaginationDto,
     productId?: string,
     locationId?: string,
     type?: string
   ) {
+    const prisma = this.getPrisma(tenantClient);
     const { page = 1, limit = 10 } = paginationDto;
-    const { skip, take } = getPaginationParams(page, limit);
+    const pageNumber = Number(page) || 1;
+    const limitNumber = Number(limit) || 10;
+    const { skip, take } = getPaginationParams(pageNumber, limitNumber);
     
     const where: any = {};
     
@@ -139,7 +195,7 @@ export class StockTransactionsService {
     }
 
     const [transactions, total] = await Promise.all([
-      this.prisma.stockTransaction.findMany({
+      prisma.stockTransaction.findMany({
         where,
         include: {
           product: {
@@ -180,14 +236,15 @@ export class StockTransactionsService {
         skip,
         take,
       }),
-      this.prisma.stockTransaction.count({ where }),
+      prisma.stockTransaction.count({ where }),
     ]);
 
-    return createPaginatedResponse(transactions, total, page, limit);
+    return createPaginatedResponse(transactions, total, pageNumber, limitNumber);
   }
 
-  async findOne(id: string) {
-    const transaction = await this.prisma.stockTransaction.findUnique({
+  async findOne(tenantClient: PrismaClient, id: string) {
+    const prisma = this.getPrisma(tenantClient);
+    const transaction = await prisma.stockTransaction.findUnique({
       where: { id },
       include: {
         product: {
@@ -272,8 +329,8 @@ export class StockTransactionsService {
     }
   }
 
-  private async getCurrentBalance(productId: string, locationId: string): Promise<number> {
-    const balance = await this.prisma.stockBalance.findUnique({
+  private async getCurrentBalance(prisma: PrismaClient, productId: string, locationId: string): Promise<number> {
+    const balance = await prisma.stockBalance.findUnique({
       where: {
         productId_locationId: {
           productId,

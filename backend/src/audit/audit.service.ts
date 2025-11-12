@@ -1,17 +1,26 @@
-import { Injectable } from '@nestjs/common';
-import { PrismaService } from '../prisma/prisma.service';
+import { BadRequestException, Injectable } from '@nestjs/common';
+import { Prisma, PrismaClient } from '@prisma/client';
 
 @Injectable()
 export class AuditService {
-  constructor(private prisma: PrismaService) {}
+  private getPrisma(tenantClient?: PrismaClient | Prisma.TransactionClient): PrismaClient | Prisma.TransactionClient {
+    if (!tenantClient) {
+      throw new BadRequestException('Tenant context is required for audit operations');
+    }
+
+    return tenantClient;
+  }
 
   async findAll(
+    tenantClient: PrismaClient | Prisma.TransactionClient,
     userId?: string,
     entityName?: string,
     action?: string,
     limit: number = 100,
     offset: number = 0,
   ) {
+    const prisma = this.getPrisma(tenantClient);
+
     const where: any = {};
     
     if (userId) {
@@ -27,7 +36,7 @@ export class AuditService {
     }
 
     const [logs, total] = await Promise.all([
-      this.prisma.auditLog.findMany({
+      prisma.auditLog.findMany({
         where,
         include: {
           user: {
@@ -42,7 +51,7 @@ export class AuditService {
         take: limit,
         skip: offset,
       }),
-      this.prisma.auditLog.count({ where }),
+      prisma.auditLog.count({ where }),
     ]);
 
     return {
@@ -53,8 +62,10 @@ export class AuditService {
     };
   }
 
-  async findOne(id: string) {
-    return this.prisma.auditLog.findUnique({
+  async findOne(tenantClient: PrismaClient | Prisma.TransactionClient, id: string) {
+    const prisma = this.getPrisma(tenantClient);
+
+    return prisma.auditLog.findUnique({
       where: { id },
       include: {
         user: {
@@ -69,6 +80,7 @@ export class AuditService {
   }
 
   async log(
+    tenantClient: PrismaClient | Prisma.TransactionClient,
     userId: string,
     entityName: string,
     entityId: string,
@@ -76,7 +88,9 @@ export class AuditService {
     oldValue?: any,
     newValue?: any,
   ) {
-    return this.prisma.auditLog.create({
+    const prisma = this.getPrisma(tenantClient);
+
+    return prisma.auditLog.create({
       data: {
         userId,
         entityName,
@@ -88,10 +102,12 @@ export class AuditService {
     });
   }
 
-  async getAuditSummary() {
+  async getAuditSummary(tenantClient: PrismaClient | Prisma.TransactionClient) {
+    const prisma = this.getPrisma(tenantClient);
+
     const [totalLogs, recentLogs, actionCounts] = await Promise.all([
-      this.prisma.auditLog.count(),
-      this.prisma.auditLog.findMany({
+      prisma.auditLog.count(),
+      prisma.auditLog.findMany({
         take: 10,
         orderBy: { timestamp: 'desc' },
         include: {
@@ -104,7 +120,7 @@ export class AuditService {
           },
         },
       }),
-      this.prisma.auditLog.groupBy({
+      prisma.auditLog.groupBy({
         by: ['action'],
         _count: {
           action: true,

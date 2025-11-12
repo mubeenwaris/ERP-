@@ -7,11 +7,15 @@ import { AuthController } from './auth.controller';
 import { JwtStrategy } from './strategies/jwt.strategy';
 import { LocalStrategy } from './strategies/local.strategy';
 import { UsersModule } from '../users/users.module';
+import { MultiTenantPrismaModule } from '../prisma/multi-tenant-prisma.module';
+import { MasterPrismaModule } from '../master-prisma/master-prisma.module';
 
 @Module({
   imports: [
     UsersModule,
     PassportModule,
+    MultiTenantPrismaModule, // ← NEW: For tenant database access
+    MasterPrismaModule,       // ← NEW: For tenant validation
     JwtModule.registerAsync({
       inject: [ConfigService],
       useFactory: (configService: ConfigService) => ({
@@ -24,6 +28,6 @@ import { UsersModule } from '../users/users.module';
   ],
   providers: [AuthService, JwtStrategy, LocalStrategy],
   controllers: [AuthController],
-  exports: [AuthService],
+  exports: [AuthService, JwtModule], // Export JwtModule so it can be used in other modules
 })
 export class AuthModule {}

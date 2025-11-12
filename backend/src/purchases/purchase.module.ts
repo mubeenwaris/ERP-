@@ -5,12 +5,11 @@ import { PurchaseSummaryController } from './summary.controller';
 import { PurchaseSummaryService } from './summary.service';
 import { PurchaseReportsController } from './reports.controller';
 import { PurchaseReportsService } from './reports.service';
-import { PrismaModule } from '../prisma/prisma.module';
 import { StockTransactionsModule } from '../stock-transactions/stock-transactions.module';
 import { AuditModule } from '../audit/audit.module';
 
 @Module({
-  imports: [PrismaModule, StockTransactionsModule, AuditModule],
+  imports: [StockTransactionsModule, AuditModule],
   // Register specific route controllers BEFORE parameterized route controllers
   // This ensures routes like /purchases/reports are matched before /purchases/:id
   controllers: [PurchaseReportsController, PurchaseSummaryController, PurchaseController],

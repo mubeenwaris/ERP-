@@ -4,6 +4,8 @@ import { StockTransactionsService } from './stock-transactions.service';
 import { CreateStockTransactionDto } from './dto/create-stock-transaction.dto';
 import { JwtAuthGuard } from '../auth/guards/jwt-auth.guard';
 import { PaginationDto } from '../common/dto/pagination.dto';
+import { TenantClient } from '../common/decorators/tenant-client.decorator';
+import { PrismaClient } from '@prisma/client';
 
 @ApiTags('Stock Transactions')
 @Controller('stock/transactions')
@@ -17,8 +19,12 @@ export class StockTransactionsController {
   @ApiResponse({ status: 201, description: 'Transaction created successfully' })
   @ApiResponse({ status: 400, description: 'Bad request' })
   @ApiResponse({ status: 404, description: 'Product or location not found' })
-  create(@Body() createStockTransactionDto: CreateStockTransactionDto, @Request() req) {
-    return this.stockTransactionsService.create(createStockTransactionDto, req.user.id);
+  create(
+    @TenantClient() tenantClient: PrismaClient,
+    @Body() createStockTransactionDto: CreateStockTransactionDto,
+    @Request() req,
+  ) {
+    return this.stockTransactionsService.create(tenantClient, createStockTransactionDto, req.user.id);
   }
 
   @Get()
@@ -28,19 +34,20 @@ export class StockTransactionsController {
   @ApiQuery({ name: 'locationId', required: false, description: 'Filter by location ID' })
   @ApiQuery({ name: 'type', required: false, description: 'Filter by transaction type' })
   findAll(
+    @TenantClient() tenantClient: PrismaClient,
     @Query() paginationDto: PaginationDto,
     @Query('productId') productId?: string,
     @Query('locationId') locationId?: string,
     @Query('type') type?: string,
   ) {
-    return this.stockTransactionsService.findAll(paginationDto, productId, locationId, type);
+    return this.stockTransactionsService.findAll(tenantClient, paginationDto, productId, locationId, type);
   }
 
   @Get(':id')
   @ApiOperation({ summary: 'Get transaction by ID' })
   @ApiResponse({ status: 200, description: 'Transaction retrieved successfully' })
   @ApiResponse({ status: 404, description: 'Transaction not found' })
-  findOne(@Param('id') id: string) {
-    return this.stockTransactionsService.findOne(id);
+  findOne(@TenantClient() tenantClient: PrismaClient, @Param('id') id: string) {
+    return this.stockTransactionsService.findOne(tenantClient, id);
   }
 }

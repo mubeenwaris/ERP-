@@ -1,6 +1,4 @@
-import { Test, TestingModule } from '@nestjs/testing';
 import { ProductsService } from './products.service';
-import { PrismaService } from '../prisma/prisma.service';
 import { AuditService } from '../audit/audit.service';
 import { BadRequestException, ConflictException } from '@nestjs/common';
 import * as fs from 'fs';
@@ -9,10 +7,9 @@ import { join } from 'path';
 
 describe('ProductsService - Bulk Import', () => {
   let service: ProductsService;
-  let prisma: PrismaService;
-  let auditService: AuditService;
+  let tenantClient: any;
 
-  const mockPrismaService = {
+  const mockTenantClient = {
     product: {
       findUnique: jest.fn(),
       findFirst: jest.fn(),
@@ -49,26 +46,10 @@ describe('ProductsService - Bulk Import', () => {
     log: jest.fn().mockResolvedValue(undefined),
   };
 
-  beforeEach(async () => {
-    const module: TestingModule = await Test.createTestingModule({
-      providers: [
-        ProductsService,
-        {
-          provide: PrismaService,
-          useValue: mockPrismaService,
-        },
-        {
-          provide: AuditService,
-          useValue: mockAuditService,
-        },
-      ],
-    }).compile();
+  beforeEach(() => {
+    service = new ProductsService(mockAuditService as unknown as AuditService);
+    tenantClient = mockTenantClient as any;
 
-    service = module.get<ProductsService>(ProductsService);
-    prisma = module.get<PrismaService>(PrismaService);
-    auditService = module.get<AuditService>(AuditService);
-
-    // Reset all mocks
     jest.clearAllMocks();
   });
 
@@ -84,31 +65,31 @@ describe('ProductsService - Bulk Import', () => {
         { name: 'Test Company 2' },
       ];
 
-      mockPrismaService.uOM.findMany.mockResolvedValue(mockUoms);
-      mockPrismaService.company.findMany.mockResolvedValue(mockCompanies);
+      mockTenantClient.uOM.findMany.mockResolvedValue(mockUoms);
+      mockTenantClient.company.findMany.mockResolvedValue(mockCompanies);
 
-      const result = await service.downloadTemplate();
+      const result = await service.downloadTemplate(tenantClient);
 
       expect(result).toBeDefined();
       expect(result.filename).toBe('product-import-template.xlsx');
       expect(result.contentType).toBe('application/vnd.openxmlformats-officedocument.spreadsheetml.sheet');
       expect(result.content).toBeInstanceOf(Buffer);
-      expect(mockPrismaService.uOM.findMany).toHaveBeenCalled();
-      expect(mockPrismaService.company.findMany).toHaveBeenCalled();
+      expect(mockTenantClient.uOM.findMany).toHaveBeenCalled();
+      expect(mockTenantClient.company.findMany).toHaveBeenCalled();
     });
 
     it('should include Company field in sample data', async () => {
       const mockUoms = [{ symbol: 'pcs', name: 'Pieces' }];
       const mockCompanies = [{ name: 'Test Company' }];
 
-      mockPrismaService.uOM.findMany.mockResolvedValue(mockUoms);
-      mockPrismaService.company.findMany.mockResolvedValue(mockCompanies);
+      mockTenantClient.uOM.findMany.mockResolvedValue(mockUoms);
+      mockTenantClient.company.findMany.mockResolvedValue(mockCompanies);
 
-      const result = await service.downloadTemplate();
+      const result = await service.downloadTemplate(tenantClient);
 
       // Verify template was generated (we can't easily parse Excel in tests without extra libs)
       expect(result.content.length).toBeGreaterThan(0);
-      expect(mockPrismaService.company.findMany).toHaveBeenCalledWith({
+      expect(mockTenantClient.company.findMany).toHaveBeenCalledWith({
         where: { isActive: true },
         select: { name: true },
         orderBy: { name: 'asc' },
@@ -171,7 +152,7 @@ Test Product 2,Clothing,Nike,pcs,Another description,9876543210987,Another Suppl
       } as Express.Multer.File;
 
       try {
-        const result = await service.previewBulkImport(mockFile);
+        const result = await service.previewBulkImport(tenantClient, mockFile);
 
         expect(result).toBeDefined();
         expect(result.length).toBe(2);
@@ -205,16 +186,16 @@ Test Product 2,Clothing,Nike,pcs,Another description,9876543210987,Another Suppl
     beforeEach(() => {
       // Setup common mocks
       const mockUom = { id: 'uom-pcs', symbol: 'pcs', name: 'Pieces' };
-      mockPrismaService.uOM.findUnique.mockResolvedValue(mockUom);
+      mockTenantClient.uOM.findUnique.mockResolvedValue(mockUom);
 
       const mockCategory = { id: 'cat-1', name: 'Electronics' };
-      mockPrismaService.category.findFirst.mockResolvedValue(mockCategory);
+      mockTenantClient.category.findFirst.mockResolvedValue(mockCategory);
 
       const mockCompany = { id: 'comp-1', name: 'Apple Inc.' };
-      mockPrismaService.company.findFirst.mockResolvedValue(mockCompany);
+      mockTenantClient.company.findFirst.mockResolvedValue(mockCompany);
 
-      mockPrismaService.product.findUnique.mockResolvedValue(null); // No existing SKU
-      mockPrismaService.product.create.mockResolvedValue({
+      mockTenantClient.product.findUnique.mockResolvedValue(null); // No existing SKU
+      mockTenantClient.product.create.mockResolvedValue({
         id: 'product-1',
         name: 'Test Product',
         sku: 'PROD-123456-ABC',
@@ -222,7 +203,7 @@ Test Product 2,Clothing,Nike,pcs,Another description,9876543210987,Another Suppl
         categoryId: 'cat-1',
       });
 
-      mockPrismaService.bulkImportRecord.create.mockResolvedValue({
+      mockTenantClient.bulkImportRecord.create.mockResolvedValue({
         id: 'import-1',
         fileName: 'test.csv',
         status: 'processing',
@@ -282,14 +263,14 @@ Test Product,Electronics,Apple Inc.,pcs,100.00,150.00,10,5,true`;
       } as Express.Multer.File;
 
       try {
-        const result = await service.bulkImport(mockFile, mockUserId);
+        const result = await service.bulkImport(tenantClient, mockFile, mockUserId);
 
         expect(result.success).toBe(true);
         expect(result.data.imported).toBe(1);
         expect(result.data.failed).toBe(0);
 
         // Verify company was looked up
-        expect(mockPrismaService.company.findFirst).toHaveBeenCalledWith({
+        expect(mockTenantClient.company.findFirst).toHaveBeenCalledWith({
           where: {
             name: {
               equals: 'Apple Inc.',
@@ -299,7 +280,7 @@ Test Product,Electronics,Apple Inc.,pcs,100.00,150.00,10,5,true`;
         });
 
         // Verify product was created with companyId
-        expect(mockPrismaService.product.create).toHaveBeenCalledWith(
+        expect(mockTenantClient.product.create).toHaveBeenCalledWith(
           expect.objectContaining({
             data: expect.objectContaining({
               name: 'Test Product',
@@ -342,24 +323,24 @@ New Product,Electronics,New Company Inc.,pcs,true`;
       } as Express.Multer.File;
 
       // Mock: Company doesn't exist, then create it
-      mockPrismaService.company.findFirst
+      mockTenantClient.company.findFirst
         .mockResolvedValueOnce(null) // First lookup: not found
         .mockResolvedValueOnce({ id: 'comp-new', name: 'New Company Inc.' }); // After creation
 
-      mockPrismaService.company.create.mockResolvedValue({
+      mockTenantClient.company.create.mockResolvedValue({
         id: 'comp-new',
         name: 'New Company Inc.',
         isActive: true,
       });
 
       try {
-        const result = await service.bulkImport(mockFile, mockUserId);
+        const result = await service.bulkImport(tenantClient, mockFile, mockUserId);
 
         expect(result.success).toBe(true);
         expect(result.data.imported).toBe(1);
 
         // Verify company was created
-        expect(mockPrismaService.company.create).toHaveBeenCalledWith({
+        expect(mockTenantClient.company.create).toHaveBeenCalledWith({
           data: {
             name: 'New Company Inc.',
             isActive: true,
@@ -367,7 +348,7 @@ New Product,Electronics,New Company Inc.,pcs,true`;
         });
 
         // Verify product was created with new companyId
-        expect(mockPrismaService.product.create).toHaveBeenCalledWith(
+        expect(mockTenantClient.product.create).toHaveBeenCalledWith(
           expect.objectContaining({
             data: expect.objectContaining({
               companyId: 'comp-new',
@@ -436,16 +417,16 @@ Product Without Company,Electronics,pcs,true`;
       } as Express.Multer.File;
 
       try {
-        const result = await service.bulkImport(mockFile, mockUserId);
+        const result = await service.bulkImport(tenantClient, mockFile, mockUserId);
 
         expect(result.success).toBe(true);
         expect(result.data.imported).toBe(1);
 
         // Verify company lookup was not called
-        expect(mockPrismaService.company.findFirst).not.toHaveBeenCalled();
+        expect(mockTenantClient.company.findFirst).not.toHaveBeenCalled();
 
         // Verify product was created without companyId
-        expect(mockPrismaService.product.create).toHaveBeenCalledWith(
+        expect(mockTenantClient.product.create).toHaveBeenCalledWith(
           expect.objectContaining({
             data: expect.objectContaining({
               companyId: null,
@@ -486,10 +467,10 @@ Test Product,Electronics,Apple Inc.,invalid-uom,true`;
       } as Express.Multer.File;
 
       // Mock UOM not found
-      mockPrismaService.uOM.findUnique.mockResolvedValue(null);
+      mockTenantClient.uOM.findUnique.mockResolvedValue(null);
 
       try {
-        const result = await service.bulkImport(mockFile, mockUserId);
+        const result = await service.bulkImport(tenantClient, mockFile, mockUserId);
 
         expect(result.success).toBe(true);
         expect(result.data.imported).toBe(0);
@@ -559,7 +540,7 @@ Test Product,Electronics,Apple Inc.,invalid-uom,true`;
       } as Express.Multer.File;
 
       try {
-        const result = await service.bulkImport(mockFile, mockUserId);
+        const result = await service.bulkImport(tenantClient, mockFile, mockUserId);
 
         expect(result.success).toBe(true);
         expect(result.data.imported).toBe(0);
@@ -600,20 +581,20 @@ Product 2,Electronics,Apple Inc.,pcs,true`;
         buffer: Buffer.from(csvContent),
       } as Express.Multer.File;
 
-      mockPrismaService.product.findUnique.mockResolvedValue(null); // No existing SKU
-      mockPrismaService.product.create
+      mockTenantClient.product.findUnique.mockResolvedValue(null); // No existing SKU
+      mockTenantClient.product.create
         .mockResolvedValueOnce({ id: 'product-1', sku: 'PROD-123-ABC' })
         .mockResolvedValueOnce({ id: 'product-2', sku: 'PROD-456-DEF' });
 
       try {
-        const result = await service.bulkImport(mockFile, mockUserId);
+        const result = await service.bulkImport(tenantClient, mockFile, mockUserId);
 
         expect(result.success).toBe(true);
         expect(result.data.imported).toBe(2);
 
         // Verify SKU uniqueness check was called for each product
-        expect(mockPrismaService.product.findUnique).toHaveBeenCalled();
-        expect(mockPrismaService.product.create).toHaveBeenCalledTimes(2);
+        expect(mockTenantClient.product.findUnique).toHaveBeenCalled();
+        expect(mockTenantClient.product.create).toHaveBeenCalledTimes(2);
       } finally {
         // Cleanup with normalized path
         const pathToDelete = path.normalize(tempFilePath);
@@ -676,12 +657,12 @@ Test Product,Electronics,Apple Inc.,pcs,true`;
       } as Express.Multer.File;
 
       try {
-        const result = await service.bulkImport(mockFile, mockUserId);
+        const result = await service.bulkImport(tenantClient, mockFile, mockUserId);
 
         expect(result.success).toBe(true);
 
         // Verify bulk import record was created
-        expect(mockPrismaService.bulkImportRecord.create).toHaveBeenCalledWith(
+        expect(mockTenantClient.bulkImportRecord.create).toHaveBeenCalledWith(
           expect.objectContaining({
             data: expect.objectContaining({
               fileName: expect.any(String),
@@ -692,7 +673,7 @@ Test Product,Electronics,Apple Inc.,pcs,true`;
         );
 
         // Verify bulk import record was updated with results
-        expect(mockPrismaService.bulkImportRecord.update).toHaveBeenCalledWith(
+        expect(mockTenantClient.bulkImportRecord.update).toHaveBeenCalledWith(
           expect.objectContaining({
             where: { id: expect.any(String) },
             data: expect.objectContaining({

@@ -1,15 +1,22 @@
-import { Injectable } from '@nestjs/common';
-import { PrismaService } from '../prisma/prisma.service';
+import { BadRequestException, Injectable } from '@nestjs/common';
+import { Prisma, PrismaClient } from '@prisma/client';
 import { SummaryQueryDto } from './dto/summary-query.dto';
 
 @Injectable()
 export class PurchaseSummaryService {
-  constructor(private prisma: PrismaService) {}
+  private getPrisma(tenantClient?: PrismaClient): PrismaClient {
+    if (!tenantClient) {
+      throw new BadRequestException('Tenant context is required for purchase summary');
+    }
 
-  async getSummary(queryDto: SummaryQueryDto) {
+    return tenantClient;
+  }
+
+  async getSummary(tenantClient: PrismaClient, queryDto: SummaryQueryDto) {
+    const prisma = this.getPrisma(tenantClient);
     const { startDate, endDate } = queryDto;
-    
-    const whereClause: any = {};
+
+    const whereClause: Prisma.PurchaseOrderWhereInput = {};
     if (startDate || endDate) {
       whereClause.orderDate = {};
       if (startDate) whereClause.orderDate.gte = new Date(startDate);
@@ -22,12 +29,12 @@ export class PurchaseSummaryService {
     const currentYear = new Date(now.getFullYear(), 0, 1);
 
     // Total orders
-    const totalOrders = await this.prisma.purchaseOrder.count({
+    const totalOrders = await prisma.purchaseOrder.count({
       where: whereClause,
     });
 
     // Pending orders
-    const pendingOrders = await this.prisma.purchaseOrder.count({
+    const pendingOrders = await prisma.purchaseOrder.count({
       where: {
         ...whereClause,
         status: 'PENDING',
@@ -35,7 +42,7 @@ export class PurchaseSummaryService {
     });
 
     // Completed orders
-    const completedOrders = await this.prisma.purchaseOrder.count({
+    const completedOrders = await prisma.purchaseOrder.count({
       where: {
         ...whereClause,
         status: 'RECEIVED',
@@ -43,7 +50,7 @@ export class PurchaseSummaryService {
     });
 
     // Total value
-    const totalValueResult = await this.prisma.purchaseOrder.aggregate({
+    const totalValueResult = await prisma.purchaseOrder.aggregate({
       where: whereClause,
       _sum: {
         totalAmount: true,
@@ -51,7 +58,7 @@ export class PurchaseSummaryService {
     });
 
     // This month's value
-    const monthlyValueResult = await this.prisma.purchaseOrder.aggregate({
+    const monthlyValueResult = await prisma.purchaseOrder.aggregate({
       where: {
         ...whereClause,
         orderDate: {
@@ -64,7 +71,7 @@ export class PurchaseSummaryService {
     });
 
     // This year's value
-    const yearlyValueResult = await this.prisma.purchaseOrder.aggregate({
+    const yearlyValueResult = await prisma.purchaseOrder.aggregate({
       where: {
         ...whereClause,
         orderDate: {
@@ -77,7 +84,7 @@ export class PurchaseSummaryService {
     });
 
     // Top suppliers
-    const topSuppliers = await this.prisma.purchaseOrder.groupBy({
+    const topSuppliers = await prisma.purchaseOrder.groupBy({
       by: ['supplierId'],
       where: whereClause,
       _sum: {
@@ -95,16 +102,18 @@ export class PurchaseSummaryService {
     });
 
     // Get supplier details
-    const supplierIds = topSuppliers.map(s => s.supplierId);
-    const suppliers = await this.prisma.supplier.findMany({
-      where: {
-        id: { in: supplierIds },
-      },
-      select: {
-        id: true,
-        name: true,
-      },
-    });
+    const supplierIds = topSuppliers.map(s => s.supplierId).filter(Boolean);
+    const suppliers = supplierIds.length
+      ? await prisma.supplier.findMany({
+          where: {
+            id: { in: supplierIds as string[] },
+          },
+          select: {
+            id: true,
+            name: true,
+          },
+        })
+      : [];
 
     const topSuppliersWithNames = topSuppliers.map(supplier => {
       const supplierInfo = suppliers.find(s => s.id === supplier.supplierId);
@@ -127,14 +136,15 @@ export class PurchaseSummaryService {
     };
   }
 
-  async getMonthlyTrends(queryDto: SummaryQueryDto) {
+  async getMonthlyTrends(tenantClient: PrismaClient, queryDto: SummaryQueryDto) {
+    const prisma = this.getPrisma(tenantClient);
     const { startDate, endDate } = queryDto;
     
     // Default to last 12 months if no date range provided
     const end = endDate ? new Date(endDate) : new Date();
     const start = startDate ? new Date(startDate) : new Date(end.getFullYear() - 1, end.getMonth(), 1);
 
-    const trends = await this.prisma.$queryRaw`
+    const trends = await prisma.$queryRaw`
       SELECT 
         DATE_TRUNC('month', "order_date") as month,
         COUNT(*) as total_orders,
@@ -148,7 +158,8 @@ export class PurchaseSummaryService {
     return trends;
   }
 
-  async getTopSuppliers(queryDto: SummaryQueryDto) {
+  async getTopSuppliers(tenantClient: PrismaClient, queryDto: SummaryQueryDto) {
+    const prisma = this.getPrisma(tenantClient);
     const { startDate, endDate, limit = 10 } = queryDto;
     
     const whereClause: any = {};
@@ -158,7 +169,7 @@ export class PurchaseSummaryService {
       if (endDate) whereClause.orderDate.lte = new Date(endDate);
     }
 
-    const topSuppliers = await this.prisma.purchaseOrder.groupBy({
+    const topSuppliers = await prisma.purchaseOrder.groupBy({
       by: ['supplierId'],
       where: whereClause,
       _sum: {
@@ -176,18 +187,20 @@ export class PurchaseSummaryService {
     });
 
     // Get supplier details
-    const supplierIds = topSuppliers.map(s => s.supplierId);
-    const suppliers = await this.prisma.supplier.findMany({
-      where: {
-        id: { in: supplierIds },
-      },
-      select: {
-        id: true,
-        name: true,
-        contactPerson: true,
-        email: true,
-      },
-    });
+    const supplierIds = topSuppliers.map(s => s.supplierId).filter(Boolean);
+    const suppliers = supplierIds.length
+      ? await prisma.supplier.findMany({
+          where: {
+            id: { in: supplierIds as string[] },
+          },
+          select: {
+            id: true,
+            name: true,
+            contactPerson: true,
+            email: true,
+          },
+        })
+      : [];
 
     return topSuppliers.map(supplier => {
       const supplierInfo = suppliers.find(s => s.id === supplier.supplierId);

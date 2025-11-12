@@ -1,5 +1,5 @@
-import { Injectable, NotFoundException } from '@nestjs/common';
-import { PrismaService } from '../prisma/prisma.service';
+import { Injectable, NotFoundException, BadRequestException } from '@nestjs/common';
+import { PrismaClient } from '@prisma/client';
 import { CreateUserDto } from './dto/create-user.dto';
 import { UpdateUserDto } from './dto/update-user.dto';
 import { PaginationDto } from '../common/dto/pagination.dto';
@@ -7,11 +7,20 @@ import { createPaginatedResponse, getPaginationParams } from '../common/utils/pa
 
 @Injectable()
 export class UsersService {
-  constructor(private prisma: PrismaService) {}
+  // No PrismaService injection - tenant client is passed as parameter from controller
 
-  async create(createUserDto: CreateUserDto) {
+  /**
+   * Create a new user in tenant database
+   * @param createUserDto - User creation data
+   * @param tenantClient - Tenant Prisma client (required)
+   */
+  async create(createUserDto: CreateUserDto, tenantClient: PrismaClient) {
+    if (!tenantClient) {
+      throw new BadRequestException('Tenant client is required');
+    }
+
     const { password, ...userData } = createUserDto;
-    return this.prisma.user.create({
+    return tenantClient.user.create({
       data: {
         ...userData,
         passwordHash: password,
@@ -19,12 +28,21 @@ export class UsersService {
     });
   }
 
-  async findAll(paginationDto: PaginationDto) {
+  /**
+   * Get all users from tenant database
+   * @param paginationDto - Pagination parameters
+   * @param tenantClient - Tenant Prisma client (required)
+   */
+  async findAll(paginationDto: PaginationDto, tenantClient: PrismaClient) {
+    if (!tenantClient) {
+      throw new BadRequestException('Tenant client is required');
+    }
+
     const { page = 1, limit = 10 } = paginationDto;
     const { skip, take } = getPaginationParams(page, limit);
     
     const [users, total] = await Promise.all([
-      this.prisma.user.findMany({
+      tenantClient.user.findMany({
         select: {
           id: true,
           name: true,
@@ -37,14 +55,23 @@ export class UsersService {
         skip,
         take,
       }),
-      this.prisma.user.count(),
+      tenantClient.user.count(),
     ]);
 
     return createPaginatedResponse(users, total, page, limit);
   }
 
-  async findOne(id: string) {
-    const user = await this.prisma.user.findUnique({
+  /**
+   * Get user by ID from tenant database
+   * @param id - User ID
+   * @param tenantClient - Tenant Prisma client (required)
+   */
+  async findOne(id: string, tenantClient: PrismaClient) {
+    if (!tenantClient) {
+      throw new BadRequestException('Tenant client is required');
+    }
+
+    const user = await tenantClient.user.findUnique({
       where: { id },
       select: {
         id: true,
@@ -63,13 +90,32 @@ export class UsersService {
     return user;
   }
 
-  async findByEmail(email: string) {
-    return this.prisma.user.findUnique({
+  /**
+   * Find user by email from tenant database
+   * @param email - User email
+   * @param tenantClient - Tenant Prisma client (required)
+   */
+  async findByEmail(email: string, tenantClient: PrismaClient) {
+    if (!tenantClient) {
+      throw new BadRequestException('Tenant client is required');
+    }
+
+    return tenantClient.user.findUnique({
       where: { email },
     });
   }
 
-  async update(id: string, updateUserDto: UpdateUserDto) {
+  /**
+   * Update user in tenant database
+   * @param id - User ID
+   * @param updateUserDto - Update data
+   * @param tenantClient - Tenant Prisma client (required)
+   */
+  async update(id: string, updateUserDto: UpdateUserDto, tenantClient: PrismaClient) {
+    if (!tenantClient) {
+      throw new BadRequestException('Tenant client is required');
+    }
+
     const { password, ...userData } = updateUserDto;
     
     const updateData: any = { ...userData };
@@ -78,7 +124,7 @@ export class UsersService {
       updateData.passwordHash = await bcrypt.hash(password, 10);
     }
 
-    return this.prisma.user.update({
+    return tenantClient.user.update({
       where: { id },
       data: updateData,
       select: {
@@ -92,8 +138,17 @@ export class UsersService {
     });
   }
 
-  async remove(id: string) {
-    await this.prisma.user.delete({
+  /**
+   * Delete user from tenant database
+   * @param id - User ID
+   * @param tenantClient - Tenant Prisma client (required)
+   */
+  async remove(id: string, tenantClient: PrismaClient) {
+    if (!tenantClient) {
+      throw new BadRequestException('Tenant client is required');
+    }
+
+    await tenantClient.user.delete({
       where: { id },
     });
     return { message: 'User deleted successfully' };

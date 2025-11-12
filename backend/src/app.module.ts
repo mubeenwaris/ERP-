@@ -24,7 +24,12 @@ import { ReceiptsModule } from './receipts/receipts.module';
 import { PurchaseModule } from './purchases/purchase.module';
 import { CompaniesModule } from './companies/companies.module';
 import { CashInHandModule } from './cash-in-hand/cash-in-hand.module';
+import { SuperAdminModule } from './super-admin/super-admin.module';
+import { MasterPrismaModule } from './master-prisma/master-prisma.module';
+import { MultiTenantPrismaModule } from './prisma/multi-tenant-prisma.module';
 import { LoggerMiddleware } from './common/middleware/logger.middleware';
+import { TenantContextModule } from './common/middleware/tenant-context.module';
+import { TenantContextMiddleware } from './common/middleware/tenant-context.middleware';
 
 @Module({
   imports: [
@@ -57,6 +62,10 @@ import { LoggerMiddleware } from './common/middleware/logger.middleware';
     PurchaseModule,
     CompaniesModule,
     CashInHandModule,
+    MasterPrismaModule,
+    MultiTenantPrismaModule,
+    TenantContextModule,
+    SuperAdminModule,
   ],
   providers: [
     {
@@ -67,6 +76,12 @@ import { LoggerMiddleware } from './common/middleware/logger.middleware';
 })
 export class AppModule implements NestModule {
   configure(consumer: MiddlewareConsumer) {
+    // Apply logger middleware first
     consumer.apply(LoggerMiddleware).forRoutes('*');
+    
+    // Apply tenant context middleware after logger
+    // This will identify tenant and attach tenant client to request
+    // It runs before route handlers but after authentication guards
+    consumer.apply(TenantContextMiddleware).forRoutes('*');
   }
 }

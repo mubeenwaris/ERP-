@@ -1,5 +1,5 @@
-import { Injectable, NotFoundException, BadRequestException, ConflictException } from '@nestjs/common';
-import { PrismaService } from '../prisma/prisma.service';
+import { BadRequestException, ConflictException, Injectable, NotFoundException } from '@nestjs/common';
+import { PrismaClient } from '@prisma/client';
 import { CreateCustomerDto } from './dto/create-customer.dto';
 import { UpdateCustomerDto } from './dto/update-customer.dto';
 import { CustomerFiltersDto } from './dto/customer-filters.dto';
@@ -8,12 +8,19 @@ import { createPaginatedResponse } from '../common/utils/pagination.helper';
 
 @Injectable()
 export class CustomersService {
-  constructor(private prisma: PrismaService) {}
+  private getPrisma(tenantClient?: PrismaClient): PrismaClient {
+    if (!tenantClient) {
+      throw new BadRequestException('Tenant context is required for customer operations');
+    }
 
-  async create(createCustomerDto: CreateCustomerDto, userId: string) {
+    return tenantClient;
+  }
+
+  async create(tenantClient: PrismaClient, createCustomerDto: CreateCustomerDto, userId: string) {
+    const prisma = this.getPrisma(tenantClient);
     // Check for duplicate email if provided
     if (createCustomerDto.email) {
-      const existingCustomer = await this.prisma.customer.findUnique({
+      const existingCustomer = await prisma.customer.findUnique({
         where: { email: createCustomerDto.email }
       });
       if (existingCustomer) {
@@ -22,9 +29,9 @@ export class CustomersService {
     }
 
     // Generate unique customer number
-    const customerNumber = await this.generateCustomerNumber();
+    const customerNumber = await this.generateCustomerNumber(prisma);
 
-    return this.prisma.customer.create({
+    return prisma.customer.create({
       data: {
         ...createCustomerDto,
         customerNumber,
@@ -32,7 +39,8 @@ export class CustomersService {
     });
   }
 
-  async findAll(filters: CustomerFiltersDto) {
+  async findAll(tenantClient: PrismaClient, filters: CustomerFiltersDto) {
+    const prisma = this.getPrisma(tenantClient);
     const { page = 1, limit = 10, search, isActive } = filters;
     const skip = (page - 1) * limit;
 
@@ -53,7 +61,7 @@ export class CustomersService {
     }
 
     const [customers, total] = await Promise.all([
-      this.prisma.customer.findMany({
+      prisma.customer.findMany({
         where,
         skip,
         take: limit,
@@ -73,14 +81,15 @@ export class CustomersService {
           updatedAt: true,
         },
       }),
-      this.prisma.customer.count({ where }),
+      prisma.customer.count({ where }),
     ]);
 
     return createPaginatedResponse(customers, total, page, limit);
   }
 
-  async findOne(id: string) {
-    const customer = await this.prisma.customer.findUnique({
+  async findOne(tenantClient: PrismaClient, id: string) {
+    const prisma = this.getPrisma(tenantClient);
+    const customer = await prisma.customer.findUnique({
       where: { id },
       include: {
         sales: {
@@ -105,24 +114,27 @@ export class CustomersService {
     return customer;
   }
 
-  async findByEmail(email: string) {
-    return this.prisma.customer.findUnique({
+  async findByEmail(tenantClient: PrismaClient, email: string) {
+    const prisma = this.getPrisma(tenantClient);
+    return prisma.customer.findUnique({
       where: { email },
     });
   }
 
-  async findByPhone(phone: string) {
-    return this.prisma.customer.findFirst({
+  async findByPhone(tenantClient: PrismaClient, phone: string) {
+    const prisma = this.getPrisma(tenantClient);
+    return prisma.customer.findFirst({
       where: { phone },
     });
   }
 
-  async update(id: string, updateCustomerDto: UpdateCustomerDto, userId: string) {
-    const customer = await this.findOne(id);
+  async update(tenantClient: PrismaClient, id: string, updateCustomerDto: UpdateCustomerDto, userId: string) {
+    const prisma = this.getPrisma(tenantClient);
+    const customer = await this.findOne(tenantClient, id);
 
     // Check for duplicate email if being updated
     if (updateCustomerDto.email && updateCustomerDto.email !== customer.email) {
-      const existingCustomer = await this.prisma.customer.findUnique({
+      const existingCustomer = await prisma.customer.findUnique({
         where: { email: updateCustomerDto.email }
       });
       if (existingCustomer) {
@@ -130,40 +142,121 @@ export class CustomersService {
       }
     }
 
-    return this.prisma.customer.update({
+    return prisma.customer.update({
       where: { id },
       data: updateCustomerDto,
     });
   }
 
-  async updateLoyaltyPoints(id: string, points: number, action: 'ADD' | 'SUBTRACT', userId: string) {
-    const customer = await this.findOne(id);
+  async updateLoyaltyPoints(tenantClient: PrismaClient, id: string, points: number, action: 'ADD' | 'SUBTRACT', userId: string) {
+    const prisma = this.getPrisma(tenantClient);
+    const customer = await this.findOne(tenantClient, id);
 
     const newPoints = action === 'ADD' 
       ? customer.loyaltyPoints + points 
       : Math.max(0, customer.loyaltyPoints - points);
 
-    return this.prisma.customer.update({
+    return prisma.customer.update({
       where: { id },
       data: { loyaltyPoints: newPoints },
     });
   }
 
-  async delete(id: string, userId: string) {
-    const customer = await this.findOne(id);
+  async delete(tenantClient: PrismaClient, id: string, userId: string) {
+    const prisma = this.getPrisma(tenantClient);
+    const customer = await this.findOne(tenantClient, id);
 
-    // Soft delete - set isActive to false
-    return this.prisma.customer.update({
+    if (!customer.isActive) {
+      return customer;
+    }
+
+    return prisma.customer.update({
       where: { id },
       data: { isActive: false },
     });
   }
 
-  async getCustomerStats(id: string): Promise<CustomerStatsDto> {
-    const customer = await this.findOne(id);
+  async findDeleted(tenantClient: PrismaClient) {
+    const prisma = this.getPrisma(tenantClient);
+
+    const customers = await prisma.customer.findMany({
+      where: { isActive: false },
+      orderBy: { updatedAt: 'desc' },
+      select: {
+        id: true,
+        customerNumber: true,
+        name: true,
+        email: true,
+        phone: true,
+        city: true,
+        totalPurchases: true,
+        lastPurchaseDate: true,
+        loyaltyPoints: true,
+        updatedAt: true,
+        balance: true,
+      },
+    });
+
+    return customers.map((customer) => ({
+      ...customer,
+      totalPurchases: Number(customer.totalPurchases),
+      balance: Number(customer.balance),
+      deletedAt: customer.updatedAt,
+    }));
+  }
+
+  async restore(tenantClient: PrismaClient, id: string, userId: string) {
+    const prisma = this.getPrisma(tenantClient);
+    await this.findOne(tenantClient, id);
+
+    return prisma.customer.update({
+      where: { id },
+      data: { isActive: true },
+    });
+  }
+
+  async permanentDelete(tenantClient: PrismaClient, id: string, userId: string) {
+    const prisma = this.getPrisma(tenantClient);
+    const customer = await prisma.customer.findUnique({
+      where: { id },
+      select: {
+        id: true,
+        balance: true,
+        name: true,
+      },
+    });
+
+    if (!customer) {
+      throw new NotFoundException('Customer not found');
+    }
+
+    if (Number(customer.balance) !== 0) {
+      throw new ConflictException('Cannot permanently delete customer with an outstanding balance');
+    }
+
+    await prisma.sale.updateMany({
+      where: { customerId: id },
+      data: { customerId: null },
+    });
+
+    await prisma.heldInvoice.updateMany({
+      where: { customerId: id },
+      data: { customerId: null },
+    });
+
+    await prisma.customer.delete({
+      where: { id },
+    });
+
+    return { message: 'Customer permanently deleted successfully' };
+  }
+
+  async getCustomerStats(tenantClient: PrismaClient, id: string): Promise<CustomerStatsDto> {
+    const prisma = this.getPrisma(tenantClient);
+    const customer = await this.findOne(tenantClient, id);
 
     // Get sales statistics
-    const salesStats = await this.prisma.sale.aggregate({
+    const salesStats = await prisma.sale.aggregate({
       where: { customerId: id, status: 'COMPLETED' },
       _count: { id: true },
       _sum: { totalAmount: true },
@@ -174,7 +267,7 @@ export class CustomersService {
     const averageOrderValue = totalPurchases > 0 ? totalSpent / totalPurchases : 0;
 
     // Get last purchase date
-    const lastSale = await this.prisma.sale.findFirst({
+    const lastSale = await prisma.sale.findFirst({
       where: { customerId: id, status: 'COMPLETED' },
       orderBy: { saleDate: 'desc' },
       select: { saleDate: true },
@@ -185,7 +278,7 @@ export class CustomersService {
     startOfMonth.setDate(1);
     startOfMonth.setHours(0, 0, 0, 0);
 
-    const thisMonthStats = await this.prisma.sale.aggregate({
+    const thisMonthStats = await prisma.sale.aggregate({
       where: {
         customerId: id,
         status: 'COMPLETED',
@@ -206,7 +299,8 @@ export class CustomersService {
     };
   }
 
-  async getLedgerOverview(search?: string) {
+  async getLedgerOverview(tenantClient: PrismaClient, search?: string) {
+    const prisma = this.getPrisma(tenantClient);
     const where: any = {
       isActive: true,
     };
@@ -221,7 +315,7 @@ export class CustomersService {
       ];
     }
 
-    const customers = await this.prisma.customer.findMany({
+    const customers = await prisma.customer.findMany({
       where,
       select: {
         id: true,
@@ -253,7 +347,7 @@ export class CustomersService {
 
     // Pull refunds for all these customers in one query to avoid N+1
     const customerIds = customers.map(c => c.id);
-    const refunds = await this.prisma.saleRefund.findMany({
+    const refunds = await prisma.saleRefund.findMany({
       where: {
         originalSale: {
           customerId: { in: customerIds },
@@ -312,8 +406,9 @@ export class CustomersService {
     });
   }
 
-  async searchCustomers(query: string) {
-    return this.prisma.customer.findMany({
+  async searchCustomers(tenantClient: PrismaClient, query: string) {
+    const prisma = this.getPrisma(tenantClient);
+    return prisma.customer.findMany({
       where: {
         isActive: true,
         OR: [
@@ -336,12 +431,12 @@ export class CustomersService {
     });
   }
 
-  private async generateCustomerNumber(): Promise<string> {
+  private async generateCustomerNumber(prisma: PrismaClient): Promise<string> {
     const today = new Date();
     const dateStr = today.toISOString().slice(0, 10).replace(/-/g, '');
     
     // Find the highest number for today
-    const lastCustomer = await this.prisma.customer.findFirst({
+    const lastCustomer = await prisma.customer.findFirst({
       where: {
         customerNumber: {
           startsWith: `CUST-${dateStr}`,

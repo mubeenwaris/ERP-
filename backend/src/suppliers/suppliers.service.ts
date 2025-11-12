@@ -1,5 +1,5 @@
-import { Injectable, NotFoundException, ConflictException, Logger } from '@nestjs/common';
-import { PrismaService } from '../prisma/prisma.service';
+import { BadRequestException, Injectable, NotFoundException, ConflictException, Logger } from '@nestjs/common';
+import { PrismaClient } from '@prisma/client';
 import { CreateSupplierDto } from './dto/create-supplier.dto';
 import { UpdateSupplierDto } from './dto/update-supplier.dto';
 import { PaginationDto } from '../common/dto/pagination.dto';
@@ -9,13 +9,20 @@ import { createPaginatedResponse, getPaginationParams } from '../common/utils/pa
 export class SuppliersService {
   private readonly logger = new Logger(SuppliersService.name);
 
-  constructor(private prisma: PrismaService) {}
+  private getPrisma(tenantClient?: PrismaClient): PrismaClient {
+    if (!tenantClient) {
+      throw new BadRequestException('Tenant context is required for supplier operations');
+    }
 
-  async create(createSupplierDto: CreateSupplierDto) {
+    return tenantClient;
+  }
+
+  async create(tenantClient: PrismaClient, createSupplierDto: CreateSupplierDto) {
+    const prisma = this.getPrisma(tenantClient);
     this.logger.log(`Creating supplier: ${createSupplierDto.name}`);
     
     // Check if supplier with same name already exists
-    const existingSupplier = await this.prisma.supplier.findFirst({
+    const existingSupplier = await prisma.supplier.findFirst({
       where: { name: createSupplierDto.name },
     });
 
@@ -24,7 +31,7 @@ export class SuppliersService {
       throw new ConflictException('Supplier with this name already exists');
     }
 
-    const supplier = await this.prisma.supplier.create({
+    const supplier = await prisma.supplier.create({
       data: createSupplierDto,
     });
 
@@ -33,9 +40,11 @@ export class SuppliersService {
   }
 
   async findAll(
+    tenantClient: PrismaClient,
     paginationDto: PaginationDto,
     search?: string
   ) {
+    const prisma = this.getPrisma(tenantClient);
     const { page = 1, limit = 10 } = paginationDto;
     const { skip, take } = getPaginationParams(page, limit);
     
@@ -52,23 +61,24 @@ export class SuppliersService {
     }
 
     const [suppliers, total] = await Promise.all([
-      this.prisma.supplier.findMany({
+      prisma.supplier.findMany({
         where,
         orderBy: { createdAt: 'desc' },
         skip,
         take,
       }),
-      this.prisma.supplier.count({ where }),
+      prisma.supplier.count({ where }),
     ]);
 
     this.logger.log(`Found ${total} total suppliers, returning ${suppliers.length} for page ${page}`);
     return createPaginatedResponse(suppliers, total, page, limit);
   }
 
-  async findOne(id: string) {
+  async findOne(tenantClient: PrismaClient, id: string) {
+    const prisma = this.getPrisma(tenantClient);
     this.logger.log(`Fetching supplier: ${id}`);
     
-    const supplier = await this.prisma.supplier.findUnique({
+    const supplier = await prisma.supplier.findUnique({
       where: { id },
     });
 
@@ -81,15 +91,16 @@ export class SuppliersService {
     return supplier;
   }
 
-  async update(id: string, updateSupplierDto: UpdateSupplierDto) {
+  async update(tenantClient: PrismaClient, id: string, updateSupplierDto: UpdateSupplierDto) {
+    const prisma = this.getPrisma(tenantClient);
     this.logger.log(`Updating supplier: ${id}`);
     
     // Check if supplier exists
-    await this.findOne(id);
+    await this.findOne(prisma, id);
 
     // Check if name is being changed and if new name already exists
     if (updateSupplierDto.name) {
-      const existingSupplier = await this.prisma.supplier.findFirst({
+      const existingSupplier = await prisma.supplier.findFirst({
         where: { 
           name: updateSupplierDto.name,
           id: { not: id }
@@ -102,7 +113,7 @@ export class SuppliersService {
       }
     }
 
-    const updatedSupplier = await this.prisma.supplier.update({
+    const updatedSupplier = await prisma.supplier.update({
       where: { id },
       data: updateSupplierDto,
     });
@@ -111,14 +122,15 @@ export class SuppliersService {
     return updatedSupplier;
   }
 
-  async remove(id: string) {
+  async remove(tenantClient: PrismaClient, id: string) {
+    const prisma = this.getPrisma(tenantClient);
     this.logger.log(`Deleting supplier: ${id}`);
     
     // Check if supplier exists
-    await this.findOne(id);
+    await this.findOne(prisma, id);
 
     // Check if supplier has products
-    const products = await this.prisma.product.findMany({
+    const products = await prisma.product.findMany({
       where: { supplierId: id },
     });
 
@@ -127,7 +139,7 @@ export class SuppliersService {
       throw new ConflictException('Cannot delete supplier with associated products');
     }
 
-    await this.prisma.supplier.delete({
+    await prisma.supplier.delete({
       where: { id },
     });
 
@@ -135,12 +147,13 @@ export class SuppliersService {
     return { message: 'Supplier deleted successfully' };
   }
 
-  async toggleActive(id: string) {
+  async toggleActive(tenantClient: PrismaClient, id: string) {
+    const prisma = this.getPrisma(tenantClient);
     this.logger.log(`Toggling active status for supplier: ${id}`);
     
-    const supplier = await this.findOne(id);
+    const supplier = await this.findOne(prisma, id);
     
-    const updatedSupplier = await this.prisma.supplier.update({
+    const updatedSupplier = await prisma.supplier.update({
       where: { id },
       data: { isActive: !supplier.isActive },
     });
@@ -149,11 +162,12 @@ export class SuppliersService {
     return updatedSupplier;
   }
 
-  async bulkDelete(ids: string[]) {
+  async bulkDelete(tenantClient: PrismaClient, ids: string[]) {
+    const prisma = this.getPrisma(tenantClient);
     this.logger.log(`Bulk deleting ${ids.length} suppliers`);
     
     // Check for suppliers with products
-    const suppliersWithProducts = await this.prisma.supplier.findMany({
+    const suppliersWithProducts = await prisma.supplier.findMany({
       where: { 
         id: { in: ids },
         products: {
@@ -168,7 +182,7 @@ export class SuppliersService {
       throw new ConflictException(`Cannot delete suppliers with products: ${supplierNames.join(', ')}`);
     }
 
-    const deletedSuppliers = await this.prisma.supplier.deleteMany({
+    const deletedSuppliers = await prisma.supplier.deleteMany({
       where: { id: { in: ids } },
     });
 

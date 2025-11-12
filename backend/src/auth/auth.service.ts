@@ -1,26 +1,93 @@
-import { Injectable, UnauthorizedException } from '@nestjs/common';
+import { Injectable, UnauthorizedException, BadRequestException, NotFoundException, Logger, ForbiddenException } from '@nestjs/common';
 import { JwtService } from '@nestjs/jwt';
 import { UsersService } from '../users/users.service';
+import { MultiTenantPrismaService } from '../prisma/multi-tenant-prisma.service';
+import { MasterPrismaService } from '../master-prisma/master-prisma.service';
 import * as bcrypt from 'bcrypt';
+import { TenantResolverService } from '../common/services/tenant-resolver.service';
+import { ChangePasswordDto } from './dto/change-password.dto';
+import { PasswordEncryptionService } from '../common/services/password-encryption.service';
+import { PrismaClient } from '@prisma/client';
 
 @Injectable()
 export class AuthService {
+  private readonly logger = new Logger(AuthService.name);
+
   constructor(
     private usersService: UsersService,
     private jwtService: JwtService,
+    private multiTenantPrisma: MultiTenantPrismaService,
+    private masterPrisma: MasterPrismaService,
+    private tenantResolver: TenantResolverService,
+    private passwordEncryptionService: PasswordEncryptionService,
   ) {}
 
-  async validateUser(email: string, password: string): Promise<any> {
-    const user = await this.usersService.findByEmail(email);
-    if (user && await bcrypt.compare(password, user.passwordHash)) {
-      const { passwordHash, ...result } = user;
-      return result;
+  /**
+   * Validate user credentials from tenant database
+   * @param email - User email
+   * @param password - User password
+   * @param tenantId - Tenant ID (required for multi-tenant)
+   * @returns User object without password hash, or null if invalid
+   */
+  async validateUser(email: string, password: string, tenantIdentifier?: string): Promise<any> {
+    // If tenantId is provided, validate tenant and query tenant database
+    if (tenantIdentifier) {
+      const tenant = await this.resolveTenant(tenantIdentifier);
+
+      if (!tenant) {
+        this.logger.warn(`Tenant not found: ${tenantIdentifier}`);
+        throw new NotFoundException('Tenant not found');
+      }
+
+      if (!tenant.isActive || tenant.isSuspended) {
+        this.logger.warn(`Tenant is inactive or suspended: ${tenant.id}`);
+        throw new UnauthorizedException('Tenant account is inactive or suspended');
+      }
+
+      // Get tenant database client
+      const tenantClient = await this.multiTenantPrisma.getTenantClient(tenant.id);
+
+      // Query user from tenant database
+      const user = await tenantClient.user.findUnique({
+        where: { email },
+      });
+
+      if (user && await bcrypt.compare(password, user.passwordHash)) {
+        const { passwordHash, ...result } = user;
+        return {
+          ...result,
+          tenantId: tenant.id, // Include normalized tenantId in user object
+        };
+      }
+
+      return null;
     }
-    return null;
+
+    // Fallback: If no tenantId provided, try to find user in any tenant database
+    // This is for backward compatibility during migration
+    // In production, tenantId should always be required
+    this.logger.warn('Login attempted without tenantId - this should not happen in production');
+    throw new BadRequestException('Tenant ID is required for login');
   }
 
+  /**
+   * Login user and generate JWT token with tenantId
+   * @param user - User object (must include tenantId)
+   * @returns Access token and user information
+   */
   async login(user: any) {
-    const payload = { email: user.email, sub: user.id, role: user.role };
+    if (!user.tenantId) {
+      throw new BadRequestException('Tenant ID is required for login');
+    }
+
+    const payload = { 
+      email: user.email, 
+      sub: user.id, 
+      role: user.role,
+      tenantId: user.tenantId, // ← NEW: Include tenantId in JWT
+      type: 'TENANT',          // ← NEW: Distinguish from SUPER_ADMIN
+    };
+
     return {
       access_token: this.jwtService.sign(payload),
       user: {
@@ -28,25 +95,177 @@ export class AuthService {
         name: user.name,
         email: user.email,
         role: user.role,
+        tenantId: user.tenantId, // ← NEW: Include tenantId in response
       },
     };
   }
 
+  /**
+   * Register new user in tenant database
+   * @param registerDto - Registration data (must include tenantId)
+   * @returns Created user without password hash
+   */
   async register(registerDto: any) {
+    if (!registerDto.tenantId) {
+      throw new BadRequestException('Tenant ID is required for registration');
+    }
+
+    // Validate tenant exists and is active
+    const tenant = await this.masterPrisma.tenant.findUnique({
+      where: { id: registerDto.tenantId },
+      select: {
+        id: true,
+        isActive: true,
+        isSuspended: true,
+      },
+    });
+
+    if (!tenant) {
+      throw new NotFoundException('Tenant not found');
+    }
+
+    if (!tenant.isActive || tenant.isSuspended) {
+      throw new UnauthorizedException('Tenant account is inactive or suspended');
+    }
+
+    // Get tenant database client
+    const tenantClient = await this.multiTenantPrisma.getTenantClient(registerDto.tenantId);
+
+    // Create user in tenant database
     const hashedPassword = await bcrypt.hash(registerDto.password, 10);
-    const user = await this.usersService.create({
-      ...registerDto,
-      password: hashedPassword,
+    const { tenantId, password, ...userData } = registerDto;
+    
+    const user = await tenantClient.user.create({
+      data: {
+        ...userData,
+        passwordHash: hashedPassword,
+      },
     });
     
     const { passwordHash, ...result } = user;
     return result;
   }
 
+  /**
+   * Refresh JWT token (must include tenantId)
+   * @param user - User object (must include tenantId)
+   * @returns New access token
+   */
   async refreshToken(user: any) {
-    const payload = { email: user.email, sub: user.id, role: user.role };
+    if (!user.tenantId) {
+      throw new BadRequestException('Tenant ID is required for token refresh');
+    }
+
+    const payload = { 
+      email: user.email, 
+      sub: user.id, 
+      role: user.role,
+      tenantId: user.tenantId, // ← NEW: Include tenantId in JWT
+      type: 'TENANT',          // ← NEW: Distinguish from SUPER_ADMIN
+    };
+
     return {
       access_token: this.jwtService.sign(payload),
     };
+  }
+
+  async changePassword(authenticatedUser: any, changePasswordDto: ChangePasswordDto) {
+    if (!authenticatedUser?.tenantId) {
+      throw new ForbiddenException('Password changes are only available for tenant users');
+    }
+
+    const tenantClient = await this.multiTenantPrisma.getTenantClient(authenticatedUser.tenantId);
+    await this.ensurePasswordChangedAtColumn(tenantClient);
+
+    let user = await tenantClient.user.findUnique({
+      where: { id: authenticatedUser.id },
+    });
+
+    if (!user && authenticatedUser.email) {
+      user = await tenantClient.user.findUnique({
+        where: { email: authenticatedUser.email },
+      });
+    }
+
+    if (!user) {
+      throw new NotFoundException('User not found');
+    }
+
+    const isCurrentValid = await bcrypt.compare(
+      changePasswordDto.currentPassword,
+      user.passwordHash,
+    );
+
+    if (!isCurrentValid) {
+      throw new UnauthorizedException('Current password is incorrect');
+    }
+
+    const hashedPassword = await bcrypt.hash(changePasswordDto.newPassword, 10);
+
+    await tenantClient.user.update({
+      where: { id: user.id },
+      data: {
+        passwordHash: hashedPassword,
+        passwordChangedAt: new Date(),
+      },
+    });
+
+    const encryptedPassword = this.passwordEncryptionService.encrypt(changePasswordDto.newPassword);
+
+    await this.masterPrisma.tenantUserPassword.upsert({
+      where: {
+        tenantId_userEmail: {
+          tenantId: authenticatedUser.tenantId,
+          userEmail: user.email,
+        },
+      },
+      create: {
+        tenantId: authenticatedUser.tenantId,
+        userEmail: user.email,
+        encryptedPassword,
+        lastUpdatedBy: 'TENANT',
+      },
+      update: {
+        encryptedPassword,
+        lastUpdatedBy: 'TENANT',
+        lastUpdatedAt: new Date(),
+      },
+    });
+
+    this.logger.log(`Tenant user ${user.email} changed password (tenant ${authenticatedUser.tenantId}).`);
+  }
+
+  private async resolveTenant(identifier: string) {
+    const tenantId = await this.tenantResolver.resolveToId(identifier);
+
+    if (!tenantId) {
+      return null;
+    }
+
+    return this.masterPrisma.tenant.findUnique({
+      where: { id: tenantId },
+      select: {
+        id: true,
+        isActive: true,
+        isSuspended: true,
+      },
+    });
+  }
+
+  private async ensurePasswordChangedAtColumn(tenantClient: PrismaClient) {
+    await tenantClient.$executeRawUnsafe(`
+      DO $$
+      BEGIN
+        IF NOT EXISTS (
+          SELECT 1
+          FROM information_schema.columns
+          WHERE table_name = 'users'
+            AND column_name = 'password_changed_at'
+        ) THEN
+          ALTER TABLE "users" ADD COLUMN "password_changed_at" TIMESTAMP(3);
+        END IF;
+      END;
+      $$;
+    `);
   }
 }

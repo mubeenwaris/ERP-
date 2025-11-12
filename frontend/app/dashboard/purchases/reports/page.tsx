@@ -1,6 +1,6 @@
 'use client'
 
-import { useState } from 'react'
+import { useMemo, useState } from 'react'
 import { useQuery } from '@tanstack/react-query'
 import { apiClient } from '@/lib/api-client'
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card'
@@ -93,6 +93,18 @@ export default function PurchaseReportsPage() {
   const [supplierId, setSupplierId] = useState('')
   const [productId, setProductId] = useState('')
   const [status, setStatus] = useState('')
+
+  const formatCurrency = useMemo(
+    () =>
+      (value: number | string | null | undefined) => {
+        const numericValue = Number(value ?? 0)
+        if (!Number.isFinite(numericValue)) {
+          return '$0.00'
+        }
+        return numericValue.toLocaleString('en-US', { style: 'currency', currency: 'USD' })
+      },
+    []
+  )
 
   // Fetch suppliers for filter
   const { data: suppliers } = useQuery({
@@ -274,7 +286,7 @@ export default function PurchaseReportsPage() {
               <div className="ml-4">
                 <p className="text-sm font-medium text-green-100">Total Value</p>
                 <p className="text-2xl font-semibold text-white">
-                  ${(reports?.summary?.totalValue || 0).toFixed(2)}
+                  {formatCurrency(reports?.summary?.totalValue)}
                 </p>
               </div>
             </div>
@@ -302,7 +314,7 @@ export default function PurchaseReportsPage() {
               <div className="ml-4">
                 <p className="text-sm font-medium text-orange-100">Avg Order Value</p>
                 <p className="text-2xl font-semibold text-white">
-                  ${(reports?.summary?.averageOrderValue || 0).toFixed(2)}
+                  {formatCurrency(reports?.summary?.averageOrderValue)}
                 </p>
               </div>
             </div>
@@ -333,7 +345,7 @@ export default function PurchaseReportsPage() {
                     </div>
                   </div>
                   <div className="text-right">
-                    <p className="text-white font-semibold">${product.totalValue.toFixed(2)}</p>
+                  <p className="text-white font-semibold">{formatCurrency(product.totalValue)}</p>
                     <p className="text-gray-400 text-sm">{product.totalQuantity} units</p>
                   </div>
                 </div>
@@ -364,7 +376,7 @@ export default function PurchaseReportsPage() {
                     </div>
                   </div>
                   <div className="text-right">
-                    <p className="text-white font-semibold">${supplier.totalValue.toFixed(2)}</p>
+                  <p className="text-white font-semibold">{formatCurrency(supplier.totalValue)}</p>
                     <p className="text-gray-400 text-sm">Total Value</p>
                   </div>
                 </div>
@@ -420,16 +432,16 @@ export default function PurchaseReportsPage() {
                       {order.orderNumber}
                     </TableCell>
                     <TableCell className="text-gray-300">
-                      {order.supplier.name}
+                    {order.supplier?.name || 'Unknown Supplier'}
                     </TableCell>
                     <TableCell className="text-gray-300">
-                      {format(new Date(order.orderDate), 'MMM dd, yyyy')}
+                    {order.orderDate ? format(new Date(order.orderDate), 'MMM dd, yyyy') : 'N/A'}
                     </TableCell>
                     <TableCell className="text-gray-300">
-                      {order.status}
+                    {order.status || 'N/A'}
                     </TableCell>
                     <TableCell className="text-white font-medium">
-                      ${order.totalAmount.toFixed(2)}
+                    {formatCurrency(order.totalAmount)}
                     </TableCell>
                   </TableRow>
                 ))}

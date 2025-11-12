@@ -1,9 +1,24 @@
 import { PartialType } from '@nestjs/swagger';
-import { CreatePurchaseOrderDto } from './create-purchase-order.dto';
+import { CreatePurchaseItemDto, CreatePurchaseOrderDto } from './create-purchase-order.dto';
 import { ApiProperty } from '@nestjs/swagger';
-import { IsOptional, IsEnum, IsNumber, Min } from 'class-validator';
+import { IsOptional, IsEnum, IsNumber, Min, IsArray, ValidateNested, IsUUID } from 'class-validator';
+import { Type } from 'class-transformer';
+
+export class UpdatePurchaseItemDto extends CreatePurchaseItemDto {
+  @ApiProperty({ example: 'uuid-of-purchase-item', required: false })
+  @IsOptional()
+  @IsUUID()
+  id?: string;
+}
 
 export class UpdatePurchaseOrderDto extends PartialType(CreatePurchaseOrderDto) {
+  @ApiProperty({ type: [UpdatePurchaseItemDto], required: false })
+  @IsOptional()
+  @IsArray()
+  @ValidateNested({ each: true })
+  @Type(() => UpdatePurchaseItemDto)
+  items?: UpdatePurchaseItemDto[];
+
   @ApiProperty({ 
     example: 'PENDING', 
     enum: ['PENDING', 'RECEIVED', 'PARTIAL', 'CANCELLED'],

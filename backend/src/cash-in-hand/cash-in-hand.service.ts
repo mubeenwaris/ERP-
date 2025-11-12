@@ -1,5 +1,5 @@
 import { Injectable, NotFoundException, BadRequestException, ForbiddenException } from '@nestjs/common';
-import { PrismaService } from '../prisma/prisma.service';
+import { Prisma, PrismaClient } from '@prisma/client';
 import { AuditService } from '../audit/audit.service';
 import { CreateCashInHandDto } from './dto/create-cash-in-hand.dto';
 import { UpdateCashCountDto } from './dto/update-cash-count.dto';
@@ -9,16 +9,23 @@ import { CashTransactionType, CashCountStatus } from '@prisma/client';
 
 @Injectable()
 export class CashInHandService {
-  constructor(
-    private prisma: PrismaService,
-    private auditService: AuditService,
-  ) {}
+  constructor(private auditService: AuditService) {}
+
+  private getPrisma(tenantClient?: PrismaClient | Prisma.TransactionClient): PrismaClient | Prisma.TransactionClient {
+    if (!tenantClient) {
+      throw new BadRequestException('Tenant context is required for cash-in-hand operations');
+    }
+
+    return tenantClient;
+  }
 
   /**
    * Get current cash balance for a location
    */
-  async getCurrentBalance(locationId: string): Promise<any> {
-    const location = await this.prisma.location.findUnique({
+  async getCurrentBalance(tenantClient: PrismaClient, locationId: string): Promise<any> {
+    const prisma = this.getPrisma(tenantClient);
+
+    const location = await prisma.location.findUnique({
       where: { id: locationId },
     });
 
@@ -43,7 +50,7 @@ export class CashInHandService {
     endOfToday.setHours(23, 59, 59, 999);
     
     // Query using UTC-normalized date for precise matching
-    const cashInHand = await this.prisma.cashInHand.findUnique({
+    const cashInHand = await prisma.cashInHand.findUnique({
       where: {
         locationId_date: {
           locationId,
@@ -94,7 +101,7 @@ export class CashInHandService {
                                todayUtc;
       
       // Get all transactions for today
-      const allCashTransactions = await this.getTransactionsByDateRange(locationId, todayLocal, endOfToday);
+      const allCashTransactions = await this.getTransactionsByDateRange(prisma, locationId, todayLocal, endOfToday);
       
       // Filter to only include transactions made AFTER the register was opened/reopened
       // Add a small buffer (1 second) to account for timing precision issues
@@ -110,7 +117,7 @@ export class CashInHandService {
       const yesterdayUtc = new Date(todayUtc);
       yesterdayUtc.setUTCDate(yesterdayUtc.getUTCDate() - 1);
       
-      const yesterdayRecord = await this.prisma.cashInHand.findUnique({
+      const yesterdayRecord = await prisma.cashInHand.findUnique({
         where: {
           locationId_date: {
             locationId,
@@ -124,7 +131,7 @@ export class CashInHandService {
       }
 
       // Calculate from today's transactions - use end of day to include all transactions today
-      const cashTransactions = await this.getTransactionsByDateRange(locationId, todayLocal, endOfToday);
+      const cashTransactions = await this.getTransactionsByDateRange(prisma, locationId, todayLocal, endOfToday);
       currentBalance = this.calculateBalanceFromTransactions(cashTransactions, openingBalance);
     }
 
@@ -141,7 +148,8 @@ export class CashInHandService {
   /**
    * Create or get cash in hand record for a date
    */
-  async createOrGetCashInHand(dto: CreateCashInHandDto, userId: string): Promise<any> {
+  async createOrGetCashInHand(tenantClient: PrismaClient, dto: CreateCashInHandDto, userId: string): Promise<any> {
+    const prisma = this.getPrisma(tenantClient);
     const { date, locationId, openingBalance } = dto;
 
     // Normalize date to UTC to avoid timezone issues
@@ -154,7 +162,7 @@ export class CashInHandService {
     ));
 
     // Validate location
-    const location = await this.prisma.location.findUnique({
+    const location = await prisma.location.findUnique({
       where: { id: locationId },
     });
 
@@ -163,7 +171,7 @@ export class CashInHandService {
     }
 
     // Check if record already exists - use the normalized UTC date
-    const existing = await this.prisma.cashInHand.findUnique({
+    const existing = await prisma.cashInHand.findUnique({
       where: {
         locationId_date: {
           locationId,
@@ -196,6 +204,7 @@ export class CashInHandService {
         // Check for cash transactions after approval (if any sales were made between approval and reopening)
         const approvalTime = existing.approvedAt || existing.countedAt || new Date(targetDate);
         const transactionsAfterApproval = await this.getTransactionsByDateRange(
+          prisma,
           locationId,
           approvalTime,
           new Date() // Current time
@@ -220,24 +229,13 @@ export class CashInHandService {
         }
 
         // Calculate opening balance for reopening
-        // If user provided amount, use it (adjusted for transactions after approval)
-        // Otherwise, use closing balance (also adjusted)
-        let newOpeningBalance: number;
-        if (openingBalance !== undefined) {
-          // User provided manual amount - treat it as current drawer amount
-          // If cash was collected while closed, the drawer at closing time had less
-          // So: Opening Balance = User's Current Amount - Cash Collected While Closed
-          newOpeningBalance = Number(openingBalance) - netCashFlowAfterApproval;
-        } else {
-          // User left empty - auto-use last closed amount
-          // If sales were made while closed, they ADDED money to the drawer
-          // So: Opening Balance = Last Closed Balance + Cash Collected While Closed
-          const closingBalance = existing.closingBalance 
-            ? Number(existing.closingBalance) 
+        const baseReopenAmount = openingBalance !== undefined
+          ? Number(openingBalance)
+          : existing.closingBalance
+            ? Number(existing.closingBalance)
             : Number(existing.openingBalance);
-          // ADD the cash flow (sales add money, refunds/payments remove money)
-          newOpeningBalance = closingBalance + netCashFlowAfterApproval;
-        }
+
+        const newOpeningBalance = baseReopenAmount + netCashFlowAfterApproval;
 
         // Ensure not negative (only warn, don't auto-correct to 0)
         // Negative balance could indicate a legitimate short or error
@@ -253,7 +251,7 @@ export class CashInHandService {
                       `Adjusted opening balance: ${newOpeningBalance.toFixed(2)}`);
         }
 
-        const reopened = await this.prisma.cashInHand.update({
+        const reopened = await prisma.cashInHand.update({
           where: {
             locationId_date: {
               locationId,
@@ -283,6 +281,7 @@ export class CashInHandService {
 
         // Log audit trail for reopening
         await this.auditService.log(
+          prisma,
           userId,
           'CashInHand',
           reopened.id,
@@ -317,6 +316,7 @@ export class CashInHandService {
     
     // Get all cash transactions that occurred before opening
     const existingTransactions = await this.getTransactionsByDateRange(
+      prisma,
       locationId,
       todayLocal,
       new Date() // Current time - transactions before now
@@ -342,53 +342,37 @@ export class CashInHandService {
     }
 
     // Determine opening balance for new record
-    let calculatedOpeningBalance = 0;
+    const baseOpeningBalance = openingBalance !== undefined
+      ? Number(openingBalance)
+      : await (async () => {
+          const yesterday = new Date(targetDate);
+          yesterday.setDate(yesterday.getDate() - 1);
 
-    if (openingBalance !== undefined) {
-      // User provided opening balance - adjust for existing transactions
-      // If user says they have $1000 now, but $500 was already collected from sales,
-      // then the true opening balance earlier was $500 (before those sales)
-      // So: Opening Balance = User's Amount - Cash Already Collected
-      calculatedOpeningBalance = openingBalance - netCashFlowBeforeOpen;
-    } else {
-      // Get yesterday's closing balance
-      const yesterday = new Date(targetDate);
-      yesterday.setDate(yesterday.getDate() - 1);
-      
-      const yesterdayRecord = await this.prisma.cashInHand.findUnique({
-        where: {
-          locationId_date: {
-            locationId,
-            date: yesterday,
-          },
-        },
-      });
+          const yesterdayRecord = await prisma.cashInHand.findUnique({
+            where: {
+              locationId_date: {
+                locationId,
+                date: yesterday,
+              },
+            },
+          });
 
-      if (yesterdayRecord && yesterdayRecord.closingBalance) {
-        calculatedOpeningBalance = Number(yesterdayRecord.closingBalance) - netCashFlowBeforeOpen;
-      } else {
-        // No yesterday record - start from 0, but adjust for existing transactions
-        calculatedOpeningBalance = -netCashFlowBeforeOpen;
-      }
-    }
+          if (yesterdayRecord && yesterdayRecord.closingBalance !== null) {
+            return Number(yesterdayRecord.closingBalance);
+          }
 
-    // Ensure opening balance is not negative (if user entered amount is less than collected cash)
-    // In this case, we set opening to 0 and the transactions will show the actual balance
-    if (calculatedOpeningBalance < 0 && netCashFlowBeforeOpen > 0) {
-      console.warn(`⚠️ Warning: Opening balance would be negative (${calculatedOpeningBalance}). ` +
-                   `This means ${netCashFlowBeforeOpen} was collected before opening. ` +
-                   `Setting opening balance to 0 and transactions will show actual balance.`);
-      calculatedOpeningBalance = 0;
-    }
+          return 0;
+        })();
 
-    // Log info about auto-adjustment if there were existing transactions
+    const calculatedOpeningBalance = baseOpeningBalance + netCashFlowBeforeOpen;
+
     if (netCashFlowBeforeOpen !== 0) {
       console.log(`ℹ️ Auto-adjusting opening balance: Found ${existingTransactions.length} cash transaction(s) ` +
                   `before opening register. Net cash flow: ${netCashFlowBeforeOpen > 0 ? '+' : ''}${netCashFlowBeforeOpen.toFixed(2)}. ` +
-                  `Adjusted opening balance: ${calculatedOpeningBalance.toFixed(2)}`);
+                  `Base opening: ${baseOpeningBalance.toFixed(2)}. Adjusted opening balance: ${calculatedOpeningBalance.toFixed(2)}`);
     }
 
-    const cashInHand = await this.prisma.cashInHand.create({
+    const cashInHand = await prisma.cashInHand.create({
       data: {
         date: targetDate, // Use UTC-normalized targetDate
         locationId,
@@ -406,6 +390,7 @@ export class CashInHandService {
 
     // Log audit trail
     await this.auditService.log(
+      prisma,
       userId,
       'CashInHand',
       cashInHand.id,
@@ -432,11 +417,13 @@ export class CashInHandService {
    * Update cash count
    */
   async updateCashCount(
+    tenantClient: PrismaClient,
     locationId: string,
     date: string,
     dto: UpdateCashCountDto,
     userId: string,
   ): Promise<any> {
+    const prisma = this.getPrisma(tenantClient);
     // Normalize date to UTC to avoid timezone issues (same as createOrGetCashInHand)
     const dateParts = date.split('-');
     const targetDate = new Date(Date.UTC(
@@ -445,7 +432,7 @@ export class CashInHandService {
       parseInt(dateParts[2])    // day
     ));
 
-    const cashInHand = await this.prisma.cashInHand.findUnique({
+    const cashInHand = await prisma.cashInHand.findUnique({
       where: {
         locationId_date: {
           locationId,
@@ -467,7 +454,7 @@ export class CashInHandService {
     startOfDay.setHours(0, 0, 0, 0);
     const endOfDay = new Date(date);
     endOfDay.setHours(23, 59, 59, 999);
-    const transactions = await this.getTransactionsByDateRange(locationId, startOfDay, endOfDay);
+    const transactions = await this.getTransactionsByDateRange(prisma, locationId, startOfDay, endOfDay);
     const expectedClosing = this.calculateBalanceFromTransactions(
       transactions,
       Number(cashInHand.openingBalance),
@@ -484,7 +471,7 @@ export class CashInHandService {
     const actualCount = dto.actualCount ?? null;
     const variance = actualCount !== null ? actualCount - expectedClosing : null;
 
-    const updated = await this.prisma.cashInHand.update({
+    const updated = await prisma.cashInHand.update({
       where: {
         locationId_date: {
           locationId,
@@ -510,6 +497,7 @@ export class CashInHandService {
 
     // Log audit trail
     await this.auditService.log(
+      prisma,
       userId,
       'CashInHand',
       cashInHand.id,
@@ -531,12 +519,14 @@ export class CashInHandService {
    * Approve cash count
    */
   async approveCashCount(
+    tenantClient: PrismaClient,
     locationId: string,
     date: string,
     dto: ApproveCashCountDto,
     userId: string,
     userRole: string,
   ): Promise<any> {
+    const prisma = this.getPrisma(tenantClient);
     // Check if user has ADMIN role
     if (userRole !== 'ADMIN') {
       throw new ForbiddenException('Only administrators can approve cash counts');
@@ -549,7 +539,7 @@ export class CashInHandService {
       parseInt(dateParts[2])    // day
     ));
 
-    const cashInHand = await this.prisma.cashInHand.findUnique({
+    const cashInHand = await prisma.cashInHand.findUnique({
       where: {
         locationId_date: {
           locationId,
@@ -573,7 +563,7 @@ export class CashInHandService {
       notes: cashInHand.notes,
     };
 
-    const updated = await this.prisma.cashInHand.update({
+    const updated = await prisma.cashInHand.update({
       where: {
         locationId_date: {
           locationId,
@@ -600,6 +590,7 @@ export class CashInHandService {
 
     // Log audit trail
     await this.auditService.log(
+      prisma,
       userId,
       'CashInHand',
       cashInHand.id,
@@ -619,11 +610,13 @@ export class CashInHandService {
    * Get cash transactions
    */
   async getTransactions(
+    tenantClient: PrismaClient,
     locationId?: string,
     startDate?: string,
     endDate?: string,
     type?: CashTransactionType,
   ): Promise<any[]> {
+    const prisma = this.getPrisma(tenantClient);
     const where: any = {};
 
     if (locationId) {
@@ -646,7 +639,7 @@ export class CashInHandService {
       where.type = type;
     }
 
-    return this.prisma.cashTransaction.findMany({
+    return prisma.cashTransaction.findMany({
       where,
       include: {
         processor: {
@@ -661,11 +654,12 @@ export class CashInHandService {
    * Get transactions by date range (internal helper)
    */
   private async getTransactionsByDateRange(
+    prisma: PrismaClient | Prisma.TransactionClient,
     locationId: string,
     startDate: Date,
     endDate: Date,
   ): Promise<any[]> {
-    return this.prisma.cashTransaction.findMany({
+    return prisma.cashTransaction.findMany({
       where: {
         locationId,
         transactionDate: {
@@ -680,9 +674,9 @@ export class CashInHandService {
   /**
    * Create cash transaction
    */
-  async createTransaction(dto: CreateCashTransactionDto, userId: string): Promise<any> {
+  async createTransaction(tenantClient: PrismaClient, dto: CreateCashTransactionDto, userId: string): Promise<any> {
     // Validate location
-    const location = await this.prisma.location.findUnique({
+    const location = await this.getPrisma(tenantClient).location.findUnique({
       where: { id: dto.locationId },
     });
 
@@ -692,7 +686,7 @@ export class CashInHandService {
 
     const transactionDate = dto.transactionDate ? new Date(dto.transactionDate) : new Date();
 
-    const transaction = await this.prisma.cashTransaction.create({
+    const transaction = await this.getPrisma(tenantClient).cashTransaction.create({
       data: {
         locationId: dto.locationId,
         type: dto.type,
@@ -712,6 +706,7 @@ export class CashInHandService {
 
     // Log audit trail
     await this.auditService.log(
+      tenantClient,
       userId,
       'CashTransaction',
       transaction.id,
@@ -757,7 +752,8 @@ export class CashInHandService {
   /**
    * Get cash in hand history
    */
-  async getHistory(locationId?: string, startDate?: string, endDate?: string): Promise<any[]> {
+  async getHistory(tenantClient: PrismaClient, locationId?: string, startDate?: string, endDate?: string): Promise<any[]> {
+    const prisma = this.getPrisma(tenantClient);
     const where: any = {};
 
     if (locationId) {
@@ -774,7 +770,7 @@ export class CashInHandService {
       }
     }
 
-    return this.prisma.cashInHand.findMany({
+    return prisma.cashInHand.findMany({
       where,
       include: {
         location: true,
@@ -792,7 +788,7 @@ export class CashInHandService {
   /**
    * Get cash summary report
    */
-  async getCashSummaryReport(locationId?: string, date?: string): Promise<any> {
+  async getCashSummaryReport(tenantClient: PrismaClient, locationId?: string, date?: string): Promise<any> {
     const targetDate = date ? new Date(date) : new Date();
     targetDate.setHours(0, 0, 0, 0);
 
@@ -804,7 +800,7 @@ export class CashInHandService {
       where.locationId = locationId;
     }
 
-    const cashRecords = await this.prisma.cashInHand.findMany({
+    const cashRecords = await tenantClient.cashInHand.findMany({
       where,
       include: {
         location: true,
@@ -817,7 +813,7 @@ export class CashInHandService {
       },
     });
 
-    const totalCashTransactions = await this.prisma.cashTransaction.aggregate({
+    const totalCashTransactions = await tenantClient.cashTransaction.aggregate({
       where: {
         locationId: locationId || undefined,
         transactionDate: {

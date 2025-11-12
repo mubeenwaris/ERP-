@@ -1,16 +1,23 @@
-import { Injectable, NotFoundException } from '@nestjs/common';
-import { PrismaService } from '../prisma/prisma.service';
+import { BadRequestException, Injectable, NotFoundException } from '@nestjs/common';
+import { PrismaClient } from '@prisma/client';
 import { LedgerQueryDto } from './dto/ledger-query.dto';
 
 @Injectable()
 export class SupplierLedgerService {
-  constructor(private prisma: PrismaService) {}
+  private getPrisma(tenantClient?: PrismaClient): PrismaClient {
+    if (!tenantClient) {
+      throw new BadRequestException('Tenant context is required for supplier ledger operations');
+    }
 
-  async getSupplierLedger(supplierId: string, queryDto: LedgerQueryDto) {
+    return tenantClient;
+  }
+
+  async getSupplierLedger(tenantClient: PrismaClient, supplierId: string, queryDto: LedgerQueryDto) {
+    const prisma = this.getPrisma(tenantClient);
     const { startDate, endDate } = queryDto;
 
     // Verify supplier exists
-    const supplier = await this.prisma.supplier.findUnique({
+    const supplier = await prisma.supplier.findUnique({
       where: { id: supplierId },
       select: {
         id: true,
@@ -33,7 +40,7 @@ export class SupplierLedgerService {
     }
 
     // Get all purchase orders
-    const purchaseOrders = await this.prisma.purchaseOrder.findMany({
+    const purchaseOrders = await prisma.purchaseOrder.findMany({
       where: {
         supplierId,
         ...(startDate || endDate ? {
@@ -58,7 +65,7 @@ export class SupplierLedgerService {
     });
 
     // Get all purchase returns
-    const purchaseReturns = await this.prisma.purchaseReturn.findMany({
+    const purchaseReturns = await prisma.purchaseReturn.findMany({
       where: {
         supplierId,
         ...(startDate || endDate ? {
@@ -82,7 +89,7 @@ export class SupplierLedgerService {
     });
 
     // Get all purchase payments
-    const purchasePayments = await this.prisma.purchasePayment.findMany({
+    const purchasePayments = await prisma.purchasePayment.findMany({
       where: {
         purchaseOrder: {
           supplierId,
@@ -213,8 +220,8 @@ export class SupplierLedgerService {
     };
   }
 
-  async exportToCsv(supplierId: string, queryDto: LedgerQueryDto): Promise<string> {
-    const ledger = await this.getSupplierLedger(supplierId, queryDto);
+  async exportToCsv(tenantClient: PrismaClient, supplierId: string, queryDto: LedgerQueryDto): Promise<string> {
+    const ledger = await this.getSupplierLedger(tenantClient, supplierId, queryDto);
     
     let csv = 'Date,Type,Reference,Description,Debit,Credit,Balance\n';
     
@@ -225,9 +232,9 @@ export class SupplierLedgerService {
     return csv;
   }
 
-  async exportToPdf(supplierId: string, queryDto: LedgerQueryDto): Promise<Buffer> {
+  async exportToPdf(tenantClient: PrismaClient, supplierId: string, queryDto: LedgerQueryDto): Promise<Buffer> {
     // This is a placeholder - you would implement actual PDF generation here
-    const ledger = await this.getSupplierLedger(supplierId, queryDto);
+    const ledger = await this.getSupplierLedger(tenantClient, supplierId, queryDto);
     const content = `Supplier Ledger - ${ledger.supplier.name}\n\nTotal Purchases: $${ledger.summary.totalPurchases.toFixed(2)}\nTotal Paid: $${ledger.summary.totalPaid.toFixed(2)}\nCurrent Balance: $${ledger.summary.currentBalance.toFixed(2)}\n`;
     return Buffer.from(content, 'utf-8');
   }

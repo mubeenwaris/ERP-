@@ -5,6 +5,8 @@ import { CreateUOMDto } from './dto/create-uom.dto';
 import { UpdateUOMDto } from './dto/update-uom.dto';
 import { JwtAuthGuard } from '../auth/guards/jwt-auth.guard';
 import { PaginationDto } from '../common/dto/pagination.dto';
+import { TenantClient } from '../common/decorators/tenant-client.decorator';
+import { PrismaClient } from '@prisma/client';
 
 @ApiTags('UOMs')
 @Controller('uoms')
@@ -18,23 +20,23 @@ export class UOMsController {
   @ApiResponse({ status: 201, description: 'UOM created successfully' })
   @ApiResponse({ status: 400, description: 'Bad request' })
   @ApiResponse({ status: 409, description: 'UOM with this symbol already exists' })
-  create(@Body() createUOMDto: CreateUOMDto) {
-    return this.uomsService.create(createUOMDto);
+  create(@TenantClient() tenantClient: PrismaClient, @Body() createUOMDto: CreateUOMDto) {
+    return this.uomsService.create(tenantClient, createUOMDto);
   }
 
   @Get()
   @ApiOperation({ summary: 'Get all UOMs' })
   @ApiResponse({ status: 200, description: 'UOMs retrieved successfully' })
-  findAll(@Query() paginationDto: PaginationDto) {
-    return this.uomsService.findAll(paginationDto);
+  findAll(@TenantClient() tenantClient: PrismaClient, @Query() paginationDto: PaginationDto) {
+    return this.uomsService.findAll(tenantClient, paginationDto);
   }
 
   @Get(':id')
   @ApiOperation({ summary: 'Get UOM by ID' })
   @ApiResponse({ status: 200, description: 'UOM retrieved successfully' })
   @ApiResponse({ status: 404, description: 'UOM not found' })
-  findOne(@Param('id') id: string) {
-    return this.uomsService.findOne(id);
+  findOne(@TenantClient() tenantClient: PrismaClient, @Param('id') id: string) {
+    return this.uomsService.findOne(tenantClient, id);
   }
 
   @Patch(':id')
@@ -42,8 +44,12 @@ export class UOMsController {
   @ApiResponse({ status: 200, description: 'UOM updated successfully' })
   @ApiResponse({ status: 404, description: 'UOM not found' })
   @ApiResponse({ status: 409, description: 'UOM with this symbol already exists' })
-  update(@Param('id') id: string, @Body() updateUOMDto: UpdateUOMDto) {
-    return this.uomsService.update(id, updateUOMDto);
+  update(
+    @TenantClient() tenantClient: PrismaClient,
+    @Param('id') id: string,
+    @Body() updateUOMDto: UpdateUOMDto,
+  ) {
+    return this.uomsService.update(tenantClient, id, updateUOMDto);
   }
 
   @Delete(':id')
@@ -51,8 +57,8 @@ export class UOMsController {
   @ApiResponse({ status: 200, description: 'UOM deleted successfully' })
   @ApiResponse({ status: 404, description: 'UOM not found' })
   @ApiResponse({ status: 409, description: 'Cannot delete UOM that is being used by products' })
-  remove(@Param('id') id: string) {
-    return this.uomsService.remove(id);
+  remove(@TenantClient() tenantClient: PrismaClient, @Param('id') id: string) {
+    return this.uomsService.remove(tenantClient, id);
   }
 
   @Delete('bulk')
@@ -60,15 +66,18 @@ export class UOMsController {
   @ApiResponse({ status: 200, description: 'UOMs deleted successfully' })
   @ApiResponse({ status: 400, description: 'Bad request' })
   @ApiResponse({ status: 409, description: 'Some UOMs cannot be deleted' })
-  bulkDelete(@Body() bulkDeleteDto: { ids: string[] }) {
-    return this.uomsService.bulkDelete(bulkDeleteDto.ids);
+  bulkDelete(
+    @TenantClient() tenantClient: PrismaClient,
+    @Body() bulkDeleteDto: { ids: string[] },
+  ) {
+    return this.uomsService.bulkDelete(tenantClient, bulkDeleteDto.ids);
   }
 
   @Patch(':id/toggle-active')
   @ApiOperation({ summary: 'Toggle UOM active status' })
   @ApiResponse({ status: 200, description: 'UOM status toggled successfully' })
   @ApiResponse({ status: 404, description: 'UOM not found' })
-  toggleActive(@Param('id') id: string) {
-    return this.uomsService.toggleActive(id);
+  toggleActive(@TenantClient() tenantClient: PrismaClient, @Param('id') id: string) {
+    return this.uomsService.toggleActive(tenantClient, id);
   }
 }

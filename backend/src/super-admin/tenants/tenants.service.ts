@@ -1,0 +1,721 @@
+import { Injectable, NotFoundException, ConflictException, BadRequestException, Logger } from '@nestjs/common';
+import { MasterPrismaService } from '../../master-prisma/master-prisma.service';
+import { EncryptionService } from '../../prisma/encryption.service';
+import { TenantProvisioningService } from './tenant-provisioning.service';
+import { CreateTenantDto } from './dto/create-tenant.dto';
+import { UpdateTenantDto } from './dto/update-tenant.dto';
+import { TenantFiltersDto } from './dto/tenant-filters.dto';
+import { SubscriptionType } from '../../../prisma/generated/master-client';
+import { Prisma, PrismaClient } from '@prisma/client';
+import { MultiTenantPrismaService } from '../../prisma/multi-tenant-prisma.service';
+import { ShortIdService } from '../../common/services/short-id.service';
+import { PasswordEncryptionService } from '../../common/services/password-encryption.service';
+import { TenantResolverService } from '../../common/services/tenant-resolver.service';
+import * as bcrypt from 'bcrypt';
+
+@Injectable()
+export class TenantsService {
+  private readonly logger = new Logger(TenantsService.name);
+
+  constructor(
+    private masterPrisma: MasterPrismaService,
+    private encryptionService: EncryptionService,
+    private tenantProvisioningService: TenantProvisioningService,
+    private multiTenantPrisma: MultiTenantPrismaService,
+    private shortIdService: ShortIdService,
+    private passwordEncryptionService: PasswordEncryptionService,
+    private tenantResolver: TenantResolverService,
+  ) {}
+
+  private async ensurePasswordChangedAtColumn(tenantClient: PrismaClient) {
+    await tenantClient.$executeRawUnsafe(`
+      DO $$
+      BEGIN
+        IF NOT EXISTS (
+          SELECT 1
+          FROM information_schema.columns
+          WHERE table_name = 'users'
+            AND column_name = 'password_changed_at'
+        ) THEN
+          ALTER TABLE "users" ADD COLUMN "password_changed_at" TIMESTAMP(3);
+        END IF;
+      END;
+      $$;
+    `);
+  }
+
+  async create(createTenantDto: CreateTenantDto) {
+    this.logger.log(`Creating tenant: ${createTenantDto.name}`);
+
+    // Check if email already exists
+    const existingByEmail = await this.masterPrisma.tenant.findUnique({
+      where: { email: createTenantDto.email },
+    });
+
+    if (existingByEmail) {
+      throw new ConflictException('Tenant with this email already exists');
+    }
+
+    // Check if subdomain already exists (if provided and not empty)
+    const subdomainToCheck = createTenantDto.subdomain && createTenantDto.subdomain.trim() !== '' 
+      ? createTenantDto.subdomain.trim() 
+      : null;
+    
+    if (subdomainToCheck) {
+      const existingBySubdomain = await this.masterPrisma.tenant.findUnique({
+        where: { subdomain: subdomainToCheck },
+      });
+
+      if (existingBySubdomain) {
+        throw new ConflictException('Tenant with this subdomain already exists');
+      }
+    }
+
+    // Validate and test database connection
+    this.logger.log('Validating database connection...');
+    const connectionValidation = await this.tenantProvisioningService.validateAndTestConnection(
+      createTenantDto.databaseUrl
+    );
+
+    if (!connectionValidation.valid) {
+      throw new BadRequestException(connectionValidation.message);
+    }
+
+    // Extract database name from connection string for reference
+    // Format: postgresql://user:pass@host:port/database?schema=public
+    const dbUrlMatch = createTenantDto.databaseUrl.match(/\/\/(?:[^:]+:[^@]+@)?[^\/]+\/([^?]+)/);
+    const databaseName = dbUrlMatch ? dbUrlMatch[1] : `tenant_${Date.now()}_${Math.random().toString(36).substring(2, 9)}`;
+
+    // Provision tenant database (migrations, seeding, admin user)
+    this.logger.log('Provisioning tenant database...');
+    let encryptedDatabaseUrl: string;
+    
+    try {
+      const provisioningResult = await this.tenantProvisioningService.provisionTenant(
+        createTenantDto.databaseUrl,
+        createTenantDto.adminEmail,
+        createTenantDto.adminPassword,
+      );
+      encryptedDatabaseUrl = provisioningResult.encryptedUrl;
+      this.logger.log('✅ Tenant database provisioned successfully');
+    } catch (error: any) {
+      this.logger.error(`❌ Provisioning failed: ${error.message}`);
+      throw new BadRequestException(`Failed to provision tenant database: ${error.message}`);
+    }
+
+    // Convert empty subdomain string to null (to avoid unique constraint violation)
+    const subdomain = createTenantDto.subdomain && createTenantDto.subdomain.trim() !== '' 
+      ? createTenantDto.subdomain.trim() 
+      : null;
+
+    const MAX_SHORT_ID_ATTEMPTS = 5;
+
+    for (let attempt = 0; attempt < MAX_SHORT_ID_ATTEMPTS; attempt += 1) {
+      const shortTenantId = await this.shortIdService.generateUnique(async (candidate) => {
+        const count = await this.masterPrisma.tenant.count({
+          where: { shortTenantId: candidate },
+        });
+        return count > 0;
+      });
+
+      try {
+        const tenant = await this.masterPrisma.tenant.create({
+          data: {
+            name: createTenantDto.name,
+            email: createTenantDto.email,
+            phone: createTenantDto.phone || null,
+            address: createTenantDto.address || null,
+            subdomain, // Use null instead of empty string
+            shortTenantId,
+            databaseName,
+            databaseUrl: encryptedDatabaseUrl, // Store encrypted connection string
+            subscriptionType: createTenantDto.subscriptionType,
+            subscriptionStartDate: new Date(createTenantDto.subscriptionStartDate),
+            subscriptionEndDate: createTenantDto.subscriptionEndDate
+              ? new Date(createTenantDto.subscriptionEndDate)
+              : null,
+            isActive: true,
+            isSuspended: false,
+          },
+          include: {
+            subscriptions: {
+              orderBy: { createdAt: 'desc' },
+              take: 1,
+            },
+            _count: {
+              select: {
+                subscriptions: true,
+                tenantMigrations: true,
+              },
+            },
+          },
+        });
+
+        this.logger.log(
+          `✅ Tenant created successfully: ${tenant.id} (${tenant.shortTenantId}) - ${tenant.name}`,
+        );
+
+        // Store encrypted admin password for super admin access
+        if (createTenantDto.adminEmail && createTenantDto.adminPassword) {
+          const encryptedPassword =
+            this.passwordEncryptionService.encrypt(createTenantDto.adminPassword);
+
+          await this.masterPrisma.tenantUserPassword.upsert({
+            where: {
+              tenantId_userEmail: {
+                tenantId: tenant.id,
+                userEmail: createTenantDto.adminEmail,
+              },
+            },
+            create: {
+              tenantId: tenant.id,
+              userEmail: createTenantDto.adminEmail,
+              encryptedPassword,
+              lastUpdatedBy: 'SUPER_ADMIN',
+            },
+            update: {
+              encryptedPassword,
+              lastUpdatedBy: 'SUPER_ADMIN',
+              lastUpdatedAt: new Date(),
+            },
+          });
+        }
+
+        return tenant;
+      } catch (error: any) {
+        if (this.isShortTenantIdConflict(error) && attempt < MAX_SHORT_ID_ATTEMPTS - 1) {
+          this.logger.warn(
+            `Collision detected for shortTenantId=${shortTenantId}, retrying... (attempt ${
+              attempt + 1
+            })`,
+          );
+          continue;
+        }
+
+        this.logger.error(`❌ Failed to create tenant record: ${error.message}`);
+        // Note: Database is already provisioned, but tenant record creation failed
+        // In production, you might want to rollback provisioning or handle this differently
+        throw new BadRequestException(`Failed to create tenant record: ${error.message}`);
+      }
+    }
+
+    throw new BadRequestException(
+      'Failed to generate a unique short tenant ID. Please try again.',
+    );
+  }
+
+  async getTenantUserPassword(tenantIdentifier: string, userEmail: string) {
+    const tenantId = await this.resolveTenantIdentifier(tenantIdentifier);
+
+    const passwordRecord = await this.masterPrisma.tenantUserPassword.findUnique({
+      where: {
+        tenantId_userEmail: {
+          tenantId,
+          userEmail,
+        },
+      },
+    });
+
+    if (!passwordRecord) {
+      throw new NotFoundException('Password record not found for this user');
+    }
+
+    return {
+      password: this.passwordEncryptionService.decrypt(passwordRecord.encryptedPassword),
+      lastUpdatedBy: passwordRecord.lastUpdatedBy,
+      lastUpdatedAt: passwordRecord.lastUpdatedAt,
+    };
+  }
+
+  async updateTenantUserPassword(
+    tenantIdentifier: string,
+    userEmail: string,
+    newPassword: string,
+    updatedBy: 'SUPER_ADMIN' | 'TENANT' = 'SUPER_ADMIN',
+  ) {
+    const tenantId = await this.resolveTenantIdentifier(tenantIdentifier);
+
+    const tenantClient = await this.multiTenantPrisma.getTenantClient(tenantId);
+    await this.ensurePasswordChangedAtColumn(tenantClient);
+
+    const user = await tenantClient.user.findUnique({
+      where: { email: userEmail },
+    });
+
+    if (!user) {
+      throw new NotFoundException('User not found in tenant database');
+    }
+
+    const hashedPassword = await bcrypt.hash(newPassword, 10);
+
+    await tenantClient.user.update({
+      where: { id: user.id },
+      data: {
+        passwordHash: hashedPassword,
+        passwordChangedAt: new Date(),
+      },
+    });
+
+    const encryptedPassword = this.passwordEncryptionService.encrypt(newPassword);
+
+    await this.masterPrisma.tenantUserPassword.upsert({
+      where: {
+        tenantId_userEmail: {
+          tenantId,
+          userEmail,
+        },
+      },
+      create: {
+        tenantId,
+        userEmail,
+        encryptedPassword,
+        lastUpdatedBy: updatedBy,
+      },
+      update: {
+        encryptedPassword,
+        lastUpdatedBy: updatedBy,
+        lastUpdatedAt: new Date(),
+      },
+    });
+  }
+
+  private isShortTenantIdConflict(error: unknown): boolean {
+    if (!(error instanceof Prisma.PrismaClientKnownRequestError)) {
+      return false;
+    }
+
+    if (error.code !== 'P2002') {
+      return false;
+    }
+
+    const target = error.meta?.target;
+
+    if (Array.isArray(target)) {
+      return target.some((value) =>
+        typeof value === 'string'
+          ? value.includes('shortTenantId') || value.includes('short_tenant_id')
+          : false,
+      );
+    }
+
+    if (typeof target === 'string') {
+      return target.includes('shortTenantId') || target.includes('short_tenant_id');
+    }
+
+    return false;
+  }
+
+  private async resolveTenantIdentifier(identifier: string): Promise<string> {
+    const tenantId = await this.tenantResolver.resolveToId(identifier);
+
+    if (!tenantId) {
+      throw new NotFoundException('Tenant not found');
+    }
+
+    return tenantId;
+  }
+
+  async findAll(params: { page?: number; limit?: number } & TenantFiltersDto) {
+    try {
+      const { page, limit, search, isActive, isSuspended, subscriptionType } = params;
+      
+      const shouldPaginate = page !== undefined || limit !== undefined;
+      const finalPage = shouldPaginate ? (page ?? 1) : undefined;
+      const finalLimit = shouldPaginate ? (limit ?? 100) : undefined;
+      const skip = finalLimit !== undefined && finalPage !== undefined ? (finalPage - 1) * finalLimit : undefined;
+
+      const where: any = { deletedAt: null };
+
+      if (search) {
+        where.OR = [
+          { name: { contains: search, mode: 'insensitive' } },
+          { email: { contains: search, mode: 'insensitive' } },
+        ];
+      }
+
+      if (isActive !== undefined) {
+        where.isActive = isActive;
+      }
+
+      if (isSuspended !== undefined) {
+        where.isSuspended = isSuspended;
+      }
+
+      if (subscriptionType) {
+        where.subscriptionType = subscriptionType;
+      }
+
+      this.logger.debug(`Finding tenants with params: ${JSON.stringify({ page: finalPage, limit: finalLimit, where })}`);
+
+      const [tenants, total] = await Promise.all([
+        this.masterPrisma.tenant.findMany({
+          where,
+          orderBy: { createdAt: 'desc' },
+          skip: skip ?? undefined,
+          take: finalLimit ?? undefined,
+          include: {
+            subscriptions: {
+              orderBy: { createdAt: 'desc' },
+              take: 1,
+            },
+            _count: {
+              select: {
+                subscriptions: true,
+                tenantMigrations: true,
+              },
+            },
+          },
+        }),
+        this.masterPrisma.tenant.count({ where }),
+      ]);
+
+      this.logger.log(`Found ${tenants.length} tenants (total: ${total})`);
+
+      return {
+        data: tenants,
+        meta: {
+          page: finalPage,
+          limit: finalLimit,
+          total,
+          totalPages: finalLimit ? Math.ceil(total / finalLimit) : 1,
+        },
+      };
+    } catch (error: any) {
+      this.logger.error(`Error in findAll: ${error.message}`, error.stack);
+      throw error;
+    }
+  }
+
+  async findDeleted(params: { page?: number; limit?: number }) {
+    const { page, limit } = params || {};
+    const shouldPaginate = page !== undefined || limit !== undefined;
+    const finalPage = shouldPaginate ? (page ?? 1) : undefined;
+    const finalLimit = shouldPaginate ? (limit ?? 100) : undefined;
+    const skip = finalLimit !== undefined && finalPage !== undefined ? (finalPage - 1) * finalLimit : undefined;
+
+    const where = { deletedAt: { not: null } as any };
+
+    const [tenants, total] = await Promise.all([
+      this.masterPrisma.tenant.findMany({
+        where,
+        orderBy: { deletedAt: 'desc' },
+        skip: skip ?? undefined,
+        take: finalLimit ?? undefined,
+      }),
+      this.masterPrisma.tenant.count({ where }),
+    ]);
+
+    return {
+      data: tenants,
+      meta: {
+        page: finalPage,
+        limit: finalLimit,
+        total,
+        totalPages: finalLimit ? Math.ceil(total / finalLimit) : 1,
+      },
+    };
+  }
+
+  async findOne(id: string) {
+    const tenant = await this.masterPrisma.tenant.findUnique({
+      where: { id },
+      include: {
+        subscriptions: {
+          orderBy: { createdAt: 'desc' },
+          include: {
+            payments: {
+              orderBy: { paymentDate: 'desc' },
+            },
+          },
+        },
+        tenantMigrations: {
+          orderBy: { createdAt: 'desc' },
+          take: 10,
+        },
+        _count: {
+          select: {
+            subscriptions: true,
+            tenantMigrations: true,
+          },
+        },
+      },
+    });
+
+    if (!tenant) {
+      throw new NotFoundException('Tenant not found');
+    }
+
+    // Enrich with decrypted DB URL and current admin email for super admin view
+    let databaseUrlDecrypted: string | null = null;
+    try {
+      databaseUrlDecrypted = this.encryptionService.decrypt(tenant.databaseUrl as any);
+    } catch {
+      databaseUrlDecrypted = (tenant as any).databaseUrl;
+    }
+
+    let adminEmail: string | null = null;
+    try {
+      const tenantClient = await this.multiTenantPrisma.getTenantClient(tenant.id);
+      const adminUser = await tenantClient.user.findFirst({
+        where: { role: 'ADMIN' },
+        orderBy: { createdAt: 'asc' },
+        select: { email: true },
+      });
+      adminEmail = adminUser?.email ?? null;
+    } catch (e) {
+      // ignore lookup errors; still return tenant
+      adminEmail = null;
+    }
+
+    return {
+      ...tenant,
+      databaseUrlDecrypted,
+      adminEmail,
+    };
+  }
+
+  async update(id: string, updateTenantDto: UpdateTenantDto) {
+    await this.findOne(id); // Verify tenant exists
+
+    // Check for email conflicts
+    if (updateTenantDto.email) {
+      const existing = await this.masterPrisma.tenant.findFirst({
+        where: {
+          email: updateTenantDto.email,
+          id: { not: id },
+        },
+      });
+
+      if (existing) {
+        throw new ConflictException('Tenant with this email already exists');
+      }
+    }
+
+    // Check for subdomain conflicts (only if subdomain is provided and not empty)
+    const subdomainToCheck = updateTenantDto.subdomain && updateTenantDto.subdomain.trim() !== '' 
+      ? updateTenantDto.subdomain.trim() 
+      : null;
+    
+    if (subdomainToCheck) {
+      const existing = await this.masterPrisma.tenant.findFirst({
+        where: {
+          subdomain: subdomainToCheck,
+          id: { not: id },
+        },
+      });
+
+      if (existing) {
+        throw new ConflictException('Tenant with this subdomain already exists');
+      }
+    }
+
+    const updateData: any = {};
+
+    if (updateTenantDto.name !== undefined) updateData.name = updateTenantDto.name;
+    if (updateTenantDto.email !== undefined) updateData.email = updateTenantDto.email;
+    if (updateTenantDto.phone !== undefined) updateData.phone = updateTenantDto.phone;
+    if (updateTenantDto.address !== undefined) updateData.address = updateTenantDto.address;
+    if (updateTenantDto.subdomain !== undefined) {
+      // Convert empty subdomain string to null (to avoid unique constraint violation)
+      updateData.subdomain = updateTenantDto.subdomain && updateTenantDto.subdomain.trim() !== '' 
+        ? updateTenantDto.subdomain.trim() 
+        : null;
+    }
+    if (updateTenantDto.isActive !== undefined) updateData.isActive = updateTenantDto.isActive;
+    if (updateTenantDto.isSuspended !== undefined) updateData.isSuspended = updateTenantDto.isSuspended;
+    if (updateTenantDto.suspensionReason !== undefined) updateData.suspensionReason = updateTenantDto.suspensionReason;
+    if (updateTenantDto.subscriptionType !== undefined) updateData.subscriptionType = updateTenantDto.subscriptionType;
+    if (updateTenantDto.subscriptionStartDate !== undefined) {
+      updateData.subscriptionStartDate = new Date(updateTenantDto.subscriptionStartDate);
+    }
+    if (updateTenantDto.subscriptionEndDate !== undefined) {
+      updateData.subscriptionEndDate = updateTenantDto.subscriptionEndDate 
+        ? new Date(updateTenantDto.subscriptionEndDate) 
+        : null;
+    }
+
+    // If databaseUrl is provided, validate, test, and encrypt
+    let updatedDatabaseUrlEncrypted: string | null = null;
+    if (updateTenantDto.databaseUrl && updateTenantDto.databaseUrl.trim() !== '') {
+      const validation = await this.tenantProvisioningService.validateAndTestConnection(updateTenantDto.databaseUrl);
+      if (!validation.valid) {
+        throw new BadRequestException(validation.message || 'Invalid database connection string');
+      }
+
+      // Extract database name
+      const dbUrlMatch = updateTenantDto.databaseUrl.match(/\/\/(?:[^:]+:[^@]+@)?[^\/]+\/([^?]+)/);
+      const databaseName = dbUrlMatch ? dbUrlMatch[1] : undefined;
+      if (databaseName) updateData.databaseName = databaseName;
+
+      updatedDatabaseUrlEncrypted = this.encryptionService.encrypt(updateTenantDto.databaseUrl);
+      updateData.databaseUrl = updatedDatabaseUrlEncrypted;
+    }
+
+    const updatedTenant = await this.masterPrisma.tenant.update({
+      where: { id },
+      data: updateData,
+      include: {
+        subscriptions: {
+          orderBy: { createdAt: 'desc' },
+          take: 1,
+        },
+      },
+    });
+
+    // If DB connection changed, disconnect cached tenant client
+    if (updatedDatabaseUrlEncrypted) {
+      await this.multiTenantPrisma.disconnectTenant(id).catch(() => {});
+    }
+
+    // If adminEmail/password provided, connect to the tenant DB and update admin user
+    if (updateTenantDto.adminEmail || updateTenantDto.adminPassword) {
+      // Determine connection string: use newly provided one if any; otherwise decrypt current
+      let dbUrlToUse: string;
+      if (updateTenantDto.databaseUrl && updateTenantDto.databaseUrl.trim() !== '') {
+        dbUrlToUse = updateTenantDto.databaseUrl;
+      } else {
+        try {
+          dbUrlToUse = this.encryptionService.decrypt(updatedTenant.databaseUrl as any);
+        } catch {
+          dbUrlToUse = (updatedTenant as any).databaseUrl;
+        }
+      }
+
+      const tenantClient = new PrismaClient({
+        datasources: { db: { url: dbUrlToUse } },
+      });
+
+      try {
+        await tenantClient.$connect();
+        const userData: any = {};
+        if (updateTenantDto.adminEmail) userData.email = updateTenantDto.adminEmail;
+        if (updateTenantDto.adminPassword) {
+          userData.passwordHash = await bcrypt.hash(updateTenantDto.adminPassword, 10);
+        }
+
+        if (Object.keys(userData).length > 0) {
+          const result = await tenantClient.user.updateMany({
+            where: { role: 'ADMIN' },
+            data: userData,
+          });
+
+          // If nothing updated and both provided, create an admin user
+          if (result.count === 0 && updateTenantDto.adminEmail && updateTenantDto.adminPassword) {
+            await tenantClient.user.create({
+              data: {
+                name: 'Admin User',
+                email: updateTenantDto.adminEmail,
+                passwordHash: userData.passwordHash,
+                role: 'ADMIN',
+              },
+            });
+          }
+        }
+      } finally {
+        await tenantClient.$disconnect().catch(() => {});
+      }
+    }
+
+    return updatedTenant;
+  }
+
+  async remove(id: string) {
+    await this.findOne(id); // Verify tenant exists
+
+    // Soft delete
+    return this.masterPrisma.tenant.update({
+      where: { id },
+      data: { deletedAt: new Date(), isActive: false },
+    });
+  }
+
+  async restoreTenant(id: string) {
+    // Ensure exists (even if deleted)
+    const tenant = await this.masterPrisma.tenant.findUnique({
+      where: { id },
+      select: { id: true },
+    });
+    if (!tenant) {
+      throw new NotFoundException('Tenant not found');
+    }
+
+    return this.masterPrisma.tenant.update({
+      where: { id },
+      data: { deletedAt: null, isActive: true },
+    });
+  }
+
+  async suspend(id: string, reason?: string) {
+    const tenant = await this.findOne(id);
+    
+    return this.masterPrisma.tenant.update({
+      where: { id },
+      data: {
+        isSuspended: true,
+        suspensionReason: reason || 'Suspended by super admin',
+      },
+    });
+  }
+
+  async unsuspend(id: string) {
+    const tenant = await this.findOne(id);
+    
+    return this.masterPrisma.tenant.update({
+      where: { id },
+      data: {
+        isSuspended: false,
+        suspensionReason: null,
+      },
+    });
+  }
+
+  /**
+   * Hard delete a tenant:
+   * - Wipes the tenant database by dropping and recreating the public schema
+   * - Removes the tenant record from the master database (cascades to subscriptions/payments/migrations)
+   */
+  async permanentDelete(id: string) {
+    // Get tenant and its connection string
+    const tenant = await this.masterPrisma.tenant.findUnique({
+      where: { id },
+      select: { id: true, databaseUrl: true },
+    });
+
+    if (!tenant) {
+      throw new NotFoundException('Tenant not found');
+    }
+
+    // Decrypt or fallback to plaintext
+    let databaseUrl: string;
+    try {
+      databaseUrl = this.encryptionService.decrypt(tenant.databaseUrl);
+    } catch {
+      databaseUrl = tenant.databaseUrl;
+    }
+
+    // Connect to tenant DB and wipe all data by dropping and recreating schema
+    const tenantClient = new PrismaClient({
+      datasources: { db: { url: databaseUrl } },
+    });
+
+    try {
+      await tenantClient.$connect();
+      // Drop and recreate schema to ensure a full wipe
+      await tenantClient.$executeRawUnsafe('DROP SCHEMA IF EXISTS public CASCADE');
+      await tenantClient.$executeRawUnsafe('CREATE SCHEMA public');
+    } catch (error: any) {
+      this.logger.error(`Failed to wipe tenant DB for ${id}: ${error.message}`);
+      throw new BadRequestException(`Failed to wipe tenant database: ${error.message}`);
+    } finally {
+      await tenantClient.$disconnect().catch(() => {});
+    }
+
+    // Delete tenant from master DB (cascades will remove related rows)
+    await this.masterPrisma.tenant.delete({
+      where: { id },
+    });
+
+    return { success: true };
+  }
+}
+

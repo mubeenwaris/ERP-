@@ -2,6 +2,8 @@ import { Controller, Get, Query, UseGuards } from '@nestjs/common';
 import { ApiTags, ApiOperation, ApiResponse, ApiBearerAuth, ApiQuery } from '@nestjs/swagger';
 import { AuditService } from './audit.service';
 import { JwtAuthGuard } from '../auth/guards/jwt-auth.guard';
+import { TenantClient } from '../common/decorators/tenant-client.decorator';
+import { PrismaClient } from '@prisma/client';
 
 @ApiTags('Audit Logs')
 @Controller('audit-logs')
@@ -19,6 +21,7 @@ export class AuditController {
   @ApiQuery({ name: 'limit', required: false, description: 'Number of records to return', type: Number })
   @ApiQuery({ name: 'offset', required: false, description: 'Number of records to skip', type: Number })
   findAll(
+    @TenantClient() tenantClient: PrismaClient,
     @Query('userId') userId?: string,
     @Query('entityName') entityName?: string,
     @Query('action') action?: string,
@@ -27,13 +30,13 @@ export class AuditController {
   ) {
     const limitNum = limit ? parseInt(limit, 10) : 100;
     const offsetNum = offset ? parseInt(offset, 10) : 0;
-    return this.auditService.findAll(userId, entityName, action, limitNum, offsetNum);
+    return this.auditService.findAll(tenantClient, userId, entityName, action, limitNum, offsetNum);
   }
 
   @Get('summary')
   @ApiOperation({ summary: 'Get audit summary' })
   @ApiResponse({ status: 200, description: 'Audit summary retrieved successfully' })
-  getSummary() {
-    return this.auditService.getAuditSummary();
+  getSummary(@TenantClient() tenantClient: PrismaClient) {
+    return this.auditService.getAuditSummary(tenantClient);
   }
 }

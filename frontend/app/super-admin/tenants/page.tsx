@@ -1,0 +1,1145 @@
+'use client'
+
+import { useState } from 'react'
+import { useRouter } from 'next/navigation'
+import { Plus, Search, Edit, Trash2, Eye, EyeOff, Users, Mail, Phone, MapPin, Shield, AlertTriangle, CheckCircle, XCircle, Ban, Unlock, Database, User, Copy, Check, Power, PowerOff, Loader2, CalendarDays, Info } from 'lucide-react'
+import { Button } from '@/components/ui/button'
+import { Input } from '@/components/ui/input'
+import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card'
+import { Badge } from '@/components/ui/badge'
+import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogTrigger, DialogDescription, DialogFooter } from '@/components/ui/dialog'
+import { Label } from '@/components/ui/label'
+import { Textarea } from '@/components/ui/textarea'
+import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@/components/ui/table'
+import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select'
+import { useTenants, useTenant, useCreateTenant, useUpdateTenant, useDeleteTenant, useSuspendTenant, useUnsuspendTenant, useToggleTenantActive, Tenant, CreateTenantDto, UpdateTenantDto, useHardDeleteTenant, useTenantUserPassword } from '@/hooks/useSuperAdmin'
+import { Checkbox } from '@/components/ui/checkbox'
+import { format } from 'date-fns'
+import { toast } from 'react-hot-toast'
+
+export default function TenantsPage() {
+  const router = useRouter()
+  const [searchTerm, setSearchTerm] = useState('')
+  const [statusFilter, setStatusFilter] = useState<'all' | 'active' | 'suspended' | 'inactive'>('all')
+  const [subscriptionFilter, setSubscriptionFilter] = useState<string>('all')
+  const [currentPage, setCurrentPage] = useState(1)
+  const [showAddDialog, setShowAddDialog] = useState(false)
+  const [showEditDialog, setShowEditDialog] = useState(false)
+  const [showDetailsDialog, setShowDetailsDialog] = useState(false)
+  const [selectedTenant, setSelectedTenant] = useState<Tenant | null>(null)
+  const [showAdminPassword, setShowAdminPassword] = useState(false)
+  const [showStoredAdminPassword, setShowStoredAdminPassword] = useState(false)
+  const [copiedTenantIdentifier, setCopiedTenantIdentifier] = useState<string | null>(null)
+  const [copiedAdminPassword, setCopiedAdminPassword] = useState(false)
+  const [togglingTenantId, setTogglingTenantId] = useState<string | null>(null)
+  const [confirmSoftDeleteId, setConfirmSoftDeleteId] = useState<string | null>(null)
+  const [confirmHardDelete, setConfirmHardDelete] = useState<{ id: string; name: string } | null>(null)
+  const [hardDeleteText, setHardDeleteText] = useState('')
+  const [editPrefilled, setEditPrefilled] = useState(false)
+
+  const [formData, setFormData] = useState<CreateTenantDto & UpdateTenantDto>({
+    name: '',
+    email: '',
+    phone: '',
+    address: '',
+    subdomain: '',
+    subscriptionType: 'MONTHLY',
+    subscriptionStartDate: new Date().toISOString(),
+    subscriptionEndDate: '',
+    databaseUrl: '',
+    adminEmail: '',
+    adminPassword: '',
+    isActive: true,
+    isSuspended: false,
+    suspensionReason: '',
+  })
+
+  const { data, isLoading, refetch } = useTenants({
+    page: currentPage,
+    limit: 10,
+    search: searchTerm || undefined,
+    isActive: statusFilter === 'active' ? true : statusFilter === 'inactive' ? false : undefined,
+    isSuspended: statusFilter === 'suspended' ? true : undefined,
+    subscriptionType: subscriptionFilter !== 'all' ? subscriptionFilter : undefined,
+  })
+
+  const createTenant = useCreateTenant()
+  const updateTenant = useUpdateTenant()
+  const deleteTenant = useDeleteTenant()
+  const hardDeleteTenant = useHardDeleteTenant()
+  const suspendTenant = useSuspendTenant()
+  const unsuspendTenant = useUnsuspendTenant()
+  const toggleTenantActive = useToggleTenantActive()
+
+  const tenants = data?.data || []
+  const totalPages = data?.meta?.totalPages || 1
+
+  const handleCreate = async () => {
+    try {
+      await createTenant.mutateAsync(formData)
+      setShowAddDialog(false)
+      resetForm()
+      refetch()
+    } catch (error) {
+      // Error handled by mutation
+    }
+  }
+
+  const handleUpdate = async () => {
+    if (!selectedTenant) return
+    try {
+      await updateTenant.mutateAsync({
+        id: selectedTenant.id,
+        data: formData,
+      })
+      setShowEditDialog(false)
+      resetForm()
+      refetch()
+    } catch (error) {
+      // Error handled by mutation
+    }
+  }
+
+  const handleDelete = (id: string) => {
+    setConfirmSoftDeleteId(id)
+  }
+
+  const handleHardDelete = (id: string, name: string) => {
+    setConfirmHardDelete({ id, name })
+    setHardDeleteText('')
+  }
+
+  const handleSuspend = async (id: string, reason?: string) => {
+    try {
+      await suspendTenant.mutateAsync({ id, reason })
+      refetch()
+    } catch (error) {
+      // Error handled by mutation
+    }
+  }
+
+  const handleUnsuspend = async (id: string) => {
+    try {
+      await unsuspendTenant.mutateAsync(id)
+      refetch()
+    } catch (error) {
+      // Error handled by mutation
+    }
+  }
+
+  const handleToggleActive = async (tenant: Tenant) => {
+    try {
+      setTogglingTenantId(tenant.id)
+      await toggleTenantActive.mutateAsync({ id: tenant.id, isActive: !tenant.isActive })
+      refetch()
+    } catch (error) {
+      // Error handled by mutation
+    } finally {
+      setTogglingTenantId(null)
+    }
+  }
+
+  const resetForm = () => {
+    setFormData({
+      name: '',
+      email: '',
+      phone: '',
+      address: '',
+      subdomain: '',
+      subscriptionType: 'MONTHLY',
+      subscriptionStartDate: new Date().toISOString(),
+      subscriptionEndDate: '',
+      databaseUrl: '',
+      adminEmail: '',
+      adminPassword: '',
+    })
+    setSelectedTenant(null)
+  }
+
+  const openEditDialog = (tenant: Tenant) => {
+    setSelectedTenant(tenant)
+    setFormData({
+      name: tenant.name,
+      email: tenant.email,
+      phone: tenant.phone || '',
+      address: tenant.address || '',
+      subdomain: tenant.subdomain || '',
+      subscriptionType: tenant.subscriptionType,
+      subscriptionStartDate: tenant.subscriptionStartDate,
+      subscriptionEndDate: tenant.subscriptionEndDate || '',
+      databaseUrl: '',
+      adminEmail: '',
+      adminPassword: '',
+      isActive: tenant.isActive,
+      isSuspended: tenant.isSuspended,
+      suspensionReason: tenant.suspensionReason || '',
+    })
+    setEditPrefilled(false)
+    setShowEditDialog(true)
+  }
+
+  // Fetch full tenant details (including decrypted DB URL and current admin email) when editing
+  const { data: tenantDetails } = useTenant(selectedTenant?.id || '')
+  const { data: tenantPassword, isLoading: isPasswordLoading } = useTenantUserPassword(
+    selectedTenant?.id,
+    tenantDetails?.adminEmail,
+  )
+
+  // When details arrive for current tenant and not yet applied, prefill DB/admin fields
+  if (showEditDialog && selectedTenant && tenantDetails && !editPrefilled) {
+    setFormData((prev) => ({
+      ...prev,
+      databaseUrl: tenantDetails.databaseUrlDecrypted || prev.databaseUrl || '',
+      adminEmail: tenantDetails.adminEmail || prev.adminEmail || '',
+    }))
+    setEditPrefilled(true)
+  }
+
+  const openDetailsDialog = (tenant: Tenant) => {
+    setSelectedTenant(tenant)
+    setShowDetailsDialog(true)
+  }
+
+  const copyTenantIdentifier = (value: string) => {
+    navigator.clipboard.writeText(value)
+    setCopiedTenantIdentifier(value)
+    setTimeout(() => setCopiedTenantIdentifier(null), 2000)
+    toast.success('Tenant identifier copied to clipboard!')
+  }
+
+  return (
+    <div className="space-y-6">
+      {/* Header */}
+      <div className="flex items-center justify-between">
+        <div>
+          <h1 className="text-3xl font-bold gradient-text">Tenant Management</h1>
+          <p className="text-gray-400 mt-2">Manage all your tenants and their subscriptions</p>
+        </div>
+        <div className="flex gap-2">
+          <Button
+            variant="outline"
+            onClick={() => router.push('/super-admin/tenants/deleted')}
+            title="View deleted tenants"
+          >
+            View Deleted Tenants
+          </Button>
+          <Button
+            onClick={() => {
+              resetForm()
+              setShowAddDialog(true)
+            }}
+            className="bg-gradient-to-r from-green-500 to-blue-500 hover:from-green-600 hover:to-blue-600"
+          >
+            <Plus className="h-4 w-4 mr-2" />
+            Add Tenant
+          </Button>
+        </div>
+      </div>
+
+      {/* Filters */}
+      <Card className="glass-card">
+        <CardContent className="pt-6">
+          <div className="grid grid-cols-1 md:grid-cols-4 gap-4">
+            <div className="relative">
+              <Search className="absolute left-3 top-1/2 transform -translate-y-1/2 h-4 w-4 text-gray-400" />
+              <Input
+                placeholder="Search tenants..."
+                value={searchTerm}
+                onChange={(e) => {
+                  setSearchTerm(e.target.value)
+                  setCurrentPage(1)
+                }}
+                className="pl-10 bg-white/5 border-white/10"
+              />
+            </div>
+            <Select value={statusFilter} onValueChange={(value: any) => setStatusFilter(value)}>
+              <SelectTrigger className="bg-white/5 border-white/10">
+                <SelectValue placeholder="Status" />
+              </SelectTrigger>
+              <SelectContent>
+                <SelectItem value="all">All Status</SelectItem>
+                <SelectItem value="active">Active</SelectItem>
+                <SelectItem value="suspended">Suspended</SelectItem>
+                <SelectItem value="inactive">Inactive</SelectItem>
+              </SelectContent>
+            </Select>
+            <Select value={subscriptionFilter} onValueChange={setSubscriptionFilter}>
+              <SelectTrigger className="bg-white/5 border-white/10">
+                <SelectValue placeholder="Subscription Type" />
+              </SelectTrigger>
+              <SelectContent>
+                <SelectItem value="all">All Types</SelectItem>
+                <SelectItem value="MONTHLY">Monthly</SelectItem>
+                <SelectItem value="YEARLY">Yearly</SelectItem>
+                <SelectItem value="PERMANENT">Permanent</SelectItem>
+                <SelectItem value="TRIAL">Trial</SelectItem>
+              </SelectContent>
+            </Select>
+            <div className="text-sm text-gray-400 flex items-center">
+              Total: {data?.meta?.total || 0} tenants
+            </div>
+          </div>
+        </CardContent>
+      </Card>
+
+      {/* Tenants Table */}
+      <Card className="glass-card">
+        <CardHeader>
+          <CardTitle>Tenants</CardTitle>
+        </CardHeader>
+        <CardContent>
+          {isLoading ? (
+            <div className="text-center py-8 text-gray-400">Loading...</div>
+          ) : tenants.length === 0 ? (
+            <div className="text-center py-8 text-gray-400">No tenants found</div>
+          ) : (
+            <>
+              <div className="overflow-x-auto">
+                <Table>
+                  <TableHeader>
+                    <TableRow className="border-white/10">
+                      <TableHead>Name</TableHead>
+                      <TableHead>Email</TableHead>
+                      <TableHead>Tenant IDs</TableHead>
+                      <TableHead>Subscription</TableHead>
+                      <TableHead>Status</TableHead>
+                      <TableHead>Created</TableHead>
+                      <TableHead className="text-right">Actions</TableHead>
+                    </TableRow>
+                  </TableHeader>
+                  <TableBody>
+                    {tenants.map((tenant: Tenant) => (
+                      <TableRow key={tenant.id} className="border-white/10">
+                        <TableCell>
+                          <div className="font-medium text-white">{tenant.name}</div>
+                          {tenant.subdomain && (
+                            <div className="text-sm text-gray-400">{tenant.subdomain}</div>
+                          )}
+                        </TableCell>
+                        <TableCell>
+                          <div className="flex items-center space-x-2">
+                            <Mail className="h-4 w-4 text-gray-400" />
+                            <span className="text-gray-300">{tenant.email}</span>
+                          </div>
+                          {tenant.phone && (
+                            <div className="flex items-center space-x-2 mt-1">
+                              <Phone className="h-4 w-4 text-gray-400" />
+                              <span className="text-sm text-gray-400">{tenant.phone}</span>
+                            </div>
+                          )}
+                        </TableCell>
+                        <TableCell>
+                          <div className="space-y-1">
+                            {tenant.shortTenantId && (
+                              <div className="flex items-center space-x-2">
+                                <span className="text-white font-mono text-sm">{tenant.shortTenantId}</span>
+                                <Button
+                                  variant="ghost"
+                                  size="sm"
+                                  className="h-6 w-6 p-0"
+                                  onClick={() => copyTenantIdentifier(tenant.shortTenantId!)}
+                                  title="Copy short tenant ID"
+                                  aria-label="Copy short tenant ID"
+                                >
+                                  {copiedTenantIdentifier === tenant.shortTenantId ? (
+                                    <Check className="h-3 w-3 text-green-400" />
+                                  ) : (
+                                    <Copy className="h-3 w-3 text-gray-400 hover:text-white" />
+                                  )}
+                                </Button>
+                              </div>
+                            )}
+                            <div className="flex items-center space-x-2">
+                              <span className="text-gray-300 font-mono text-xs">{tenant.id.substring(0, 8)}...</span>
+                              <Button
+                                variant="ghost"
+                                size="sm"
+                                className="h-6 w-6 p-0"
+                                onClick={() => copyTenantIdentifier(tenant.id)}
+                                title="Copy tenant UUID"
+                                aria-label="Copy tenant UUID"
+                              >
+                                {copiedTenantIdentifier === tenant.id ? (
+                                  <Check className="h-3 w-3 text-green-400" />
+                                ) : (
+                                  <Copy className="h-3 w-3 text-gray-400 hover:text-white" />
+                                )}
+                              </Button>
+                            </div>
+                          </div>
+                        </TableCell>
+                        <TableCell>
+                          <Badge
+                            className={
+                              tenant.subscriptionType === 'PERMANENT'
+                                ? 'bg-purple-500/20 text-purple-400'
+                                : tenant.subscriptionType === 'YEARLY'
+                                ? 'bg-blue-500/20 text-blue-400'
+                                : tenant.subscriptionType === 'MONTHLY'
+                                ? 'bg-green-500/20 text-green-400'
+                                : 'bg-orange-500/20 text-orange-400'
+                            }
+                          >
+                            {tenant.subscriptionType}
+                          </Badge>
+                        </TableCell>
+                        <TableCell>
+                          {tenant.isSuspended ? (
+                            <Badge className="bg-red-500/20 text-red-400">
+                              <AlertTriangle className="h-3 w-3 mr-1" />
+                              Suspended
+                            </Badge>
+                          ) : tenant.isActive ? (
+                            <Badge className="bg-green-500/20 text-green-400">
+                              <CheckCircle className="h-3 w-3 mr-1" />
+                              Active
+                            </Badge>
+                          ) : (
+                            <Badge className="bg-gray-500/20 text-gray-400">
+                              <XCircle className="h-3 w-3 mr-1" />
+                              Inactive
+                            </Badge>
+                          )}
+                        </TableCell>
+                        <TableCell className="text-gray-400 text-sm">
+                          {format(new Date(tenant.createdAt), 'MMM dd, yyyy')}
+                        </TableCell>
+                        <TableCell className="text-right">
+                          <div className="flex items-center justify-end space-x-2">
+                            <Button
+                              variant="ghost"
+                              size="sm"
+                              onClick={() => openDetailsDialog(tenant)}
+                              title="View tenant details"
+                              aria-label="View tenant details"
+                            >
+                              <Eye className="h-4 w-4" />
+                            </Button>
+                            <Button
+                              variant="ghost"
+                              size="sm"
+                              onClick={() => openEditDialog(tenant)}
+                              title="Edit tenant"
+                              aria-label="Edit tenant"
+                            >
+                              <Edit className="h-4 w-4" />
+                            </Button>
+                            {!tenant.isSuspended && (
+                              <Button
+                                variant="ghost"
+                                size="sm"
+                                onClick={() => handleToggleActive(tenant)}
+                                disabled={togglingTenantId === tenant.id && toggleTenantActive.isPending}
+                                title={tenant.isActive ? 'Deactivate tenant' : 'Activate tenant'}
+                                aria-label={tenant.isActive ? 'Deactivate tenant' : 'Activate tenant'}
+                              >
+                                {togglingTenantId === tenant.id && toggleTenantActive.isPending ? (
+                                  <Loader2 className="h-4 w-4 animate-spin text-gray-400" />
+                                ) : tenant.isActive ? (
+                                  <PowerOff className="h-4 w-4 text-red-400" />
+                                ) : (
+                                  <Power className="h-4 w-4 text-green-400" />
+                                )}
+                              </Button>
+                            )}
+                            {tenant.isSuspended ? (
+                              <Button
+                                variant="ghost"
+                                size="sm"
+                                onClick={() => handleUnsuspend(tenant.id)}
+                                title="Unsuspend tenant"
+                                aria-label="Unsuspend tenant"
+                              >
+                                <Unlock className="h-4 w-4 text-green-400" />
+                              </Button>
+                            ) : (
+                              <Button
+                                variant="ghost"
+                                size="sm"
+                                onClick={() => handleSuspend(tenant.id)}
+                                title="Suspend tenant"
+                                aria-label="Suspend tenant"
+                              >
+                                <Ban className="h-4 w-4 text-red-400" />
+                              </Button>
+                            )}
+                            <Button
+                              variant="ghost"
+                              size="sm"
+                              onClick={() => handleDelete(tenant.id)}
+                              title="Soft delete tenant"
+                              aria-label="Soft delete tenant"
+                            >
+                              <Trash2 className="h-4 w-4 text-red-400" />
+                            </Button>
+                            <Button
+                              variant="ghost"
+                              size="sm"
+                              title="Hard delete tenant (wipe data)"
+                              aria-label="Hard delete tenant (wipe data)"
+                              onClick={() => handleHardDelete(tenant.id, tenant.name)}
+                            >
+                              <AlertTriangle className="h-4 w-4 text-red-500" />
+                            </Button>
+                          </div>
+                        </TableCell>
+                      </TableRow>
+                    ))}
+                  </TableBody>
+                </Table>
+              </div>
+
+              {/* Pagination */}
+              {totalPages > 1 && (
+                <div className="flex items-center justify-between mt-4">
+                  <Button
+                    variant="outline"
+                    onClick={() => setCurrentPage((p) => Math.max(1, p - 1))}
+                    disabled={currentPage === 1}
+                  >
+                    Previous
+                  </Button>
+                  <span className="text-sm text-gray-400">
+                    Page {currentPage} of {totalPages}
+                  </span>
+                  <Button
+                    variant="outline"
+                    onClick={() => setCurrentPage((p) => Math.min(totalPages, p + 1))}
+                    disabled={currentPage === totalPages}
+                  >
+                    Next
+                  </Button>
+                </div>
+              )}
+            </>
+          )}
+        </CardContent>
+      </Card>
+
+      {/* Add Tenant Dialog */}
+      <Dialog open={showAddDialog} onOpenChange={setShowAddDialog}>
+        <DialogContent className="max-w-2xl max-h-[90vh] overflow-y-auto scrollbar-visible">
+          <DialogHeader>
+            <DialogTitle>Add New Tenant</DialogTitle>
+            <DialogDescription>Create a new tenant account</DialogDescription>
+          </DialogHeader>
+          <div className="space-y-4">
+            <div>
+              <Label>Name *</Label>
+              <Input
+                value={formData.name}
+                onChange={(e) => setFormData({ ...formData, name: e.target.value })}
+                className="bg-white/5 border-white/10"
+              />
+            </div>
+            <div>
+              <Label>Email *</Label>
+              <Input
+                type="email"
+                value={formData.email}
+                onChange={(e) => setFormData({ ...formData, email: e.target.value })}
+                className="bg-white/5 border-white/10"
+              />
+            </div>
+            <div className="grid grid-cols-2 gap-4">
+              <div>
+                <Label>Phone</Label>
+                <Input
+                  value={formData.phone}
+                  onChange={(e) => setFormData({ ...formData, phone: e.target.value })}
+                  className="bg-white/5 border-white/10"
+                />
+              </div>
+              <div>
+                <Label>Subdomain</Label>
+                <Input
+                  value={formData.subdomain}
+                  onChange={(e) => setFormData({ ...formData, subdomain: e.target.value })}
+                  className="bg-white/5 border-white/10"
+                  placeholder="optional"
+                />
+              </div>
+            </div>
+            <div>
+              <Label>Address</Label>
+              <Textarea
+                value={formData.address}
+                onChange={(e) => setFormData({ ...formData, address: e.target.value })}
+                className="bg-white/5 border-white/10"
+              />
+            </div>
+            <div className="grid grid-cols-2 gap-4">
+              <div>
+                <Label>Subscription Type *</Label>
+                <Select
+                  value={formData.subscriptionType}
+                  onValueChange={(value: any) => setFormData({ ...formData, subscriptionType: value })}
+                >
+                  <SelectTrigger className="bg-white/5 border-white/10">
+                    <SelectValue />
+                  </SelectTrigger>
+                  <SelectContent>
+                    <SelectItem value="MONTHLY">Monthly</SelectItem>
+                    <SelectItem value="YEARLY">Yearly</SelectItem>
+                    <SelectItem value="PERMANENT">Permanent</SelectItem>
+                    <SelectItem value="TRIAL">Trial</SelectItem>
+                  </SelectContent>
+                </Select>
+              </div>
+              <div>
+                <Label>Start Date *</Label>
+                <Input
+                  type="datetime-local"
+                  value={formData.subscriptionStartDate ? new Date(formData.subscriptionStartDate).toISOString().slice(0, 16) : ''}
+                  onChange={(e) => setFormData({ ...formData, subscriptionStartDate: new Date(e.target.value).toISOString() })}
+                  className="bg-white/5 border-white/10"
+                />
+              </div>
+            </div>
+            <div>
+              <Label>End Date (Optional)</Label>
+              <Input
+                type="datetime-local"
+                value={formData.subscriptionEndDate ? new Date(formData.subscriptionEndDate).toISOString().slice(0, 16) : ''}
+                onChange={(e) => setFormData({ ...formData, subscriptionEndDate: e.target.value ? new Date(e.target.value).toISOString() : '' })}
+                className="bg-white/5 border-white/10"
+              />
+            </div>
+            
+            {/* Database Configuration Section */}
+            <div className="border-t border-white/10 pt-4 mt-4">
+              <div className="flex items-center space-x-2 mb-4">
+                <Database className="h-5 w-5 text-blue-400" />
+                <h3 className="text-lg font-semibold text-white">Database Configuration</h3>
+              </div>
+              <div className="space-y-4">
+                <div>
+                  <Label>Database Connection String *</Label>
+                  <Textarea
+                    value={formData.databaseUrl}
+                    onChange={(e) => setFormData({ ...formData, databaseUrl: e.target.value })}
+                    className="bg-white/5 border-white/10 font-mono text-sm"
+                    placeholder="postgresql://user:password@host:port/database?schema=public"
+                    rows={3}
+                  />
+                  <p className="text-xs text-gray-400 mt-1">
+                    ⚠️ Database must be created manually before provisioning. Provide the full PostgreSQL connection string.
+                  </p>
+                </div>
+              </div>
+            </div>
+
+            {/* Admin User Credentials Section */}
+            <div className="border-t border-white/10 pt-4 mt-4">
+              <div className="flex items-center space-x-2 mb-4">
+                <User className="h-5 w-5 text-green-400" />
+                <h3 className="text-lg font-semibold text-white">Admin User Credentials</h3>
+              </div>
+              <div className="space-y-4">
+                <div>
+                  <Label>Admin Email *</Label>
+                  <Input
+                    type="email"
+                    value={formData.adminEmail}
+                    onChange={(e) => setFormData({ ...formData, adminEmail: e.target.value })}
+                    className="bg-white/5 border-white/10"
+                    placeholder="admin@tenant.com"
+                  />
+                  <p className="text-xs text-gray-400 mt-1">
+                    Email for the tenant admin user (will be created during provisioning)
+                  </p>
+                </div>
+                <div>
+                  <Label>Admin Password *</Label>
+                  <div className="relative">
+                    <Input
+                      type={showAdminPassword ? 'text' : 'password'}
+                      value={formData.adminPassword}
+                      onChange={(e) => setFormData({ ...formData, adminPassword: e.target.value })}
+                      className="bg-white/5 border-white/10 pr-10"
+                      placeholder="Minimum 8 characters"
+                      minLength={8}
+                    />
+                    <button
+                      type="button"
+                      onClick={() => setShowAdminPassword(!showAdminPassword)}
+                      className="absolute inset-y-0 right-0 pr-3 flex items-center text-gray-400 hover:text-white focus:outline-none"
+                    >
+                      {showAdminPassword ? <EyeOff className="h-5 w-5" /> : <Eye className="h-5 w-5" />}
+                    </button>
+                  </div>
+                  <p className="text-xs text-gray-400 mt-1">
+                    Password for the tenant admin user (minimum 8 characters)
+                  </p>
+                </div>
+              </div>
+            </div>
+          </div>
+          <DialogFooter>
+            <Button variant="outline" onClick={() => setShowAddDialog(false)}>
+              Cancel
+            </Button>
+            <Button
+              onClick={handleCreate}
+              disabled={createTenant.isPending || !formData.name || !formData.email || !formData.databaseUrl || !formData.adminEmail || !formData.adminPassword || formData.adminPassword.length < 8}
+              className="bg-gradient-to-r from-green-500 to-blue-500 hover:from-green-600 hover:to-blue-600"
+            >
+              {createTenant.isPending ? 'Provisioning...' : 'Create & Provision Tenant'}
+            </Button>
+          </DialogFooter>
+        </DialogContent>
+      </Dialog>
+
+      {/* Confirm Soft Delete */}
+      <Dialog open={!!confirmSoftDeleteId} onOpenChange={(open) => !open && setConfirmSoftDeleteId(null)}>
+        <DialogContent>
+          <DialogHeader>
+            <DialogTitle>Delete Tenant</DialogTitle>
+            <DialogDescription>
+              This will move the tenant to Deleted Tenants. You can restore it later.
+            </DialogDescription>
+          </DialogHeader>
+          <DialogFooter>
+            <Button variant="outline" onClick={() => setConfirmSoftDeleteId(null)}>
+              Cancel
+            </Button>
+            <Button
+              className="bg-red-600 hover:bg-red-700"
+              onClick={async () => {
+                if (!confirmSoftDeleteId) return
+                try {
+                  await deleteTenant.mutateAsync(confirmSoftDeleteId)
+                  toast.success('Tenant moved to Deleted Tenants')
+                  refetch()
+                } finally {
+                  setConfirmSoftDeleteId(null)
+                }
+              }}
+            >
+              Delete
+            </Button>
+          </DialogFooter>
+        </DialogContent>
+      </Dialog>
+
+      {/* Confirm Hard Delete */}
+      <Dialog open={!!confirmHardDelete} onOpenChange={(open) => !open && setConfirmHardDelete(null)}>
+        <DialogContent>
+          <DialogHeader>
+            <DialogTitle>Permanent Delete Tenant</DialogTitle>
+            <DialogDescription>
+              This will wipe all data in the tenant&apos;s database and remove it from the master database.
+              Type DELETE to confirm.
+            </DialogDescription>
+          </DialogHeader>
+          <div className="space-y-3">
+            <Label>Type DELETE to confirm</Label>
+            <Input value={hardDeleteText} onChange={(e) => setHardDeleteText(e.target.value)} />
+          </div>
+          <DialogFooter>
+            <Button variant="outline" onClick={() => setConfirmHardDelete(null)}>
+              Cancel
+            </Button>
+            <Button
+              className="bg-red-600 hover:bg-red-700"
+              disabled={hardDeleteText !== 'DELETE' || !confirmHardDelete}
+              onClick={async () => {
+                if (!confirmHardDelete) return
+                try {
+                  await hardDeleteTenant.mutateAsync(confirmHardDelete.id)
+                  toast.success('Tenant permanently deleted')
+                  refetch()
+                } finally {
+                  setConfirmHardDelete(null)
+                  setHardDeleteText('')
+                }
+              }}
+            >
+              Permanently Delete
+            </Button>
+          </DialogFooter>
+        </DialogContent>
+      </Dialog>
+      {/* Edit Tenant Dialog */}
+      <Dialog open={showEditDialog} onOpenChange={setShowEditDialog}>
+        <DialogContent className="max-w-2xl max-h-[90vh] overflow-y-auto scrollbar-visible">
+          <DialogHeader>
+            <DialogTitle>Edit Tenant</DialogTitle>
+            <DialogDescription>Update tenant information</DialogDescription>
+          </DialogHeader>
+          <div className="space-y-4">
+            <div>
+              <Label>Name *</Label>
+              <Input
+                value={formData.name}
+                onChange={(e) => setFormData({ ...formData, name: e.target.value })}
+                className="bg-white/5 border-white/10"
+              />
+            </div>
+            <div>
+              <Label>Email *</Label>
+              <Input
+                type="email"
+                value={formData.email}
+                onChange={(e) => setFormData({ ...formData, email: e.target.value })}
+                className="bg-white/5 border-white/10"
+              />
+            </div>
+            <div className="grid grid-cols-2 gap-4">
+              <div>
+                <Label>Phone</Label>
+                <Input
+                  value={formData.phone}
+                  onChange={(e) => setFormData({ ...formData, phone: e.target.value })}
+                  className="bg-white/5 border-white/10"
+                />
+              </div>
+              <div>
+                <Label>Subdomain</Label>
+                <Input
+                  value={formData.subdomain}
+                  onChange={(e) => setFormData({ ...formData, subdomain: e.target.value })}
+                  className="bg-white/5 border-white/10"
+                  placeholder="optional"
+                />
+              </div>
+            </div>
+            <div>
+              <Label>Address</Label>
+              <Textarea
+                value={formData.address}
+                onChange={(e) => setFormData({ ...formData, address: e.target.value })}
+                className="bg-white/5 border-white/10"
+              />
+            </div>
+            <div className="grid grid-cols-2 gap-4">
+              <div>
+                <Label>Subscription Type *</Label>
+                <Select
+                  value={formData.subscriptionType}
+                  onValueChange={(value: any) => setFormData({ ...formData, subscriptionType: value })}
+                >
+                  <SelectTrigger className="bg-white/5 border-white/10">
+                    <SelectValue />
+                  </SelectTrigger>
+                  <SelectContent>
+                    <SelectItem value="MONTHLY">Monthly</SelectItem>
+                    <SelectItem value="YEARLY">Yearly</SelectItem>
+                    <SelectItem value="PERMANENT">Permanent</SelectItem>
+                    <SelectItem value="TRIAL">Trial</SelectItem>
+                  </SelectContent>
+                </Select>
+              </div>
+              <div>
+                <Label>Start Date *</Label>
+                <Input
+                  type="datetime-local"
+                  value={formData.subscriptionStartDate ? new Date(formData.subscriptionStartDate).toISOString().slice(0, 16) : ''}
+                  onChange={(e) => setFormData({ ...formData, subscriptionStartDate: new Date(e.target.value).toISOString() })}
+                  className="bg-white/5 border-white/10"
+                />
+              </div>
+            </div>
+            <div>
+              <Label>End Date (Optional)</Label>
+              <Input
+                type="datetime-local"
+                value={formData.subscriptionEndDate ? new Date(formData.subscriptionEndDate).toISOString().slice(0, 16) : ''}
+                onChange={(e) => setFormData({ ...formData, subscriptionEndDate: e.target.value ? new Date(e.target.value).toISOString() : '' })}
+                className="bg-white/5 border-white/10"
+              />
+            </div>
+            <div className="grid grid-cols-2 gap-4 pt-2">
+              <div className="flex items-center space-x-2">
+                <Checkbox
+                  id="active"
+                  checked={!!formData.isActive}
+                  onCheckedChange={(checked) => setFormData({ ...formData, isActive: !!checked })}
+                />
+                <Label htmlFor="active">Active</Label>
+              </div>
+              <div className="flex items-center space-x-2">
+                <Checkbox
+                  id="suspended"
+                  checked={!!formData.isSuspended}
+                  onCheckedChange={(checked) => setFormData({ ...formData, isSuspended: !!checked })}
+                />
+                <Label htmlFor="suspended">Suspended</Label>
+              </div>
+            </div>
+            {formData.isSuspended ? (
+              <div>
+                <Label>Suspension Reason</Label>
+                <Input
+                  value={formData.suspensionReason || ''}
+                  onChange={(e) => setFormData({ ...formData, suspensionReason: e.target.value })}
+                  className="bg-white/5 border-white/10"
+                  placeholder="Reason for suspension"
+                />
+              </div>
+            ) : null}
+            {/* Database & Admin Credentials */}
+            <div className="border-t border-white/10 pt-4">
+              <div className="flex items-center space-x-2 mb-3">
+                <Database className="h-5 w-5 text-blue-400" />
+                <h3 className="text-lg font-semibold text-white">Database Configuration</h3>
+              </div>
+              <Label>Database Connection String</Label>
+              <Textarea
+                value={formData.databaseUrl}
+                onChange={(e) => setFormData({ ...formData, databaseUrl: e.target.value })}
+                className="bg-white/5 border-white/10 font-mono text-sm"
+                placeholder="postgresql://user:password@host:port/database?schema=public"
+                rows={3}
+              />
+              <p className="text-xs text-gray-400 mt-1">
+                Changing this requires a valid, accessible database; the system will validate connectivity.
+              </p>
+            </div>
+            <div className="border-t border-white/10 pt-4">
+              <div className="flex items-center space-x-2 mb-3">
+                <User className="h-5 w-5 text-green-400" />
+                <h3 className="text-lg font-semibold text-white">Admin User Credentials</h3>
+              </div>
+              <div className="space-y-4">
+                <div>
+                  <Label>Admin Email</Label>
+                  <Input
+                    type="email"
+                    value={formData.adminEmail}
+                    onChange={(e) => setFormData({ ...formData, adminEmail: e.target.value })}
+                    className="bg-white/5 border-white/10"
+                    placeholder="admin@tenant.com"
+                  />
+                </div>
+                <div>
+                  <Label>Admin Password</Label>
+                  <div className="relative">
+                    <Input
+                      type={showAdminPassword ? 'text' : 'password'}
+                      value={formData.adminPassword}
+                      onChange={(e) => setFormData({ ...formData, adminPassword: e.target.value })}
+                      className="bg-white/5 border-white/10 pr-10"
+                      placeholder="Leave empty to keep existing"
+                    />
+                    <button
+                      type="button"
+                      onClick={() => setShowAdminPassword(!showAdminPassword)}
+                      className="absolute inset-y-0 right-0 pr-3 flex items-center text-gray-400 hover:text-white focus:outline-none"
+                    >
+                      {showAdminPassword ? <EyeOff className="h-5 w-5" /> : <Eye className="h-5 w-5" />}
+                    </button>
+                  </div>
+                  <p className="text-xs text-gray-400 mt-1">Only set if you want to change the admin password.</p>
+                </div>
+              </div>
+            </div>
+          </div>
+          <DialogFooter>
+            <Button variant="outline" onClick={() => setShowEditDialog(false)}>
+              Cancel
+            </Button>
+            <Button
+              onClick={handleUpdate}
+              disabled={updateTenant.isPending}
+              className="bg-gradient-to-r from-green-500 to-blue-500 hover:from-green-600 hover:to-blue-600"
+            >
+              {updateTenant.isPending ? 'Updating...' : 'Update Tenant'}
+            </Button>
+          </DialogFooter>
+        </DialogContent>
+      </Dialog>
+
+      {/* Details Dialog */}
+      <Dialog open={showDetailsDialog} onOpenChange={setShowDetailsDialog}>
+        <DialogContent className="w-[95vw] max-w-4xl max-h-[85vh] overflow-y-auto">
+          <DialogHeader>
+            <DialogTitle>Tenant Details</DialogTitle>
+          </DialogHeader>
+          {selectedTenant && (
+            <div className="space-y-4">
+              <div className="grid grid-cols-2 gap-4">
+                <div>
+                  <Label className="text-gray-400">Name</Label>
+                  <p className="text-white">{selectedTenant.name}</p>
+                </div>
+                <div>
+                  <Label className="text-gray-400">Email</Label>
+                  <p className="text-white">{selectedTenant.email}</p>
+                </div>
+                <div>
+                  <Label className="text-gray-400">Phone</Label>
+                  <p className="text-white">{selectedTenant.phone || '-'}</p>
+                </div>
+                <div>
+                  <Label className="text-gray-400">Subdomain</Label>
+                  <p className="text-white">{selectedTenant.subdomain || '-'}</p>
+                </div>
+                <div>
+                  <Label className="text-gray-400">Short Tenant ID</Label>
+                  {selectedTenant.shortTenantId ? (
+                    <div className="flex items-center space-x-2 mt-1">
+                      <p className="text-white font-mono text-sm">{selectedTenant.shortTenantId}</p>
+                      <Button
+                        variant="ghost"
+                        size="sm"
+                        className="h-7 w-7 p-0"
+                        onClick={() => copyTenantIdentifier(selectedTenant.shortTenantId!)}
+                        title="Copy short tenant ID"
+                      >
+                        {copiedTenantIdentifier === selectedTenant.shortTenantId ? (
+                          <Check className="h-4 w-4 text-green-400" />
+                        ) : (
+                          <Copy className="h-4 w-4 text-gray-400 hover:text-white" />
+                        )}
+                      </Button>
+                    </div>
+                  ) : (
+                    <p className="text-gray-500 mt-1">-</p>
+                  )}
+                  <p className="text-xs text-gray-500 mt-1">Share this 4-digit code with tenant users.</p>
+                </div>
+                <div>
+                  <Label className="text-gray-400">Tenant UUID</Label>
+                  <div className="flex items-center space-x-2 mt-1">
+                    <p className="text-white font-mono text-sm">{selectedTenant.id}</p>
+                    <Button
+                      variant="ghost"
+                      size="sm"
+                      className="h-7 w-7 p-0"
+                      onClick={() => copyTenantIdentifier(selectedTenant.id)}
+                      title="Copy tenant UUID"
+                    >
+                      {copiedTenantIdentifier === selectedTenant.id ? (
+                        <Check className="h-4 w-4 text-green-400" />
+                      ) : (
+                        <Copy className="h-4 w-4 text-gray-400 hover:text-white" />
+                      )}
+                    </Button>
+                  </div>
+                  <p className="text-xs text-gray-500 mt-1">Retained for internal tracking & migrations.</p>
+                </div>
+                <div>
+                  <Label className="text-gray-400">Admin Email</Label>
+                  <p className="text-white mt-1">
+                    {tenantDetails?.adminEmail || '-'}
+                  </p>
+                </div>
+                <div>
+                  <Label className="text-gray-400">Admin Password (latest)</Label>
+                  <div className="flex items-center justify-between text-xs text-gray-500 mt-1">
+                    <span>Last updated by {tenantPassword?.lastUpdatedBy ?? 'N/A'}</span>
+                    {tenantPassword?.lastUpdatedAt && (
+                      <span>{format(new Date(tenantPassword.lastUpdatedAt), 'MMM dd, yyyy HH:mm')}</span>
+                    )}
+                  </div>
+                  <div className="flex items-center gap-2 mt-2">
+                    <Input
+                      type={showStoredAdminPassword ? 'text' : 'password'}
+                      value={tenantPassword?.password ?? ''}
+                      readOnly
+                      disabled={isPasswordLoading}
+                      className="bg-white/5 border-white/10 font-mono"
+                    />
+                    <Button
+                      variant="ghost"
+                      size="icon"
+                      onClick={() => setShowStoredAdminPassword((prev) => !prev)}
+                      title={showStoredAdminPassword ? 'Hide password' : 'Show password'}
+                    >
+                      {showStoredAdminPassword ? <EyeOff className="h-4 w-4" /> : <Eye className="h-4 w-4" />}
+                    </Button>
+                    <Button
+                      variant="ghost"
+                      size="icon"
+                      disabled={!tenantPassword?.password}
+                      onClick={() => {
+                        if (!tenantPassword?.password) return
+                        navigator.clipboard.writeText(tenantPassword.password)
+                        setCopiedAdminPassword(true)
+                        toast.success('Password copied to clipboard')
+                        setTimeout(() => setCopiedAdminPassword(false), 2000)
+                      }}
+                      title="Copy password"
+                    >
+                      {copiedAdminPassword ? (
+                        <Check className="h-4 w-4 text-green-400" />
+                      ) : (
+                        <Copy className="h-4 w-4 text-gray-300" />
+                      )}
+                    </Button>
+                  </div>
+                  <p className="text-xs text-gray-500 mt-2">
+                    Password updates can be performed via the Edit Tenant dialog.
+                  </p>
+                </div>
+                <div>
+                  <Label className="text-gray-400">Database Name</Label>
+                  <p className="text-white font-mono text-sm">{selectedTenant.databaseName}</p>
+                </div>
+                <div>
+                  <Label className="text-gray-400">Status</Label>
+                  <div className="mt-1">
+                    {selectedTenant.isSuspended ? (
+                      <Badge className="bg-red-500/20 text-red-400">Suspended</Badge>
+                    ) : selectedTenant.isActive ? (
+                      <Badge className="bg-green-500/20 text-green-400">Active</Badge>
+                    ) : (
+                      <Badge className="bg-gray-500/20 text-gray-400">Inactive</Badge>
+                    )}
+                  </div>
+                </div>
+                <div className="col-span-2">
+                  <Label className="text-gray-400">Address</Label>
+                  <p className="text-white">{selectedTenant.address || '-'}</p>
+                </div>
+                <div>
+                  <Label className="text-gray-400">Subscription Type</Label>
+                  <p className="text-white">{selectedTenant.subscriptionType}</p>
+                </div>
+                <div>
+                  <Label className="text-gray-400">Subscription Start</Label>
+                  <p className="text-white">{selectedTenant.subscriptionStartDate ? format(new Date(selectedTenant.subscriptionStartDate), 'MMM dd, yyyy HH:mm') : '-'}</p>
+                </div>
+                <div>
+                  <Label className="text-gray-400">Subscription End</Label>
+                  <p className="text-white">{selectedTenant.subscriptionEndDate ? format(new Date(selectedTenant.subscriptionEndDate), 'MMM dd, yyyy HH:mm') : '-'}</p>
+                </div>
+                {selectedTenant.isSuspended && (
+                  <div className="col-span-2">
+                    <Label className="text-gray-400">Suspension Reason</Label>
+                    <p className="text-white">{selectedTenant.suspensionReason || '-'}</p>
+                  </div>
+                )}
+                <div>
+                  <Label className="text-gray-400">Created</Label>
+                  <p className="text-white">{format(new Date(selectedTenant.createdAt), 'MMM dd, yyyy HH:mm')}</p>
+                </div>
+                <div>
+                  <Label className="text-gray-400">Updated</Label>
+                  <p className="text-white">{format(new Date(selectedTenant.updatedAt), 'MMM dd, yyyy HH:mm')}</p>
+                </div>
+              </div>
+              {selectedTenant.subscriptions && selectedTenant.subscriptions.length > 0 && (
+                <div>
+                  <Label className="text-gray-400">Subscriptions</Label>
+                  <div className="mt-2 space-y-2">
+                    {selectedTenant.subscriptions.map((sub: any) => (
+                      <Card key={sub.id} className="bg-white/5 p-3">
+                        <div className="flex justify-between">
+                          <span className="text-white">{sub.type}</span>
+                          <span className="text-green-400">${Number(sub.amount).toFixed(2)}</span>
+                        </div>
+                      </Card>
+                    ))}
+                  </div>
+                </div>
+              )}
+            </div>
+          )}
+        </DialogContent>
+      </Dialog>
+    </div>
+  )
+}
+

@@ -1,19 +1,26 @@
-import { Injectable, Logger, NotFoundException } from '@nestjs/common';
-import { PrismaService } from '../prisma/prisma.service';
+import { BadRequestException, Injectable, Logger, NotFoundException } from '@nestjs/common';
+import { PrismaClient } from '@prisma/client';
 import { CustomerLedgerQueryDto } from './dto/ledger-query.dto';
 
 @Injectable()
 export class CustomerLedgerService {
   private readonly logger = new Logger(CustomerLedgerService.name);
 
-  constructor(private prisma: PrismaService) {}
+  private getPrisma(tenantClient?: PrismaClient): PrismaClient {
+    if (!tenantClient) {
+      throw new BadRequestException('Tenant context is required for customer ledger operations');
+    }
 
-  async getCustomerLedger(customerId: string, queryDto: CustomerLedgerQueryDto) {
+    return tenantClient;
+  }
+
+  async getCustomerLedger(tenantClient: PrismaClient, customerId: string, queryDto: CustomerLedgerQueryDto) {
+    const prisma = this.getPrisma(tenantClient);
     try {
       this.logger.log(`Getting customer ledger for customer ${customerId}`);
 
       // Get customer info
-      const customer = await this.prisma.customer.findUnique({
+      const customer = await prisma.customer.findUnique({
         where: { id: customerId },
         select: {
           id: true,
@@ -32,7 +39,7 @@ export class CustomerLedgerService {
       const { startDate, endDate } = queryDto;
 
       // Get all sales for this customer
-      const sales = await this.prisma.sale.findMany({
+      const sales = await prisma.sale.findMany({
         where: {
           customerId,
           ...(startDate || endDate ? {
@@ -72,7 +79,7 @@ export class CustomerLedgerService {
       // Customer payments are now included in the sales query above
 
       // Get all refunds for this customer
-      const refunds = await this.prisma.saleRefund.findMany({
+      const refunds = await prisma.saleRefund.findMany({
         where: {
           originalSale: {
             customerId,
@@ -218,8 +225,8 @@ export class CustomerLedgerService {
     }
   }
 
-  async exportToCsv(customerId: string, queryDto: CustomerLedgerQueryDto): Promise<string> {
-    const ledgerData = await this.getCustomerLedger(customerId, queryDto);
+  async exportToCsv(tenantClient: PrismaClient, customerId: string, queryDto: CustomerLedgerQueryDto): Promise<string> {
+    const ledgerData = await this.getCustomerLedger(tenantClient, customerId, queryDto);
     
     const headers = ['Date', 'Type', 'Reference', 'Description', 'Debit', 'Credit', 'Balance'];
     const rows = ledgerData.ledger.map(entry => [
@@ -239,10 +246,10 @@ export class CustomerLedgerService {
     return csvContent;
   }
 
-  async exportToPdf(customerId: string, queryDto: CustomerLedgerQueryDto): Promise<Buffer> {
+  async exportToPdf(tenantClient: PrismaClient, customerId: string, queryDto: CustomerLedgerQueryDto): Promise<Buffer> {
     // This would require a PDF library like puppeteer or pdfkit
     // For now, return a simple text representation
-    const ledgerData = await this.getCustomerLedger(customerId, queryDto);
+    const ledgerData = await this.getCustomerLedger(tenantClient, customerId, queryDto);
     
     const content = `
 Customer Ledger Report

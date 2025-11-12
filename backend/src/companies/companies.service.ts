@@ -1,21 +1,35 @@
 import { Injectable, BadRequestException, ConflictException, NotFoundException, Logger } from '@nestjs/common';
-import { PrismaService } from '../prisma/prisma.service';
+import { PrismaClient } from '@prisma/client';
 
 @Injectable()
 export class CompaniesService {
   private readonly logger = new Logger(CompaniesService.name);
-  constructor(private prisma: PrismaService) {}
 
-  async create(name: string, code?: string) {
-    const existing = await this.prisma.company.findFirst({
+  private getPrisma(tenantClient?: PrismaClient): PrismaClient {
+    if (!tenantClient) {
+      throw new BadRequestException('Tenant context is required for company operations');
+    }
+
+    return tenantClient;
+  }
+
+  async create(tenantClient: PrismaClient, name: string, code?: string) {
+    const prisma = this.getPrisma(tenantClient);
+
+    const existing = await prisma.company.findFirst({
       where: { name: { equals: name, mode: 'insensitive' } },
       select: { id: true }
     });
     if (existing) throw new ConflictException('Company with this name already exists');
-    return this.prisma.company.create({ data: { name, code } });
+    return prisma.company.create({ data: { name, code } });
   }
 
-  async findAll(params: { page?: number; limit?: number; search?: string; isActive?: boolean }) {
+  async findAll(
+    tenantClient: PrismaClient,
+    params: { page?: number; limit?: number; search?: string; isActive?: boolean },
+  ) {
+    const prisma = this.getPrisma(tenantClient);
+
     // If no page/limit specified, fetch all companies (no pagination)
     // If only page is provided without limit, default limit to 100
     // If limit is provided, use it for pagination
@@ -38,14 +52,14 @@ export class CompaniesService {
     }
     if (isActive !== undefined) where.isActive = isActive;
     const [companies, total] = await Promise.all([
-      this.prisma.company.findMany({ 
+      prisma.company.findMany({ 
         where, 
         orderBy: { name: 'asc' }, 
         skip: skip ?? undefined, 
         take: finalLimit ?? undefined,
         include: { _count: { select: { products: true } } }
       }),
-      this.prisma.company.count({ where }),
+      prisma.company.count({ where }),
     ]);
     const data = companies.map(c => ({
       id: c.id,
@@ -59,30 +73,46 @@ export class CompaniesService {
     return { data, meta: { page: finalPage, limit: finalLimit, total, totalPages: finalLimit ? Math.ceil(total / finalLimit) : 1 } };
   }
 
-  async findOne(id: string) {
-    const company = await this.prisma.company.findUnique({ where: { id } });
+  async findOne(tenantClient: PrismaClient, id: string) {
+    const prisma = this.getPrisma(tenantClient);
+
+    const company = await prisma.company.findUnique({ where: { id } });
     if (!company) throw new NotFoundException('Company not found');
     return company;
   }
 
-  async update(id: string, data: { name?: string; code?: string; isActive?: boolean }) {
-    await this.findOne(id);
+  async update(
+    tenantClient: PrismaClient,
+    id: string,
+    data: { name?: string; code?: string; isActive?: boolean },
+  ) {
+    const prisma = this.getPrisma(tenantClient);
+
+    await this.findOne(prisma, id);
     if (data.name) {
-      const exists = await this.prisma.company.findFirst({
+      const exists = await prisma.company.findFirst({
         where: { name: { equals: data.name, mode: 'insensitive' }, id: { not: id } },
         select: { id: true },
       });
       if (exists) throw new ConflictException('Company with this name already exists');
     }
-    return this.prisma.company.update({ where: { id }, data });
+    return prisma.company.update({ where: { id }, data });
   }
 
-  async softDelete(id: string) {
-    await this.findOne(id);
-    return this.prisma.company.update({ where: { id }, data: { isActive: false } });
+  async softDelete(tenantClient: PrismaClient, id: string) {
+    const prisma = this.getPrisma(tenantClient);
+
+    await this.findOne(prisma, id);
+    return prisma.company.update({ where: { id }, data: { isActive: false } });
   }
 
-  async getProducts(id: string, params: { page?: number; limit?: number; search?: string }) {
+  async getProducts(
+    tenantClient: PrismaClient,
+    id: string,
+    params: { page?: number; limit?: number; search?: string },
+  ) {
+    const prisma = this.getPrisma(tenantClient);
+
     const { page = 1, limit = 10, search } = params;
     const skip = (page - 1) * limit;
     const where: any = { companyId: id, deletedAt: null };
@@ -91,7 +121,7 @@ export class CompaniesService {
       { sku: { contains: search, mode: 'insensitive' } },
     ];
     const [products, total] = await Promise.all([
-      this.prisma.product.findMany({
+      prisma.product.findMany({
         where,
         select: {
           id: true, name: true, sku: true, sellingPrice: true, isActive: true,
@@ -100,7 +130,7 @@ export class CompaniesService {
         },
         orderBy: { name: 'asc' }, skip, take: limit,
       }),
-      this.prisma.product.count({ where }),
+      prisma.product.count({ where }),
     ]);
     return { data: products, meta: { page, limit, total } };
   }

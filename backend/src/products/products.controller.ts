@@ -1,4 +1,4 @@
-import { Controller, Get, Post, Body, Patch, Param, Delete, Query, UseGuards, UseInterceptors, UploadedFile, Res, Req, ParseIntPipe } from '@nestjs/common';
+import { Controller, Get, Post, Body, Patch, Param, Delete, Query, UseGuards, UseInterceptors, UploadedFile, Res, Req } from '@nestjs/common';
 import { ApiTags, ApiOperation, ApiResponse, ApiBearerAuth, ApiQuery, ApiConsumes } from '@nestjs/swagger';
 import { FileInterceptor } from '@nestjs/platform-express';
 import { Throttle } from '@nestjs/throttler';
@@ -14,6 +14,8 @@ import { JwtAuthGuard } from '../auth/guards/jwt-auth.guard';
 import { PaginationDto } from '../common/dto/pagination.dto';
 import { ProductsQueryDto } from './dto/products-query.dto';
 import { validateFile, ALLOWED_MIME_TYPES, MAX_FILE_SIZE } from '../common/utils/file-validation.util';
+import { TenantClient } from '../common/decorators/tenant-client.decorator';
+import { PrismaClient } from '@prisma/client';
 
 @ApiTags('Products')
 @Controller('products')
@@ -27,15 +29,24 @@ export class ProductsController {
   @ApiResponse({ status: 201, description: 'Product created successfully' })
   @ApiResponse({ status: 400, description: 'Bad request' })
   @ApiResponse({ status: 409, description: 'Product with this SKU already exists' })
-  create(@Body() createProductDto: CreateProductDto, @Req() req: any) {
+  create(
+    @TenantClient() tenantClient: PrismaClient,
+    @Body() createProductDto: CreateProductDto,
+    @Req() req: any,
+  ) {
     const userId = req.user?.id;
-    return this.productsService.create(createProductDto, userId);
+    return this.productsService.create(tenantClient, createProductDto, userId);
   }
 
   @Get()
   @ApiOperation({ summary: 'Get all products' })
   @ApiResponse({ status: 200, description: 'Products retrieved successfully' })
-  findAll(@Query() queryDto: ProductsQueryDto, @Query('page') rawPage?: string, @Query('limit') rawLimit?: string) {
+  findAll(
+    @TenantClient() tenantClient: PrismaClient,
+    @Query() queryDto: ProductsQueryDto,
+    @Query('page') rawPage?: string,
+    @Query('limit') rawLimit?: string,
+  ) {
     const { search, category, status, locationId, companyId } = queryDto;
     // Check if page/limit were actually provided in query string (raw values)
     // If not provided, pass undefined to fetch all products
@@ -44,32 +55,33 @@ export class ProductsController {
     const paginationDto = (page !== undefined || limit !== undefined) 
       ? { page: page ?? 1, limit: limit ?? 100 } 
       : undefined;
-    return this.productsService.findAll(paginationDto, search, category, status, locationId, companyId);
+    return this.productsService.findAll(tenantClient, paginationDto, search, category, status, locationId, companyId);
   }
 
   @Get('debug')
   @ApiOperation({ summary: 'Debug products - get basic product info' })
   @ApiResponse({ status: 200, description: 'Debug info retrieved successfully' })
-  async debugProducts() {
-    return this.productsService.debugProducts();
+  async debugProducts(@TenantClient() tenantClient: PrismaClient) {
+    return this.productsService.debugProducts(tenantClient);
   }
 
   @Get('pos')
   @ApiOperation({ summary: 'Get products optimized for POS' })
   @ApiResponse({ status: 200, description: 'Products retrieved successfully for POS' })
   findForPOS(
+    @TenantClient() tenantClient: PrismaClient,
     @Query('locationId') locationId: string,
     @Query('search') search?: string,
     @Query('limit') limit?: number
   ) {
-    return this.productsService.findForPOS(locationId, search, limit);
+    return this.productsService.findForPOS(tenantClient, locationId, search, limit);
   }
 
   @Get('categories')
   @ApiOperation({ summary: 'Get all product categories' })
   @ApiResponse({ status: 200, description: 'Categories retrieved successfully' })
-  getCategories() {
-    return this.productsService.getCategories();
+  getCategories(@TenantClient() tenantClient: PrismaClient) {
+    return this.productsService.getCategories(tenantClient);
   }
 
   @Post('categories')
@@ -77,8 +89,11 @@ export class ProductsController {
   @ApiResponse({ status: 201, description: 'Category created successfully' })
   @ApiResponse({ status: 400, description: 'Bad request' })
   @ApiResponse({ status: 409, description: 'Category already exists' })
-  createCategory(@Body() body: { name: string }) {
-    return this.productsService.createCategory(body.name);
+  createCategory(
+    @TenantClient() tenantClient: PrismaClient,
+    @Body() body: { name: string },
+  ) {
+    return this.productsService.createCategory(tenantClient, body.name);
   }
 
   @Patch('categories/:oldName')
@@ -86,38 +101,45 @@ export class ProductsController {
   @ApiResponse({ status: 200, description: 'Category updated successfully' })
   @ApiResponse({ status: 404, description: 'Category not found' })
   @ApiResponse({ status: 409, description: 'New category name already exists' })
-  updateCategory(@Param('oldName') oldName: string, @Body() body: { newName: string }) {
-    return this.productsService.updateCategory(oldName, body.newName);
+  updateCategory(
+    @TenantClient() tenantClient: PrismaClient,
+    @Param('oldName') oldName: string,
+    @Body() body: { newName: string },
+  ) {
+    return this.productsService.updateCategory(tenantClient, oldName, body.newName);
   }
 
   @Delete('categories/:name')
   @ApiOperation({ summary: 'Delete category' })
   @ApiResponse({ status: 200, description: 'Category deleted successfully' })
   @ApiResponse({ status: 404, description: 'Category not found' })
-  deleteCategory(@Param('name') name: string) {
-    return this.productsService.deleteCategory(name);
+  deleteCategory(
+    @TenantClient() tenantClient: PrismaClient,
+    @Param('name') name: string,
+  ) {
+    return this.productsService.deleteCategory(tenantClient, name);
   }
 
   @Get('uoms')
   @ApiOperation({ summary: 'Get all units of measure' })
   @ApiResponse({ status: 200, description: 'UOMs retrieved successfully' })
-  getUOMs() {
-    return this.productsService.getUOMs();
+  getUOMs(@TenantClient() tenantClient: PrismaClient) {
+    return this.productsService.getUOMs(tenantClient);
   }
 
   @Get('deleted')
   @ApiOperation({ summary: 'Get all deleted products' })
   @ApiResponse({ status: 200, description: 'Deleted products retrieved successfully' })
-  getDeletedProducts() {
-    return this.productsService.getDeletedProducts();
+  getDeletedProducts(@TenantClient() tenantClient: PrismaClient) {
+    return this.productsService.getDeletedProducts(tenantClient);
   }
 
   @Get(':id')
   @ApiOperation({ summary: 'Get product by ID' })
   @ApiResponse({ status: 200, description: 'Product retrieved successfully' })
   @ApiResponse({ status: 404, description: 'Product not found' })
-  findOne(@Param('id') id: string) {
-    return this.productsService.findOne(id);
+  findOne(@TenantClient() tenantClient: PrismaClient, @Param('id') id: string) {
+    return this.productsService.findOne(tenantClient, id);
   }
 
   @Patch(':id')
@@ -125,9 +147,14 @@ export class ProductsController {
   @ApiResponse({ status: 200, description: 'Product updated successfully' })
   @ApiResponse({ status: 404, description: 'Product not found' })
   @ApiResponse({ status: 409, description: 'Product with this SKU already exists' })
-  update(@Param('id') id: string, @Body() updateProductDto: UpdateProductDto, @Req() req: any) {
+  update(
+    @TenantClient() tenantClient: PrismaClient,
+    @Param('id') id: string,
+    @Body() updateProductDto: UpdateProductDto,
+    @Req() req: any,
+  ) {
     const userId = req.user?.id;
-    return this.productsService.update(id, updateProductDto, userId);
+    return this.productsService.update(tenantClient, id, updateProductDto, userId);
   }
 
   @Delete('bulk')
@@ -135,9 +162,13 @@ export class ProductsController {
   @ApiResponse({ status: 200, description: 'Products deleted successfully' })
   @ApiResponse({ status: 400, description: 'Bad request' })
   @ApiResponse({ status: 409, description: 'Some products cannot be deleted' })
-  bulkDelete(@Body() bulkDeleteDto: BulkDeleteProductDto, @Req() req: any) {
+  bulkDelete(
+    @TenantClient() tenantClient: PrismaClient,
+    @Body() bulkDeleteDto: BulkDeleteProductDto,
+    @Req() req: any,
+  ) {
     const userId = req.user?.id;
-    return this.productsService.bulkDelete(bulkDeleteDto.ids, userId);
+    return this.productsService.bulkDelete(tenantClient, bulkDeleteDto.ids, userId);
   }
 
   @Delete(':id')
@@ -145,9 +176,13 @@ export class ProductsController {
   @ApiResponse({ status: 200, description: 'Product deleted successfully' })
   @ApiResponse({ status: 404, description: 'Product not found' })
   @ApiResponse({ status: 409, description: 'Cannot delete product with existing stock' })
-  remove(@Param('id') id: string, @Req() req: any) {
+  remove(
+    @TenantClient() tenantClient: PrismaClient,
+    @Param('id') id: string,
+    @Req() req: any,
+  ) {
     const userId = req.user?.id;
-    return this.productsService.remove(id, userId);
+    return this.productsService.remove(tenantClient, id, userId);
   }
 
   @Patch(':id/restore')
@@ -155,9 +190,13 @@ export class ProductsController {
   @ApiResponse({ status: 200, description: 'Product restored successfully' })
   @ApiResponse({ status: 404, description: 'Product not found' })
   @ApiResponse({ status: 409, description: 'Product is not deleted' })
-  restoreProduct(@Param('id') id: string, @Req() req: any) {
+  restoreProduct(
+    @TenantClient() tenantClient: PrismaClient,
+    @Param('id') id: string,
+    @Req() req: any,
+  ) {
     const userId = req.user?.id;
-    return this.productsService.restoreProduct(id, userId);
+    return this.productsService.restoreProduct(tenantClient, id, userId);
   }
 
   @Delete('bulk/permanent')
@@ -166,8 +205,11 @@ export class ProductsController {
   @ApiResponse({ status: 400, description: 'No products selected' })
   @ApiResponse({ status: 404, description: 'Some products not found' })
   @ApiResponse({ status: 409, description: 'Cannot permanently delete products with existing stock' })
-  bulkPermanentDelete(@Body() body: { ids: string[] }) {
-    return this.productsService.bulkPermanentDelete(body.ids);
+  bulkPermanentDelete(
+    @TenantClient() tenantClient: PrismaClient,
+    @Body() body: { ids: string[] },
+  ) {
+    return this.productsService.bulkPermanentDelete(tenantClient, body.ids);
   }
 
   @Delete(':id/permanent')
@@ -175,15 +217,15 @@ export class ProductsController {
   @ApiResponse({ status: 200, description: 'Product permanently deleted' })
   @ApiResponse({ status: 404, description: 'Product not found' })
   @ApiResponse({ status: 409, description: 'Cannot permanently delete product with existing stock' })
-  permanentDelete(@Param('id') id: string) {
-    return this.productsService.permanentDelete(id);
+  permanentDelete(@TenantClient() tenantClient: PrismaClient, @Param('id') id: string) {
+    return this.productsService.permanentDelete(tenantClient, id);
   }
 
   @Get('bulk-import/template')
   @ApiOperation({ summary: 'Download bulk import template' })
   @ApiResponse({ status: 200, description: 'Template file downloaded' })
-  async downloadTemplate(@Res() res: Response) {
-    const template = await this.productsService.downloadTemplate();
+  async downloadTemplate(@TenantClient() tenantClient: PrismaClient, @Res() res: Response) {
+    const template = await this.productsService.downloadTemplate(tenantClient);
     
     res.setHeader('Content-Type', template.contentType);
     res.setHeader('Content-Disposition', `attachment; filename="${template.filename}"`);
@@ -197,14 +239,14 @@ export class ProductsController {
   @ApiOperation({ summary: 'Preview bulk import data' })
   @ApiResponse({ status: 200, description: 'Preview data generated' })
   @ApiResponse({ status: 400, description: 'Invalid file format' })
-  previewBulkImport(@UploadedFile() file: Express.Multer.File) {
+  previewBulkImport(@TenantClient() tenantClient: PrismaClient, @UploadedFile() file: Express.Multer.File) {
     // Validate file
     validateFile(
       file,
       [...ALLOWED_MIME_TYPES.csv, ...ALLOWED_MIME_TYPES.excel],
       MAX_FILE_SIZE.excel,
     );
-    return this.productsService.previewBulkImport(file);
+    return this.productsService.previewBulkImport(tenantClient, file);
   }
 
   @Post('bulk-import')
@@ -214,7 +256,11 @@ export class ProductsController {
   @ApiOperation({ summary: 'Bulk import products' })
   @ApiResponse({ status: 200, description: 'Products imported successfully' })
   @ApiResponse({ status: 400, description: 'Invalid file format' })
-  bulkImport(@UploadedFile() file: Express.Multer.File, @Req() req: any) {
+  bulkImport(
+    @TenantClient() tenantClient: PrismaClient,
+    @UploadedFile() file: Express.Multer.File,
+    @Req() req: any,
+  ) {
     // Validate file
     validateFile(
       file,
@@ -222,15 +268,15 @@ export class ProductsController {
       MAX_FILE_SIZE.excel,
     );
     const userId = req.user?.id;
-    return this.productsService.bulkImport(file, userId);
+    return this.productsService.bulkImport(tenantClient, file, userId);
   }
 
   @Get('barcode/:barcode')
   @ApiOperation({ summary: 'Find product by barcode' })
   @ApiResponse({ status: 200, description: 'Product found' })
   @ApiResponse({ status: 404, description: 'Product not found' })
-  findByBarcode(@Param('barcode') barcode: string) {
-    return this.productsService.findByBarcode(barcode);
+  findByBarcode(@TenantClient() tenantClient: PrismaClient, @Param('barcode') barcode: string) {
+    return this.productsService.findByBarcode(tenantClient, barcode);
   }
 
   @Post('bulk')
@@ -238,24 +284,24 @@ export class ProductsController {
   @ApiResponse({ status: 201, description: 'Products created successfully' })
   @ApiResponse({ status: 400, description: 'Bad request' })
   @ApiResponse({ status: 409, description: 'Some products already exist' })
-  bulkCreate(@Body() bulkCreateDto: BulkCreateProductDto) {
-    return this.productsService.bulkCreate(bulkCreateDto.products);
+  bulkCreate(@TenantClient() tenantClient: PrismaClient, @Body() bulkCreateDto: BulkCreateProductDto) {
+    return this.productsService.bulkCreate(tenantClient, bulkCreateDto.products);
   }
 
   @Patch('bulk')
   @ApiOperation({ summary: 'Bulk update products' })
   @ApiResponse({ status: 200, description: 'Products updated successfully' })
   @ApiResponse({ status: 400, description: 'Bad request' })
-  bulkUpdate(@Body() bulkUpdateDto: BulkUpdateProductDto) {
-    return this.productsService.bulkUpdate(bulkUpdateDto.updates);
+  bulkUpdate(@TenantClient() tenantClient: PrismaClient, @Body() bulkUpdateDto: BulkUpdateProductDto) {
+    return this.productsService.bulkUpdate(tenantClient, bulkUpdateDto.updates);
   }
 
   @Patch(':id/toggle-active')
   @ApiOperation({ summary: 'Toggle product active status' })
   @ApiResponse({ status: 200, description: 'Product status toggled successfully' })
   @ApiResponse({ status: 404, description: 'Product not found' })
-  toggleActive(@Param('id') id: string) {
-    return this.productsService.toggleActive(id);
+  toggleActive(@TenantClient() tenantClient: PrismaClient, @Param('id') id: string) {
+    return this.productsService.toggleActive(tenantClient, id);
   }
 
   @Get('performance/analytics')
@@ -263,7 +309,11 @@ export class ProductsController {
   @ApiResponse({ status: 200, description: 'Performance data retrieved successfully' })
   @ApiQuery({ name: 'category', required: false, description: 'Filter by category' })
   @ApiQuery({ name: 'supplierId', required: false, description: 'Filter by supplier ID' })
-  getPerformance(@Query('category') category?: string, @Query('supplierId') supplierId?: string) {
-    return this.productsService.getProductPerformance({ category, supplierId });
+  getPerformance(
+    @TenantClient() tenantClient: PrismaClient,
+    @Query('category') category?: string,
+    @Query('supplierId') supplierId?: string,
+  ) {
+    return this.productsService.getProductPerformance(tenantClient, { category, supplierId });
   }
 }

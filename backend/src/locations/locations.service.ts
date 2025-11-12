@@ -1,5 +1,5 @@
-import { Injectable, NotFoundException, ConflictException, Logger } from '@nestjs/common';
-import { PrismaService } from '../prisma/prisma.service';
+import { BadRequestException, Injectable, NotFoundException, ConflictException, Logger } from '@nestjs/common';
+import { PrismaClient } from '@prisma/client';
 import { CreateLocationDto } from './dto/create-location.dto';
 import { UpdateLocationDto } from './dto/update-location.dto';
 import { PaginationDto } from '../common/dto/pagination.dto';
@@ -9,11 +9,18 @@ import { createPaginatedResponse, getPaginationParams } from '../common/utils/pa
 export class LocationsService {
   private readonly logger = new Logger(LocationsService.name);
 
-  constructor(private prisma: PrismaService) {}
+  private getPrisma(tenantClient?: PrismaClient): PrismaClient {
+    if (!tenantClient) {
+      throw new BadRequestException('Tenant context is required for location operations');
+    }
 
-  async create(createLocationDto: CreateLocationDto) {
+    return tenantClient;
+  }
+
+  async create(tenantClient: PrismaClient, createLocationDto: CreateLocationDto) {
+    const prisma = this.getPrisma(tenantClient);
     // Check if location name already exists
-    const existingLocation = await this.prisma.location.findFirst({
+    const existingLocation = await prisma.location.findFirst({
       where: { name: createLocationDto.name },
     });
 
@@ -21,16 +28,18 @@ export class LocationsService {
       throw new ConflictException('Location with this name already exists');
     }
 
-    return this.prisma.location.create({
+    return prisma.location.create({
       data: createLocationDto,
     });
   }
 
   async findAll(
+    tenantClient: PrismaClient,
     paginationDto: PaginationDto,
     search?: string,
     type?: string
   ) {
+    const prisma = this.getPrisma(tenantClient);
     const { page = 1, limit = 10 } = paginationDto;
     const { skip, take } = getPaginationParams(page, limit);
     
@@ -48,23 +57,24 @@ export class LocationsService {
     }
 
     const [locations, total] = await Promise.all([
-      this.prisma.location.findMany({
+      prisma.location.findMany({
         where,
         orderBy: { createdAt: 'desc' },
         skip,
         take,
       }),
-      this.prisma.location.count({ where }),
+      prisma.location.count({ where }),
     ]);
 
     return createPaginatedResponse(locations, total, page, limit);
   }
 
   // Optimized method for POS - faster loading
-  async findAllForPOS() {
+  async findAllForPOS(tenantClient: PrismaClient) {
+    const prisma = this.getPrisma(tenantClient);
     this.logger.log('🚀 Fast locations query for POS');
     
-    const locations = await this.prisma.location.findMany({
+    const locations = await prisma.location.findMany({
       select: {
         id: true,
         name: true,
@@ -80,8 +90,10 @@ export class LocationsService {
     return locations;
   }
 
-  async findOne(id: string) {
-    const location = await this.prisma.location.findUnique({
+  async findOne(tenantClient: PrismaClient, id: string) {
+    const prisma = this.getPrisma(tenantClient);
+
+    const location = await prisma.location.findUnique({
       where: { id },
     });
 
@@ -92,13 +104,14 @@ export class LocationsService {
     return location;
   }
 
-  async update(id: string, updateLocationDto: UpdateLocationDto) {
+  async update(tenantClient: PrismaClient, id: string, updateLocationDto: UpdateLocationDto) {
+    const prisma = this.getPrisma(tenantClient);
     // Check if location exists
-    await this.findOne(id);
+    await this.findOne(tenantClient, id);
 
     // Check if name is being changed and if new name already exists
     if (updateLocationDto.name) {
-      const existingLocation = await this.prisma.location.findFirst({
+      const existingLocation = await prisma.location.findFirst({
         where: { 
           name: updateLocationDto.name,
           id: { not: id }
@@ -110,18 +123,19 @@ export class LocationsService {
       }
     }
 
-    return this.prisma.location.update({
+    return prisma.location.update({
       where: { id },
       data: updateLocationDto,
     });
   }
 
-  async remove(id: string) {
+  async remove(tenantClient: PrismaClient, id: string) {
+    const prisma = this.getPrisma(tenantClient);
     // Check if location exists
-    await this.findOne(id);
+    await this.findOne(tenantClient, id);
 
     // Check if location has stock balances
-    const stockBalances = await this.prisma.stockBalance.findMany({
+    const stockBalances = await prisma.stockBalance.findMany({
       where: { locationId: id },
     });
 
@@ -129,7 +143,7 @@ export class LocationsService {
       throw new ConflictException('Cannot delete location with existing stock balances');
     }
 
-    await this.prisma.location.delete({
+    await prisma.location.delete({
       where: { id },
     });
 
@@ -140,11 +154,12 @@ export class LocationsService {
     return ['WAREHOUSE', 'STORE'];
   }
 
-  async bulkDelete(ids: string[]) {
+  async bulkDelete(tenantClient: PrismaClient, ids: string[]) {
+    const prisma = this.getPrisma(tenantClient);
     this.logger.log(`Bulk deleting ${ids.length} locations`);
     
     // Check for locations with stock balances
-    const locationsWithStock = await this.prisma.location.findMany({
+    const locationsWithStock = await prisma.location.findMany({
       where: { 
         id: { in: ids },
         stockBalances: {
@@ -159,7 +174,7 @@ export class LocationsService {
       throw new ConflictException(`Cannot delete locations with existing stock: ${locationNames.join(', ')}`);
     }
 
-    const deletedLocations = await this.prisma.location.deleteMany({
+    const deletedLocations = await prisma.location.deleteMany({
       where: { id: { in: ids } },
     });
 

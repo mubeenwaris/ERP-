@@ -1,14 +1,14 @@
 import {
+  Body,
   Controller,
   Get,
-  Post,
-  Patch,
-  Body,
   Param,
-  Query,
-  UseGuards,
-  Request,
   ParseUUIDPipe,
+  Patch,
+  Post,
+  Query,
+  Request,
+  UseGuards,
 } from '@nestjs/common';
 import {
   ApiTags,
@@ -24,6 +24,8 @@ import { CreateCashInHandDto } from './dto/create-cash-in-hand.dto';
 import { UpdateCashCountDto } from './dto/update-cash-count.dto';
 import { ApproveCashCountDto } from './dto/approve-cash-count.dto';
 import { CreateCashTransactionDto } from './dto/create-cash-transaction.dto';
+import { TenantClient } from '../common/decorators/tenant-client.decorator';
+import { PrismaClient } from '@prisma/client';
 
 @ApiTags('Cash in Hand')
 @Controller('cash-in-hand')
@@ -37,16 +39,23 @@ export class CashInHandController {
   @ApiParam({ name: 'locationId', description: 'Location ID' })
   @ApiResponse({ status: 200, description: 'Current balance retrieved successfully' })
   @ApiResponse({ status: 404, description: 'Location not found' })
-  async getCurrentBalance(@Param('locationId', ParseUUIDPipe) locationId: string) {
-    return this.cashInHandService.getCurrentBalance(locationId);
+  async getCurrentBalance(
+    @TenantClient() tenantClient: PrismaClient,
+    @Param('locationId', ParseUUIDPipe) locationId: string,
+  ) {
+    return this.cashInHandService.getCurrentBalance(tenantClient, locationId);
   }
 
   @Post('open')
   @ApiOperation({ summary: 'Open cash register for the day' })
   @ApiResponse({ status: 201, description: 'Cash register opened successfully' })
   @ApiResponse({ status: 400, description: 'Cash register already opened' })
-  async openCashRegister(@Body() dto: CreateCashInHandDto, @Request() req: any) {
-    return this.cashInHandService.createOrGetCashInHand(dto, req.user.id);
+  async openCashRegister(
+    @TenantClient() tenantClient: PrismaClient,
+    @Body() dto: CreateCashInHandDto,
+    @Request() req: any,
+  ) {
+    return this.cashInHandService.createOrGetCashInHand(tenantClient, dto, req.user.id);
   }
 
   @Patch('count/:locationId')
@@ -56,12 +65,13 @@ export class CashInHandController {
   @ApiResponse({ status: 200, description: 'Cash count updated successfully' })
   @ApiResponse({ status: 404, description: 'Record not found' })
   async updateCashCount(
+    @TenantClient() tenantClient: PrismaClient,
     @Param('locationId', ParseUUIDPipe) locationId: string,
     @Query('date') date: string,
     @Body() dto: UpdateCashCountDto,
     @Request() req: any,
   ) {
-    return this.cashInHandService.updateCashCount(locationId, date, dto, req.user.id);
+    return this.cashInHandService.updateCashCount(tenantClient, locationId, date, dto, req.user.id);
   }
 
   @Patch('approve/:locationId')
@@ -72,12 +82,13 @@ export class CashInHandController {
   @ApiResponse({ status: 404, description: 'Record not found' })
   @ApiResponse({ status: 403, description: 'Only administrators can approve cash counts' })
   async approveCashCount(
+    @TenantClient() tenantClient: PrismaClient,
     @Param('locationId', ParseUUIDPipe) locationId: string,
     @Query('date') date: string,
     @Body() dto: ApproveCashCountDto,
     @Request() req: any,
   ) {
-    return this.cashInHandService.approveCashCount(locationId, date, dto, req.user.id, req.user.role);
+    return this.cashInHandService.approveCashCount(tenantClient, locationId, date, dto, req.user.id, req.user.role);
   }
 
   @Get('transactions')
@@ -88,19 +99,24 @@ export class CashInHandController {
   @ApiQuery({ name: 'type', description: 'Transaction type', required: false, enum: ['OPENING', 'CASH_SALE', 'PAYMENT_OUT', 'REFUND', 'ADJUSTMENT', 'CLOSING'] })
   @ApiResponse({ status: 200, description: 'Transactions retrieved successfully' })
   async getTransactions(
+    @TenantClient() tenantClient: PrismaClient,
     @Query('locationId') locationId?: string,
     @Query('startDate') startDate?: string,
     @Query('endDate') endDate?: string,
     @Query('type') type?: string,
   ) {
-    return this.cashInHandService.getTransactions(locationId, startDate, endDate, type as any);
+    return this.cashInHandService.getTransactions(tenantClient, locationId, startDate, endDate, type as any);
   }
 
   @Post('transactions')
   @ApiOperation({ summary: 'Create cash transaction' })
   @ApiResponse({ status: 201, description: 'Transaction created successfully' })
-  async createTransaction(@Body() dto: CreateCashTransactionDto, @Request() req: any) {
-    return this.cashInHandService.createTransaction(dto, req.user.id);
+  async createTransaction(
+    @TenantClient() tenantClient: PrismaClient,
+    @Body() dto: CreateCashTransactionDto,
+    @Request() req: any,
+  ) {
+    return this.cashInHandService.createTransaction(tenantClient, dto, req.user.id);
   }
 
   @Get('history')
@@ -110,11 +126,12 @@ export class CashInHandController {
   @ApiQuery({ name: 'endDate', description: 'End date (YYYY-MM-DD)', required: false })
   @ApiResponse({ status: 200, description: 'History retrieved successfully' })
   async getHistory(
+    @TenantClient() tenantClient: PrismaClient,
     @Query('locationId') locationId?: string,
     @Query('startDate') startDate?: string,
     @Query('endDate') endDate?: string,
   ) {
-    return this.cashInHandService.getHistory(locationId, startDate, endDate);
+    return this.cashInHandService.getHistory(tenantClient, locationId, startDate, endDate);
   }
 
   @Get('summary')
@@ -123,9 +140,10 @@ export class CashInHandController {
   @ApiQuery({ name: 'date', description: 'Date (YYYY-MM-DD)', required: false })
   @ApiResponse({ status: 200, description: 'Summary retrieved successfully' })
   async getSummary(
+    @TenantClient() tenantClient: PrismaClient,
     @Query('locationId') locationId?: string,
     @Query('date') date?: string,
   ) {
-    return this.cashInHandService.getCashSummaryReport(locationId, date);
+    return this.cashInHandService.getCashSummaryReport(tenantClient, locationId, date);
   }
 }

@@ -1,5 +1,5 @@
 import { Injectable, NotFoundException, ConflictException, BadRequestException, Logger } from '@nestjs/common';
-import { PrismaService } from '../prisma/prisma.service';
+import { PrismaClient } from '@prisma/client';
 import { CreateCategoryDto } from './dto/create-category.dto';
 import { UpdateCategoryDto } from './dto/update-category.dto';
 import { PaginationDto } from '../common/dto/pagination.dto';
@@ -9,13 +9,20 @@ import { createPaginatedResponse, getPaginationParams } from '../common/utils/pa
 export class CategoriesService {
   private readonly logger = new Logger(CategoriesService.name);
 
-  constructor(private prisma: PrismaService) {}
+  private getPrisma(tenantClient?: PrismaClient): PrismaClient {
+    if (!tenantClient) {
+      throw new BadRequestException('Tenant context is required for category operations');
+    }
 
-  async create(createCategoryDto: CreateCategoryDto) {
+    return tenantClient;
+  }
+
+  async create(tenantClient: PrismaClient, createCategoryDto: CreateCategoryDto) {
+    const prisma = this.getPrisma(tenantClient);
     this.logger.log(`Creating category: ${createCategoryDto.name}`);
 
     // Check if category already exists
-    const existingCategory = await this.prisma.category.findFirst({
+    const existingCategory = await prisma.category.findFirst({
       where: { 
         name: {
           equals: createCategoryDto.name,
@@ -29,7 +36,7 @@ export class CategoriesService {
       throw new ConflictException('A category with this name already exists');
     }
 
-    const category = await this.prisma.category.create({
+    const category = await prisma.category.create({
       data: createCategoryDto,
     });
 
@@ -37,29 +44,31 @@ export class CategoriesService {
     return category;
   }
 
-  async findAll(paginationDto: PaginationDto) {
+  async findAll(tenantClient: PrismaClient, paginationDto: PaginationDto) {
+    const prisma = this.getPrisma(tenantClient);
     const { page = 1, limit = 10 } = paginationDto;
     const { skip, take } = getPaginationParams(page, limit);
     
     this.logger.log('Fetching all categories');
     
     const [categories, total] = await Promise.all([
-      this.prisma.category.findMany({
+      prisma.category.findMany({
         orderBy: { name: 'asc' },
         skip,
         take,
       }),
-      this.prisma.category.count(),
+      prisma.category.count(),
     ]);
 
     this.logger.log(`Found ${total} total categories, returning ${categories.length} for page ${page}`);
     return createPaginatedResponse(categories, total, page, limit);
   }
 
-  async findActive() {
+  async findActive(tenantClient: PrismaClient) {
+    const prisma = this.getPrisma(tenantClient);
     this.logger.log('Fetching active categories');
     
-    const categories = await this.prisma.category.findMany({
+    const categories = await prisma.category.findMany({
       where: { isActive: true },
       orderBy: { name: 'asc' },
     });
@@ -68,10 +77,11 @@ export class CategoriesService {
     return categories;
   }
 
-  async findOne(id: string) {
+  async findOne(tenantClient: PrismaClient, id: string) {
+    const prisma = this.getPrisma(tenantClient);
     this.logger.log(`Fetching category: ${id}`);
     
-    const category = await this.prisma.category.findUnique({
+    const category = await prisma.category.findUnique({
       where: { id },
       include: {
         products: {
@@ -94,15 +104,16 @@ export class CategoriesService {
     return category;
   }
 
-  async update(id: string, updateCategoryDto: UpdateCategoryDto) {
+  async update(tenantClient: PrismaClient, id: string, updateCategoryDto: UpdateCategoryDto) {
+    const prisma = this.getPrisma(tenantClient);
     this.logger.log(`Updating category: ${id}`);
     
     // Check if category exists
-    await this.findOne(id);
+    await this.findOne(prisma, id);
 
     // Check if new name conflicts with existing category
     if (updateCategoryDto.name) {
-      const existingCategory = await this.prisma.category.findFirst({
+      const existingCategory = await prisma.category.findFirst({
         where: { 
           name: {
             equals: updateCategoryDto.name,
@@ -118,7 +129,7 @@ export class CategoriesService {
       }
     }
 
-    const updatedCategory = await this.prisma.category.update({
+    const updatedCategory = await prisma.category.update({
       where: { id },
       data: updateCategoryDto,
     });
@@ -127,14 +138,15 @@ export class CategoriesService {
     return updatedCategory;
   }
 
-  async remove(id: string) {
+  async remove(tenantClient: PrismaClient, id: string) {
+    const prisma = this.getPrisma(tenantClient);
     this.logger.log(`Deleting category: ${id}`);
     
     // Check if category exists
-    const category = await this.findOne(id);
+    await this.findOne(prisma, id);
 
     // Check if category has products
-    const productCount = await this.prisma.product.count({
+    const productCount = await prisma.product.count({
       where: { categoryId: id },
     });
 
@@ -143,7 +155,7 @@ export class CategoriesService {
       throw new BadRequestException(`Cannot delete category. It has ${productCount} product(s) associated with it.`);
     }
 
-    await this.prisma.category.delete({
+    await prisma.category.delete({
       where: { id },
     });
 
@@ -151,12 +163,13 @@ export class CategoriesService {
     return { message: 'Category deleted successfully' };
   }
 
-  async toggleActive(id: string) {
+  async toggleActive(tenantClient: PrismaClient, id: string) {
+    const prisma = this.getPrisma(tenantClient);
     this.logger.log(`Toggling active status for category: ${id}`);
     
-    const category = await this.findOne(id);
+    const category = await this.findOne(prisma, id);
     
-    const updatedCategory = await this.prisma.category.update({
+    const updatedCategory = await prisma.category.update({
       where: { id },
       data: { isActive: !category.isActive },
     });
@@ -165,13 +178,14 @@ export class CategoriesService {
     return updatedCategory;
   }
 
-  async getCategoryStats() {
+  async getCategoryStats(tenantClient: PrismaClient) {
+    const prisma = this.getPrisma(tenantClient);
     this.logger.log('Fetching category statistics');
     
     const [totalCategories, activeCategories, categoriesWithProducts] = await Promise.all([
-      this.prisma.category.count(),
-      this.prisma.category.count({ where: { isActive: true } }),
-      this.prisma.category.count({
+      prisma.category.count(),
+      prisma.category.count({ where: { isActive: true } }),
+      prisma.category.count({
         where: {
           products: {
             some: {}
@@ -192,11 +206,12 @@ export class CategoriesService {
     return stats;
   }
 
-  async bulkDelete(ids: string[]) {
+  async bulkDelete(tenantClient: PrismaClient, ids: string[]) {
+    const prisma = this.getPrisma(tenantClient);
     this.logger.log(`Bulk deleting ${ids.length} categories`);
     
     // Check for categories with products
-    const categoriesWithProducts = await this.prisma.category.findMany({
+    const categoriesWithProducts = await prisma.category.findMany({
       where: { 
         id: { in: ids },
         products: {
@@ -211,7 +226,7 @@ export class CategoriesService {
       throw new ConflictException(`Cannot delete categories with products: ${categoryNames.join(', ')}`);
     }
 
-    const deletedCategories = await this.prisma.category.deleteMany({
+    const deletedCategories = await prisma.category.deleteMany({
       where: { id: { in: ids } },
     });
 

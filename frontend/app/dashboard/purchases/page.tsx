@@ -78,7 +78,9 @@ interface PurchaseOrder {
     }
     quantity: number
     costPrice: number
+    retailPrice?: number
     totalPrice: number
+    expiryDate?: string | null
   }>
   creator: {
     id: string
@@ -120,6 +122,7 @@ export default function PurchasesPage() {
   const [showDetails, setShowDetails] = useState(false)
   const [showPaymentModal, setShowPaymentModal] = useState(false)
   const [selectedPurchaseForPayment, setSelectedPurchaseForPayment] = useState<PurchaseOrder | null>(null)
+ 
 
   // Fetch purchases
   const { data: purchases, isLoading, error } = useQuery({
@@ -221,7 +224,10 @@ export default function PurchasesPage() {
           <p className="text-gray-400">Manage your purchase orders and supplier relationships</p>
         </div>
         <div className="flex gap-2">
-          <Button onClick={() => router.push('/dashboard/purchases/add')}>
+          <Button
+            onClick={() => router.push('/dashboard/purchases/add')}
+            title="Create a new purchase order"
+          >
             <Plus className="h-4 w-4 mr-2" />
             New Purchase Order
           </Button>
@@ -395,8 +401,18 @@ export default function PurchasesPage() {
                           size="sm"
                           onClick={() => handleViewDetails(purchase)}
                           className="text-gray-400 hover:text-white"
+                          title="View purchase order details"
                         >
                           <Eye className="h-4 w-4" />
+                        </Button>
+                        <Button
+                          variant="ghost"
+                          size="sm"
+                          onClick={() => router.push(`/dashboard/purchases/${purchase.id}/edit`)}
+                          className="text-indigo-400 hover:text-indigo-300"
+                          title="Edit purchase order"
+                        >
+                          <Edit className="h-4 w-4" />
                         </Button>
                         {purchase.status === 'PENDING' && (
                           <Button
@@ -405,6 +421,7 @@ export default function PurchasesPage() {
                             onClick={() => handleMarkReceived(purchase.id)}
                             className="text-green-400 hover:text-green-300"
                             disabled={markReceivedMutation.isPending}
+                            title="Mark order as received"
                           >
                             <Package className="h-4 w-4" />
                           </Button>
@@ -424,6 +441,7 @@ export default function PurchasesPage() {
                           onClick={() => handleDelete(purchase.id)}
                           className="text-red-400 hover:text-red-300"
                           disabled={deleteMutation.isPending}
+                          title="Delete purchase order"
                         >
                           <Trash2 className="h-4 w-4" />
                         </Button>

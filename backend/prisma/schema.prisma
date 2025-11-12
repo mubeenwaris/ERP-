@@ -16,6 +16,7 @@ model User {
   role                      UserRole           @default(STAFF)
   createdAt                 DateTime           @default(now()) @map("created_at")
   updatedAt                 DateTime           @updatedAt @map("updated_at")
+  passwordChangedAt         DateTime?          @map("password_changed_at")
   auditLogs                 AuditLog[]
   bulkImportRecords         BulkImportRecord[]
   approvedCashCounts        CashInHand[]       @relation("CashInHandApprover")
