@@ -1,8 +1,8 @@
 'use client'
 
-import { useState } from 'react'
+import { useEffect, useState, ChangeEvent } from 'react'
 import { useRouter } from 'next/navigation'
-import { Plus, Search, Edit, Trash2, Eye, EyeOff, Users, Mail, Phone, MapPin, Shield, AlertTriangle, CheckCircle, XCircle, Ban, Unlock, Database, User, Copy, Check, Power, PowerOff, Loader2, CalendarDays, Info } from 'lucide-react'
+import { Plus, Search, Edit, Trash2, Eye, EyeOff, Users, Mail, Phone, MapPin, Shield, AlertTriangle, CheckCircle, XCircle, Ban, Unlock, Database, User, Copy, Check, Power, PowerOff, Loader2, CalendarDays, Info, ImageIcon } from 'lucide-react'
 import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card'
@@ -12,10 +12,11 @@ import { Label } from '@/components/ui/label'
 import { Textarea } from '@/components/ui/textarea'
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@/components/ui/table'
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select'
-import { useTenants, useTenant, useCreateTenant, useUpdateTenant, useDeleteTenant, useSuspendTenant, useUnsuspendTenant, useToggleTenantActive, Tenant, CreateTenantDto, UpdateTenantDto, useHardDeleteTenant, useTenantUserPassword } from '@/hooks/useSuperAdmin'
+import { useTenants, useTenant, useCreateTenant, useUpdateTenant, useDeleteTenant, useSuspendTenant, useUnsuspendTenant, useToggleTenantActive, Tenant, CreateTenantDto, UpdateTenantDto, useHardDeleteTenant, useTenantUserPassword, useTenantBranding, useUpdateTenantBranding } from '@/hooks/useSuperAdmin'
 import { Checkbox } from '@/components/ui/checkbox'
 import { format } from 'date-fns'
 import { toast } from 'react-hot-toast'
+import Image from 'next/image'
 
 export default function TenantsPage() {
   const router = useRouter()
@@ -36,6 +37,9 @@ export default function TenantsPage() {
   const [confirmHardDelete, setConfirmHardDelete] = useState<{ id: string; name: string } | null>(null)
   const [hardDeleteText, setHardDeleteText] = useState('')
   const [editPrefilled, setEditPrefilled] = useState(false)
+  const [brandingNameForm, setBrandingNameForm] = useState('')
+  const [brandingLogoFile, setBrandingLogoFile] = useState<File | null>(null)
+  const [brandingLogoPreview, setBrandingLogoPreview] = useState<string | null>(null)
 
   const [formData, setFormData] = useState<CreateTenantDto & UpdateTenantDto>({
     name: '',
@@ -92,6 +96,19 @@ export default function TenantsPage() {
         id: selectedTenant.id,
         data: formData,
       })
+      const trimmedBrandingName = brandingNameForm.trim()
+      const currentBrandingName =
+        tenantBranding?.name ?? tenantDetails?.brandingName ?? selectedTenant.name ?? ''
+      const brandingChanged =
+        trimmedBrandingName !== currentBrandingName.trim() || !!brandingLogoFile
+
+      if (brandingChanged) {
+        await updateTenantBranding.mutateAsync({
+          id: selectedTenant.id,
+          brandingName: trimmedBrandingName,
+          logo: brandingLogoFile ?? undefined,
+        })
+      }
       setShowEditDialog(false)
       resetForm()
       refetch()
@@ -139,6 +156,33 @@ export default function TenantsPage() {
     }
   }
 
+  const handleBrandingLogoChange = (event: ChangeEvent<HTMLInputElement>) => {
+    const file = event.target.files?.[0]
+    if (!file) {
+      setBrandingLogoFile(null)
+      setBrandingLogoPreview(tenantBranding?.logoUrl ?? null)
+      return
+    }
+
+    const allowedTypes = ['image/png', 'image/jpeg', 'image/webp']
+    if (!allowedTypes.includes(file.type)) {
+      toast.error('Only PNG, JPEG, and WEBP files are allowed.')
+      return
+    }
+
+    if (file.size > 2 * 1024 * 1024) {
+      toast.error('Logo must be smaller than 2 MB.')
+      return
+    }
+
+    if (brandingLogoPreview && brandingLogoPreview.startsWith('blob:')) {
+      URL.revokeObjectURL(brandingLogoPreview)
+    }
+
+    setBrandingLogoFile(file)
+    setBrandingLogoPreview(URL.createObjectURL(file))
+  }
+
   const resetForm = () => {
     setFormData({
       name: '',
@@ -154,6 +198,12 @@ export default function TenantsPage() {
       adminPassword: '',
     })
     setSelectedTenant(null)
+    if (brandingLogoPreview && brandingLogoPreview.startsWith('blob:')) {
+      URL.revokeObjectURL(brandingLogoPreview)
+    }
+    setBrandingNameForm('')
+    setBrandingLogoFile(null)
+    setBrandingLogoPreview(null)
   }
 
   const openEditDialog = (tenant: Tenant) => {
@@ -180,10 +230,12 @@ export default function TenantsPage() {
 
   // Fetch full tenant details (including decrypted DB URL and current admin email) when editing
   const { data: tenantDetails } = useTenant(selectedTenant?.id || '')
-  const { data: tenantPassword, isLoading: isPasswordLoading } = useTenantUserPassword(
-    selectedTenant?.id,
-    tenantDetails?.adminEmail,
-  )
+const { data: tenantPassword, isLoading: isPasswordLoading } = useTenantUserPassword(
+  selectedTenant?.id,
+  tenantDetails?.adminEmail,
+)
+const { data: tenantBranding } = useTenantBranding(selectedTenant?.id)
+const updateTenantBranding = useUpdateTenantBranding()
 
   // When details arrive for current tenant and not yet applied, prefill DB/admin fields
   if (showEditDialog && selectedTenant && tenantDetails && !editPrefilled) {
@@ -194,6 +246,22 @@ export default function TenantsPage() {
     }))
     setEditPrefilled(true)
   }
+
+useEffect(() => {
+  if (showEditDialog && tenantBranding) {
+    setBrandingNameForm(tenantBranding.name ?? '')
+    setBrandingLogoFile(null)
+    setBrandingLogoPreview(tenantBranding.logoUrl ?? null)
+  }
+}, [showEditDialog, tenantBranding])
+
+useEffect(() => {
+  return () => {
+    if (brandingLogoPreview && brandingLogoPreview.startsWith('blob:')) {
+      URL.revokeObjectURL(brandingLogoPreview)
+    }
+  }
+}, [brandingLogoPreview])
 
   const openDetailsDialog = (tenant: Tenant) => {
     setSelectedTenant(tenant)
@@ -1018,6 +1086,32 @@ export default function TenantsPage() {
                     </Button>
                   </div>
                   <p className="text-xs text-gray-500 mt-1">Retained for internal tracking & migrations.</p>
+                </div>
+                <div>
+                  <Label className="text-gray-400">Branding</Label>
+                  <div className="flex items-center gap-3 mt-2">
+                    <div className="h-12 w-12 rounded-lg border border-white/10 bg-white/5 flex items-center justify-center overflow-hidden">
+                      {tenantBranding?.logoUrl ? (
+                        <Image
+                          src={tenantBranding.logoUrl}
+                          alt={`${tenantBranding.name || selectedTenant.name} logo`}
+                          width={48}
+                          height={48}
+                          className="object-cover h-full w-full"
+                        />
+                      ) : (
+                        <ImageIcon className="h-5 w-5 text-gray-400" />
+                      )}
+                    </div>
+                    <div>
+                      <p className="text-white font-medium">{tenantBranding?.name || selectedTenant.name}</p>
+                      {tenantBranding?.updatedAt && (
+                        <p className="text-xs text-gray-500">
+                          Updated {format(new Date(tenantBranding.updatedAt), 'MMM dd, yyyy HH:mm')}
+                        </p>
+                      )}
+                    </div>
+                  </div>
                 </div>
                 <div>
                   <Label className="text-gray-400">Admin Email</Label>

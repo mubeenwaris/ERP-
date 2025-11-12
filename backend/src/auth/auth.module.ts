@@ -9,6 +9,7 @@ import { LocalStrategy } from './strategies/local.strategy';
 import { UsersModule } from '../users/users.module';
 import { MultiTenantPrismaModule } from '../prisma/multi-tenant-prisma.module';
 import { MasterPrismaModule } from '../master-prisma/master-prisma.module';
+import { CloudinaryService } from '../common/services/cloudinary.service';
 
 @Module({
   imports: [
@@ -26,7 +27,7 @@ import { MasterPrismaModule } from '../master-prisma/master-prisma.module';
       }),
     }),
   ],
-  providers: [AuthService, JwtStrategy, LocalStrategy],
+  providers: [AuthService, JwtStrategy, LocalStrategy, CloudinaryService],
   controllers: [AuthController],
   exports: [AuthService, JwtModule], // Export JwtModule so it can be used in other modules
 })

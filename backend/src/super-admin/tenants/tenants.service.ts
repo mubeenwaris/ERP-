@@ -11,6 +11,8 @@ import { MultiTenantPrismaService } from '../../prisma/multi-tenant-prisma.servi
 import { ShortIdService } from '../../common/services/short-id.service';
 import { PasswordEncryptionService } from '../../common/services/password-encryption.service';
 import { TenantResolverService } from '../../common/services/tenant-resolver.service';
+import { CloudinaryService } from '../../common/services/cloudinary.service';
+import { UpdateBrandingDto } from '../../auth/dto/update-branding.dto';
 import * as bcrypt from 'bcrypt';
 
 @Injectable()
@@ -25,6 +27,7 @@ export class TenantsService {
     private shortIdService: ShortIdService,
     private passwordEncryptionService: PasswordEncryptionService,
     private tenantResolver: TenantResolverService,
+    private cloudinaryService: CloudinaryService,
   ) {}
 
   private async ensurePasswordChangedAtColumn(tenantClient: PrismaClient) {
@@ -145,6 +148,7 @@ export class TenantsService {
             shortTenantId,
             databaseName,
             databaseUrl: encryptedDatabaseUrl, // Store encrypted connection string
+            brandingName: createTenantDto.name,
             subscriptionType: createTenantDto.subscriptionType,
             subscriptionStartDate: new Date(createTenantDto.subscriptionStartDate),
             subscriptionEndDate: createTenantDto.subscriptionEndDate
@@ -549,6 +553,9 @@ export class TenantsService {
         ? new Date(updateTenantDto.subscriptionEndDate) 
         : null;
     }
+    if (updateTenantDto.brandingName !== undefined) {
+      updateData.brandingName = updateTenantDto.brandingName;
+    }
 
     // If databaseUrl is provided, validate, test, and encrypt
     let updatedDatabaseUrlEncrypted: string | null = null;
@@ -732,6 +739,96 @@ export class TenantsService {
     });
 
     return { success: true };
+  }
+
+  private formatBranding(tenant: {
+    name: string;
+    brandingName: string | null;
+    brandingLogoUrl: string | null;
+    brandingLogoId: string | null;
+    brandingUpdatedAt: Date | null;
+  }) {
+    return {
+      name: tenant.brandingName || tenant.name,
+      logoUrl: tenant.brandingLogoUrl,
+      logoId: tenant.brandingLogoId,
+      updatedAt: tenant.brandingUpdatedAt,
+    };
+  }
+
+  async getTenantBranding(tenantIdentifier: string) {
+    const tenantId = await this.resolveTenantIdentifier(tenantIdentifier);
+
+    const tenant = await this.masterPrisma.tenant.findUnique({
+      where: { id: tenantId },
+      select: {
+        name: true,
+        brandingName: true,
+        brandingLogoUrl: true,
+        brandingLogoId: true,
+        brandingUpdatedAt: true,
+      },
+    });
+
+    if (!tenant) {
+      throw new NotFoundException('Tenant not found');
+    }
+
+    return this.formatBranding(tenant);
+  }
+
+  async updateTenantBranding(
+    tenantIdentifier: string,
+    dto: UpdateBrandingDto,
+    file?: Express.Multer.File,
+  ) {
+    const tenantId = await this.resolveTenantIdentifier(tenantIdentifier);
+
+    const tenant = await this.masterPrisma.tenant.findUnique({
+      where: { id: tenantId },
+      select: {
+        name: true,
+        brandingName: true,
+        brandingLogoUrl: true,
+        brandingLogoId: true,
+      },
+    });
+
+    if (!tenant) {
+      throw new NotFoundException('Tenant not found');
+    }
+
+    let brandingLogoUrl = tenant.brandingLogoUrl;
+    let brandingLogoId = tenant.brandingLogoId;
+
+    if (file) {
+      const uploaded = await this.cloudinaryService.uploadLogo(file, tenantId);
+      await this.cloudinaryService.deleteLogo(brandingLogoId);
+      brandingLogoUrl = uploaded.url;
+      brandingLogoId = uploaded.publicId;
+    }
+
+    const brandingName =
+      dto.brandingName !== undefined ? dto.brandingName : tenant.brandingName;
+
+    const updatedTenant = await this.masterPrisma.tenant.update({
+      where: { id: tenantId },
+      data: {
+        brandingName: brandingName ?? tenant.name,
+        brandingLogoUrl,
+        brandingLogoId,
+        brandingUpdatedAt: new Date(),
+      },
+      select: {
+        name: true,
+        brandingName: true,
+        brandingLogoUrl: true,
+        brandingLogoId: true,
+        brandingUpdatedAt: true,
+      },
+    });
+
+    return this.formatBranding(updatedTenant);
   }
 }
 

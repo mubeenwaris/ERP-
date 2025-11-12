@@ -1,4 +1,4 @@
-import { Controller, Post, Body, UseGuards, Request, Get, Patch } from '@nestjs/common';
+import { Controller, Post, Body, UseGuards, Request, Get, Patch, UseInterceptors, UploadedFile, BadRequestException } from '@nestjs/common';
 import { ApiTags, ApiOperation, ApiResponse, ApiBearerAuth } from '@nestjs/swagger';
 import { Throttle } from '@nestjs/throttler';
 import { AuthService } from './auth.service';
@@ -7,6 +7,23 @@ import { JwtAuthGuard } from './guards/jwt-auth.guard';
 import { RegisterDto } from './dto/register.dto';
 import { LoginDto } from './dto/login.dto';
 import { ChangePasswordDto } from './dto/change-password.dto';
+import { UpdateBrandingDto } from './dto/update-branding.dto';
+import { FileInterceptor } from '@nestjs/platform-express';
+import { memoryStorage } from 'multer';
+import { Express } from 'express';
+
+const brandingUploadOptions = {
+  storage: memoryStorage(),
+  limits: { fileSize: 2 * 1024 * 1024 },
+  fileFilter: (_: any, file: Express.Multer.File, cb: CallableFunction) => {
+    const allowed = ['image/png', 'image/jpeg', 'image/webp'];
+    if (allowed.includes(file.mimetype)) {
+      cb(null, true);
+    } else {
+      cb(new BadRequestException('Only PNG, JPEG, and WEBP files are allowed.'), false);
+    }
+  },
+};
 
 @ApiTags('Authentication')
 @Controller('auth')
@@ -64,5 +81,27 @@ export class AuthController {
     @Request() req,
   ) {
     return this.authService.changePassword(req.user, changePasswordDto);
+  }
+
+  @UseGuards(JwtAuthGuard)
+  @Get('branding')
+  @ApiBearerAuth()
+  @ApiOperation({ summary: 'Get current tenant branding' })
+  @ApiResponse({ status: 200, description: 'Branding retrieved successfully' })
+  async getBranding(@Request() req) {
+    return this.authService.getBranding(req.user);
+  }
+
+  @UseGuards(JwtAuthGuard)
+  @Patch('branding')
+  @ApiBearerAuth()
+  @ApiOperation({ summary: 'Update tenant branding (display name/logo)' })
+  @UseInterceptors(FileInterceptor('logo', brandingUploadOptions))
+  async updateBranding(
+    @Body() updateBrandingDto: UpdateBrandingDto,
+    @UploadedFile() logo: Express.Multer.File,
+    @Request() req,
+  ) {
+    return this.authService.updateBranding(req.user, updateBrandingDto, logo);
   }
 }

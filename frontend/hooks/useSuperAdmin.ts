@@ -13,6 +13,8 @@ export interface Tenant {
   address?: string
   subdomain?: string
   databaseName: string
+  brandingName?: string | null
+  brandingLogoUrl?: string | null
   isActive: boolean
   isSuspended: boolean
   suspensionReason?: string
@@ -491,6 +493,51 @@ export function usePaymentStats(tenantId?: string) {
       
       const response = await superAdminApiClient.get(`/super-admin/payments/stats?${queryParams.toString()}`)
       return response.data
+    },
+  })
+}
+
+// ==================== BRANDING ====================
+
+export interface TenantBranding {
+  name: string
+  logoUrl?: string | null
+  logoId?: string | null
+  updatedAt?: string | null
+}
+
+export function useTenantBranding(id?: string) {
+  return useQuery({
+    queryKey: ['super-admin', 'tenants', id, 'branding'],
+    queryFn: async () => {
+      const response = await superAdminApiClient.get(`/super-admin/tenants/${id}/branding`)
+      return response.data as TenantBranding
+    },
+    enabled: !!id,
+  })
+}
+
+export function useUpdateTenantBranding() {
+  const queryClient = useQueryClient()
+
+  return useMutation({
+    mutationFn: async ({ id, brandingName, logo }: { id: string; brandingName?: string; logo?: File | null }) => {
+      const formData = new FormData()
+      if (brandingName !== undefined) formData.append('brandingName', brandingName)
+      if (logo) formData.append('logo', logo)
+
+      const response = await superAdminApiClient.patch(`/super-admin/tenants/${id}/branding`, formData, {
+        headers: { 'Content-Type': 'multipart/form-data' },
+      })
+      return response.data as TenantBranding
+    },
+    onSuccess: (data, variables) => {
+      queryClient.invalidateQueries({ queryKey: ['super-admin', 'tenants', variables.id] })
+      queryClient.setQueryData(['super-admin', 'tenants', variables.id, 'branding'], data)
+      toast.success('Branding updated successfully')
+    },
+    onError: (error: any) => {
+      toast.error(error.response?.data?.message || 'Failed to update branding')
     },
   })
 }

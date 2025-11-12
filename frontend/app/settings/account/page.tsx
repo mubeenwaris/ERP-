@@ -1,23 +1,131 @@
 'use client'
 
-import { useState } from 'react'
+import { useEffect, useState } from 'react'
 import { useSession } from 'next-auth/react'
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card'
 import { Label } from '@/components/ui/label'
 import { Input } from '@/components/ui/input'
 import { Button } from '@/components/ui/button'
 import { Alert, AlertDescription } from '@/components/ui/alert'
-import { Lock } from 'lucide-react'
+import { ImageIcon, Lock } from 'lucide-react'
+import Image from 'next/image'
+import { useBranding, useUpdateBranding } from '@/hooks/useBranding'
 
 export default function AccountSettingsPage() {
   const { data: session } = useSession()
   const apiBaseUrl = process.env.NEXT_PUBLIC_API_URL || 'http://localhost:5000/api'
+  const { data: branding, isLoading: brandingLoading } = useBranding()
+  const updateBranding = useUpdateBranding()
+  const [brandingName, setBrandingName] = useState('')
+  const [brandingLogoFile, setBrandingLogoFile] = useState<File | null>(null)
+  const [logoPreview, setLogoPreview] = useState<string | null>(null)
+  const [brandingSuccess, setBrandingSuccess] = useState('')
+  const [brandingError, setBrandingError] = useState('')
   const [currentPassword, setCurrentPassword] = useState('')
   const [newPassword, setNewPassword] = useState('')
   const [confirmPassword, setConfirmPassword] = useState('')
   const [isSubmitting, setIsSubmitting] = useState(false)
   const [successMessage, setSuccessMessage] = useState('')
   const [errorMessage, setErrorMessage] = useState('')
+
+  useEffect(() => {
+    if (branding) {
+      setBrandingName(branding.name ?? '')
+      setLogoPreview(branding.logoUrl ?? null)
+      setBrandingSuccess('')
+      setBrandingError('')
+      setBrandingLogoFile(null)
+    }
+  }, [branding])
+
+  const handleBrandingSubmit = async (event: React.FormEvent<HTMLFormElement>) => {
+    event.preventDefault()
+    setBrandingError('')
+    setBrandingSuccess('')
+
+    if (!brandingLogoFile && brandingName.trim() === (branding?.name ?? '').trim()) {
+      setBrandingSuccess('Branding is already up to date.')
+      return
+    }
+
+    try {
+      const trimmedName = brandingName.trim()
+      await updateBranding.mutateAsync({
+        brandingName: trimmedName.length > 0 ? trimmedName : undefined,
+        logoFile: brandingLogoFile ?? undefined,
+      })
+      setBrandingLogoFile(null)
+      setBrandingSuccess('Branding updated successfully.')
+    } catch (error: any) {
+      const message = error?.response?.data?.message || error.message || 'Failed to update branding.'
+      setBrandingError(Array.isArray(message) ? message[0] : message)
+    }
+  }
+
+  const handleLogoChange = (event: React.ChangeEvent<HTMLInputElement>) => {
+    const file = event.target.files?.[0]
+    if (!file) {
+      setBrandingLogoFile(null)
+      setLogoPreview(branding?.logoUrl ?? null)
+      return
+    }
+
+    const allowedTypes = ['image/png', 'image/jpeg', 'image/webp']
+    if (!allowedTypes.includes(file.type)) {
+      setBrandingError('Only PNG, JPEG, and WEBP files are allowed.')
+      return
+    }
+
+    if (file.size > 2 * 1024 * 1024) {
+      setBrandingError('Logo must be smaller than 2 MB.')
+      return
+    }
+
+    const objectUrl = URL.createObjectURL(file)
+    const image = typeof window !== 'undefined' ? new window.Image() : null
+
+    if (!image) {
+      setBrandingError('Image preview is not supported in this environment.')
+      URL.revokeObjectURL(objectUrl)
+      return
+    }
+
+    image.onload = () => {
+      const minDimension = Math.min(image.width, image.height)
+      const aspectRatio = image.width > image.height ? image.width / image.height : image.height / image.width
+
+      if (minDimension < 128) {
+        setBrandingError('Logo should be at least 128×128 pixels.')
+        URL.revokeObjectURL(objectUrl)
+        return
+      }
+
+      if (aspectRatio > 2) {
+        setBrandingError('Please upload a logo that is roughly square for the best fit.')
+        URL.revokeObjectURL(objectUrl)
+        return
+      }
+
+      setBrandingError('')
+      setBrandingLogoFile(file)
+      setLogoPreview(objectUrl)
+    }
+
+    image.onerror = () => {
+      setBrandingError('Unable to read the selected image. Please try another file.')
+      URL.revokeObjectURL(objectUrl)
+    }
+
+    image.src = objectUrl
+  }
+
+  useEffect(() => {
+    return () => {
+      if (logoPreview && logoPreview.startsWith('blob:')) {
+        URL.revokeObjectURL(logoPreview)
+      }
+    }
+  }, [logoPreview])
 
   const resetMessages = () => {
     setSuccessMessage('')
@@ -87,6 +195,105 @@ export default function AccountSettingsPage() {
           </p>
         </div>
       </div>
+
+      <Card className="glass-card border border-white/10">
+        <CardHeader>
+          <CardTitle className="text-xl text-white">Branding</CardTitle>
+        </CardHeader>
+        <CardContent>
+          <form onSubmit={handleBrandingSubmit} className="space-y-6">
+            {brandingError && (
+              <Alert className="border-red-500/40 bg-red-500/10 text-red-300">
+                <AlertDescription>{brandingError}</AlertDescription>
+              </Alert>
+            )}
+
+            {brandingSuccess && (
+              <Alert className="border-green-500/40 bg-green-500/10 text-green-300">
+                <AlertDescription>{brandingSuccess}</AlertDescription>
+              </Alert>
+            )}
+
+            <div className="space-y-2">
+              <Label htmlFor="brandingName" className="text-gray-200">
+                Display Name
+              </Label>
+              <Input
+                id="brandingName"
+                type="text"
+                placeholder="Your business name"
+                value={brandingName}
+                onChange={(event) => setBrandingName(event.target.value)}
+                disabled={brandingLoading || updateBranding.isPending}
+                maxLength={60}
+                className="bg-white/10 border-white/10 text-white placeholder-gray-400"
+              />
+              <p className="text-xs text-gray-500">Shown in the sidebar and dashboard welcome message.</p>
+            </div>
+
+            <div className="space-y-3">
+              <Label htmlFor="brandingLogo" className="text-gray-200">
+                Logo
+              </Label>
+              <div className="flex items-center gap-4">
+                <div className="flex h-20 w-20 items-center justify-center rounded-xl border border-white/15 bg-white/90 shadow-sm overflow-hidden">
+                  {logoPreview ? (
+                    <Image
+                      src={logoPreview}
+                      alt="Branding preview"
+                      width={72}
+                      height={72}
+                      className="object-contain"
+                    />
+                  ) : (
+                    <ImageIcon className="h-6 w-6 text-gray-400" />
+                  )}
+                </div>
+                <div className="flex-1 space-y-2">
+                  <Input
+                    id="brandingLogo"
+                    type="file"
+                    accept="image/png,image/jpeg,image/webp"
+                    onChange={handleLogoChange}
+                    disabled={brandingLoading || updateBranding.isPending}
+                    className="bg-white/10 border-white/10 text-white file:bg-white/10 file:text-white"
+                  />
+                  <p className="text-xs text-gray-500">
+                    PNG, JPG, or WEBP. Max 2&nbsp;MB. For the sharpest display, upload a square logo at least 256×256 pixels.
+                  </p>
+                </div>
+              </div>
+            </div>
+
+            <div className="flex flex-col-reverse gap-3 sm:flex-row sm:items-center sm:justify-end">
+              <Button
+                type="button"
+                variant="outline"
+                disabled={updateBranding.isPending}
+                className="border-white/20 text-gray-200"
+                onClick={() => {
+                  if (branding) {
+                    setBrandingName(branding.name ?? '')
+                    setBrandingLogoFile(null)
+                    setLogoPreview(branding.logoUrl ?? null)
+                  }
+                  setBrandingError('')
+                  setBrandingSuccess('')
+                }}
+              >
+                Reset
+              </Button>
+              <Button
+                type="submit"
+                disabled={brandingLoading || updateBranding.isPending}
+                className="bg-gradient-to-r from-green-500 to-blue-500 hover:from-green-600 hover:to-blue-600"
+              >
+                {updateBranding.isPending ? 'Saving...' : 'Save Branding'}
+              </Button>
+            </div>
+          </form>
+        </CardContent>
+      </Card>
 
       <Card className="glass-card border border-white/10">
         <CardHeader>

@@ -26,6 +26,12 @@ model Tenant {
   databaseName          String            @unique @map("database_name") // e.g., "tenant_abc123"
   databaseUrl           String            @map("database_url") // Encrypted connection string
   
+  // Branding
+  brandingName          String?           @map("branding_name")
+  brandingLogoUrl       String?           @map("branding_logo_url")
+  brandingLogoId        String?           @map("branding_logo_id")
+  brandingUpdatedAt     DateTime?         @map("branding_updated_at")
+
   // Status
   isActive              Boolean           @default(true) @map("is_active")
   isSuspended           Boolean           @default(false) @map("is_suspended")

@@ -38,6 +38,7 @@ import { Button } from '@/components/ui/button'
 import { signOut } from 'next-auth/react'
 import { useState } from 'react'
 import { useSidebar } from '@/contexts/sidebar-context'
+import { useBranding } from '@/hooks/useBranding'
 
 const navigation = [
   { name: 'Dashboard', href: '/dashboard', icon: BarChart3 },
@@ -112,6 +113,7 @@ export function Sidebar() {
   const router = useRouter()
   const { isOpen, toggleSidebar } = useSidebar()
   const [expandedItems, setExpandedItems] = useState<string[]>(['POS', 'Products', 'Purchases'])
+  const { data: branding } = useBranding()
 
   const toggleExpanded = (itemName: string) => {
     setExpandedItems(prev => 
@@ -151,17 +153,22 @@ export function Sidebar() {
           <div className="flex h-20 shrink-0 items-center justify-center px-4">
             <div className="flex items-center justify-center w-full">
               {/* Logo - Clickable */}
-              <Link href="/dashboard" className="cursor-pointer hover:opacity-80 transition-opacity">
-                <div className="relative h-16 w-40 flex-shrink-0 bg-white rounded-xl p-3 shadow-lg border-2 border-green-400/30">
-            <Image
-              src="/images/logo.png"
-              alt="Malind Tech Logo"
-              fill
-              sizes="(max-width: 768px) 100vw, (max-width: 1200px) 50vw, 33vw"
-              className="object-contain"
-              priority
-            />
+              <Link href="/dashboard" className="cursor-pointer hover:opacity-80 transition-opacity group flex items-center gap-3">
+                <div className="flex h-16 w-16 flex-shrink-0 items-center justify-center rounded-2xl border border-white/20 bg-white/90 shadow-lg overflow-hidden">
+                  <Image
+                    src={branding?.logoUrl || '/images/logo.png'}
+                    alt={`${branding?.name || 'Malind Tech'} Logo`}
+                    width={56}
+                    height={56}
+                    className="object-contain"
+                    priority
+                  />
                 </div>
+                {isOpen && (
+                  <span className="text-lg font-semibold text-white truncate group-hover:text-green-300 transition-colors">
+                    {branding?.name || 'Malind Tech'}
+                  </span>
+                )}
               </Link>
             </div>
             <Button

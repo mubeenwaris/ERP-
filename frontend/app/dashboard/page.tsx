@@ -4,8 +4,10 @@ import { useQuery } from '@tanstack/react-query'
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card'
 import { apiClient } from '@/lib/api-client'
 import { Package, MapPin, AlertTriangle, TrendingUp, Activity, Users, BarChart3, Zap, DollarSign } from 'lucide-react'
+import { useBranding } from '@/hooks/useBranding'
 
 export default function DashboardPage() {
+  const { data: branding } = useBranding()
   const { data: products, isLoading: productsLoading, error: productsError } = useQuery({
     queryKey: ['products', 'dashboard'],
     queryFn: () => apiClient.get('/products?status=active').then(res => res.data),
@@ -163,7 +165,7 @@ export default function DashboardPage() {
             <div className="flex flex-col md:flex-row md:items-center md:justify-between">
               <div>
                 <h1 className="text-3xl md:text-4xl font-bold text-white mb-2">
-                  Welcome to <span className="gradient-text">Malind Tech</span>
+                  Welcome to <span className="gradient-text">{branding?.name || 'Malind Tech'}</span>
                 </h1>
                 <p className="text-lg md:text-xl text-gray-300">
                   Your advanced inventory management dashboard

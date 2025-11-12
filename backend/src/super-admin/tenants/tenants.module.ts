@@ -7,6 +7,7 @@ import { TenantSeedService } from './tenant-seed.service';
 import { MasterPrismaModule } from '../../master-prisma/master-prisma.module';
 import { MultiTenantPrismaModule } from '../../prisma/multi-tenant-prisma.module';
 import { ShortIdService } from '../../common/services/short-id.service';
+import { CloudinaryService } from '../../common/services/cloudinary.service';
 
 @Module({
   imports: [MasterPrismaModule, MultiTenantPrismaModule],
@@ -17,6 +18,7 @@ import { ShortIdService } from '../../common/services/short-id.service';
     TenantMigrationService,
     TenantSeedService,
     ShortIdService,
+    CloudinaryService,
   ],
   exports: [TenantsService, TenantProvisioningService],
 })

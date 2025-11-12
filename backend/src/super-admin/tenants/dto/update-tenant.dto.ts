@@ -71,5 +71,10 @@ export class UpdateTenantDto {
   @IsString()
   @MinLength(6)
   adminPassword?: string;
+
+  @ApiProperty({ example: 'Acme Retail', required: false })
+  @IsOptional()
+  @IsString()
+  brandingName?: string;
 }
 

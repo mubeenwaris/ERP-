@@ -1,4 +1,4 @@
-import { Controller, Get, Post, Body, Patch, Param, Delete, Query, UseGuards } from '@nestjs/common';
+import { Controller, Get, Post, Body, Patch, Param, Delete, Query, UseGuards, UseInterceptors, UploadedFile, BadRequestException } from '@nestjs/common';
 import { ApiTags, ApiOperation, ApiResponse, ApiBearerAuth, ApiQuery, ApiParam } from '@nestjs/swagger';
 import { SuperAdminJwtAuthGuard } from '../auth/guards/super-admin-jwt-auth.guard';
 import { TenantsService } from './tenants.service';
@@ -6,6 +6,23 @@ import { CreateTenantDto } from './dto/create-tenant.dto';
 import { UpdateTenantDto } from './dto/update-tenant.dto';
 import { TenantFiltersDto } from './dto/tenant-filters.dto';
 import { SuperAdminChangePasswordDto } from './dto/super-admin-change-password.dto';
+import { UpdateBrandingDto } from '../../auth/dto/update-branding.dto';
+import { FileInterceptor } from '@nestjs/platform-express';
+import { memoryStorage } from 'multer';
+import { Express } from 'express';
+
+const brandingUploadOptions = {
+  storage: memoryStorage(),
+  limits: { fileSize: 2 * 1024 * 1024 },
+  fileFilter: (_: any, file: Express.Multer.File, cb: CallableFunction) => {
+    const allowed = ['image/png', 'image/jpeg', 'image/webp'];
+    if (allowed.includes(file.mimetype)) {
+      cb(null, true);
+    } else {
+      cb(new BadRequestException('Only PNG, JPEG, and WEBP files are allowed.'), false);
+    }
+  },
+};
 
 @ApiTags('Super Admin - Tenants')
 @Controller('super-admin/tenants')
@@ -136,6 +153,25 @@ export class TenantsController {
   ) {
     const userEmail = decodeURIComponent(userEmailParam);
     return this.tenantsService.updateTenantUserPassword(id, userEmail, dto.newPassword, 'SUPER_ADMIN');
+  }
+
+  @Get(':id/branding')
+  @ApiOperation({ summary: 'View tenant branding settings' })
+  @ApiParam({ name: 'id', description: 'Tenant identifier (UUID or short code)' })
+  getBranding(@Param('id') id: string) {
+    return this.tenantsService.getTenantBranding(id);
+  }
+
+  @Patch(':id/branding')
+  @ApiOperation({ summary: 'Update tenant branding (name/logo)' })
+  @ApiParam({ name: 'id', description: 'Tenant identifier (UUID or short code)' })
+  @UseInterceptors(FileInterceptor('logo', brandingUploadOptions))
+  updateBranding(
+    @Param('id') id: string,
+    @Body() dto: UpdateBrandingDto,
+    @UploadedFile() logo?: Express.Multer.File,
+  ) {
+    return this.tenantsService.updateTenantBranding(id, dto, logo);
   }
 
   @Delete(':id/permanent')

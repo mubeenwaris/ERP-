@@ -8,6 +8,9 @@ import { TenantResolverService } from '../common/services/tenant-resolver.servic
 import { ChangePasswordDto } from './dto/change-password.dto';
 import { PasswordEncryptionService } from '../common/services/password-encryption.service';
 import { PrismaClient } from '@prisma/client';
+import { Express } from 'express';
+import { CloudinaryService } from '../common/services/cloudinary.service';
+import { UpdateBrandingDto } from './dto/update-branding.dto';
 
 @Injectable()
 export class AuthService {
@@ -20,6 +23,7 @@ export class AuthService {
     private masterPrisma: MasterPrismaService,
     private tenantResolver: TenantResolverService,
     private passwordEncryptionService: PasswordEncryptionService,
+    private cloudinaryService: CloudinaryService,
   ) {}
 
   /**
@@ -88,6 +92,8 @@ export class AuthService {
       type: 'TENANT',          // ← NEW: Distinguish from SUPER_ADMIN
     };
 
+    const branding = await this.getTenantBrandingInternal(user.tenantId);
+
     return {
       access_token: this.jwtService.sign(payload),
       user: {
@@ -96,6 +102,7 @@ export class AuthService {
         email: user.email,
         role: user.role,
         tenantId: user.tenantId, // ← NEW: Include tenantId in response
+        branding,
       },
     };
   }
@@ -235,6 +242,107 @@ export class AuthService {
     this.logger.log(`Tenant user ${user.email} changed password (tenant ${authenticatedUser.tenantId}).`);
   }
 
+  private formatBranding(tenant: {
+    name: string;
+    brandingName: string | null;
+    brandingLogoUrl: string | null;
+    brandingLogoId: string | null;
+    brandingUpdatedAt: Date | null;
+  }) {
+    return {
+      name: tenant.brandingName?.trim() || tenant.name || 'Malind Tech',
+      logoUrl: tenant.brandingLogoUrl,
+      logoId: tenant.brandingLogoId,
+      updatedAt: tenant.brandingUpdatedAt,
+    };
+  }
+
+  private async getTenantBrandingInternal(tenantId: string) {
+    const tenant = await this.masterPrisma.tenant.findUnique({
+      where: { id: tenantId },
+      select: {
+        name: true,
+        brandingName: true,
+        brandingLogoUrl: true,
+        brandingLogoId: true,
+        brandingUpdatedAt: true,
+      },
+    });
+
+    if (!tenant) {
+      throw new NotFoundException('Tenant not found');
+    }
+
+    return this.formatBranding(tenant);
+  }
+
+  async getBranding(authenticatedUser: any) {
+    if (!authenticatedUser?.tenantId) {
+      throw new ForbiddenException('Branding is only available for tenant users');
+    }
+
+    return this.getTenantBrandingInternal(authenticatedUser.tenantId);
+  }
+
+  async updateBranding(
+    authenticatedUser: any,
+    updateBrandingDto: UpdateBrandingDto,
+    logo?: Express.Multer.File,
+  ) {
+    if (!authenticatedUser?.tenantId) {
+      throw new ForbiddenException('Branding updates are only available for tenant users');
+    }
+
+    const tenant = await this.masterPrisma.tenant.findUnique({
+      where: { id: authenticatedUser.tenantId },
+      select: {
+        name: true,
+        brandingName: true,
+        brandingLogoUrl: true,
+        brandingLogoId: true,
+      },
+    });
+
+    if (!tenant) {
+      throw new NotFoundException('Tenant not found');
+    }
+
+    let brandingLogoUrl = tenant.brandingLogoUrl;
+    let brandingLogoId = tenant.brandingLogoId;
+
+    if (logo) {
+      const uploaded = await this.cloudinaryService.uploadLogo(logo, authenticatedUser.tenantId);
+      await this.cloudinaryService.deleteLogo(tenant.brandingLogoId ?? undefined);
+      brandingLogoUrl = uploaded.url;
+      brandingLogoId = uploaded.publicId;
+    }
+
+    const requestedName = updateBrandingDto.brandingName?.trim();
+    const brandingName =
+      requestedName && requestedName.length > 0
+        ? requestedName
+        : tenant.brandingName?.trim() || tenant.name;
+
+    const updatedTenant = await this.masterPrisma.tenant.update({
+      where: { id: authenticatedUser.tenantId },
+      data: {
+        brandingName,
+        brandingLogoUrl,
+        brandingLogoId,
+        brandingUpdatedAt: new Date(),
+      },
+      select: {
+        name: true,
+        brandingName: true,
+        brandingLogoUrl: true,
+        brandingLogoId: true,
+        brandingUpdatedAt: true,
+      },
+    });
+
+    return this.formatBranding(updatedTenant);
+  }
+
   private async resolveTenant(identifier: string) {
     const tenantId = await this.tenantResolver.resolveToId(identifier);
 
@@ -248,6 +356,11 @@ export class AuthService {
         id: true,
         isActive: true,
         isSuspended: true,
+        name: true,
+        brandingName: true,
+        brandingLogoUrl: true,
+        brandingLogoId: true,
+        brandingUpdatedAt: true,
       },
     });
   }
