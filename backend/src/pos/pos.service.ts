@@ -1541,9 +1541,7 @@ export class PosService {
 
   async getHeldInvoices(tenantClient: PrismaClient, locationId?: string) {
     const prisma = this.getPrisma(tenantClient);
-    const where: any = {
-      restoredAt: null, // Only get non-restored held invoices
-    };
+    const where: any = {};
 
     if (locationId) {
       where.locationId = locationId;
@@ -1551,7 +1549,14 @@ export class PosService {
 
     const heldInvoices = await prisma.heldInvoice.findMany({
       where,
-      orderBy: { heldAt: 'desc' },
+      orderBy: [
+        {
+          restoredAt: 'asc',
+        },
+        {
+          heldAt: 'desc',
+        },
+      ],
       include: {
         customer: {
           select: {
@@ -1568,6 +1573,13 @@ export class PosService {
           },
         },
         holder: {
+          select: {
+            id: true,
+            name: true,
+            email: true,
+          },
+        },
+        restorer: {
           select: {
             id: true,
             name: true,
@@ -1628,10 +1640,6 @@ export class PosService {
       throw new NotFoundException(`Held invoice with ID ${id} not found`);
     }
 
-    if (heldInvoice.restoredAt) {
-      throw new BadRequestException('Cannot delete a restored held invoice');
-    }
-
     await prisma.heldInvoice.delete({
       where: { id },
     });
@@ -1643,31 +1651,51 @@ export class PosService {
     const prisma = this.getPrisma(tenantClient);
     const heldInvoice = await prisma.heldInvoice.findUnique({
       where: { id: heldInvoiceId },
-      include: {
-        customer: true,
-        location: true,
-      },
     });
 
     if (!heldInvoice) {
       throw new NotFoundException(`Held invoice with ID ${heldInvoiceId} not found`);
     }
 
-    if (heldInvoice.restoredAt) {
-      throw new BadRequestException('This held invoice has already been restored');
-    }
-
-    // Mark as restored
-    await prisma.heldInvoice.update({
+    const updatedHeldInvoice = await prisma.heldInvoice.update({
       where: { id: heldInvoiceId },
       data: {
         restoredAt: new Date(),
         restoredBy: userId,
       },
+      include: {
+        customer: {
+          select: {
+            id: true,
+            name: true,
+            email: true,
+            phone: true,
+          },
+        },
+        location: {
+          select: {
+            id: true,
+            name: true,
+          },
+        },
+        holder: {
+          select: {
+            id: true,
+            name: true,
+            email: true,
+          },
+        },
+        restorer: {
+          select: {
+            id: true,
+            name: true,
+            email: true,
+          },
+        },
+      },
     });
 
-    // Return the held invoice data so frontend can restore it to cart
-    return heldInvoice;
+    return updatedHeldInvoice;
   }
 
   private async generateRefundNumber(prisma: PrismaClient | Prisma.TransactionClient): Promise<string> {

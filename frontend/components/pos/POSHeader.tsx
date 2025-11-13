@@ -19,6 +19,7 @@ interface POSHeaderProps {
   onNavigateToDashboard: () => void;
   onHoldInvoice?: () => void;
   onViewHeldInvoices?: () => void;
+  onViewInvoice?: () => void;
 }
 
 export default function POSHeader({ 
@@ -27,6 +28,7 @@ export default function POSHeader({
   onNavigateToDashboard,
   onHoldInvoice,
   onViewHeldInvoices,
+  onViewInvoice,
 }: POSHeaderProps) {
   return (
     <div className="bg-blue-600 px-6 py-4 flex items-center justify-between shadow-md">
@@ -52,7 +54,17 @@ export default function POSHeader({
         <Button className="bg-green-600 hover:bg-green-700 text-white flex items-center gap-2">
           <CreditCard className="w-4 h-4" /> Payment
         </Button>
-        <Button className="bg-orange-500 text-white flex items-center gap-2">
+        <Button 
+          className="bg-orange-500 hover:bg-orange-600 text-white flex items-center gap-2"
+          onClick={() => {
+            if (onViewInvoice) {
+              onViewInvoice();
+            } else {
+              console.error('onViewInvoice handler is undefined');
+            }
+          }}
+          disabled={!onViewInvoice}
+        >
           <FileText className="w-4 h-4" /> View Invoice
         </Button>
         <Button className="bg-cyan-500 text-white flex items-center gap-2">

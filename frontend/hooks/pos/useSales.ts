@@ -101,6 +101,18 @@ export const useSales = () => {
       });
       
       setReceiptCartItems([...cartItems]);
+      const previousCustomerBalance = selectedCustomer
+        ? Number(selectedCustomer.balance ?? 0)
+        : undefined;
+      const invoiceOutstanding =
+        previousCustomerBalance !== undefined
+          ? roundToTwoDecimals(totalAmount - amountPaid)
+          : undefined;
+      const projectedCustomerBalance =
+        previousCustomerBalance !== undefined && invoiceOutstanding !== undefined
+          ? roundToTwoDecimals(previousCustomerBalance + invoiceOutstanding)
+          : undefined;
+
       setReceiptTotals({
         subtotal,
         itemDiscounts,
@@ -113,7 +125,10 @@ export const useSales = () => {
         taxRate,
         discount,
         selectedCustomer,
-        selectedLocation
+        selectedLocation,
+        previousCustomerBalance,
+        invoiceOutstanding,
+        projectedCustomerBalance
       });
 
       // Round all monetary values to 2 decimal places to match backend validation

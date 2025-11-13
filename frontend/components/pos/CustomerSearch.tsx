@@ -29,6 +29,19 @@ export default function CustomerSearch({
   onSearchBlur,
   onSearchKeyDown
 }: CustomerSearchProps) {
+  const formatBalanceStatus = (value: number | undefined) => {
+    if (value === undefined || value === null || isNaN(value)) {
+      return 'Balance: $0.00 (Settled)';
+    }
+    if (value > 0) {
+      return `Balance: $${value.toFixed(2)} (Owes)`;
+    }
+    if (value < 0) {
+      return `Balance: $${Math.abs(value).toFixed(2)} (Credit)`;
+    }
+    return 'Balance: $0.00 (Settled)';
+  };
+
   return (
     <div className="flex-1 relative mb-3">
       <Search className="absolute left-3 top-1/2 transform -translate-y-1/2 text-gray-400 h-4 w-4" />
@@ -81,6 +94,9 @@ export default function CustomerSearch({
                           {customer.phone && (
                             <div className="text-sm text-gray-500">{customer.phone}</div>
                           )}
+                          <div className="text-xs text-yellow-700 mt-1">
+                            {formatBalanceStatus(customer.balance)}
+                          </div>
                         </div>
                       </div>
                     </div>

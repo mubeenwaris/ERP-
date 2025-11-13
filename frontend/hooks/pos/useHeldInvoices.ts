@@ -23,6 +23,8 @@ export interface HeldInvoice {
   freightCharges?: number;
   notes?: string;
   heldAt: string;
+  restoredAt?: string | null;
+  restoredBy?: string | null;
   customer?: {
     id: string;
     name: string;
@@ -38,6 +40,11 @@ export interface HeldInvoice {
     name: string;
     email: string;
   };
+  restorer?: {
+    id: string;
+    name: string;
+    email: string;
+  } | null;
 }
 
 export interface HoldInvoiceData {
@@ -62,6 +69,7 @@ export interface HoldInvoiceData {
 export const useHeldInvoices = () => {
   const [isLoading, setIsLoading] = useState(false);
   const [heldInvoices, setHeldInvoices] = useState<HeldInvoice[]>([]);
+  const [lastLocationFilter, setLastLocationFilter] = useState<string | undefined>(undefined);
 
   const holdInvoice = async (data: HoldInvoiceData): Promise<HeldInvoice> => {
     setIsLoading(true);
@@ -87,6 +95,7 @@ export const useHeldInvoices = () => {
     setIsLoading(true);
     try {
       const params = locationId ? { locationId } : {};
+      setLastLocationFilter(locationId);
       const response = await apiClient.get('/pos/held-invoices', { params });
       const invoices = response.data;
       setHeldInvoices(invoices);
@@ -120,7 +129,7 @@ export const useHeldInvoices = () => {
       const response = await apiClient.post(`/pos/held-invoices/${id}/restore`);
       toast.success('Invoice restored to cart!');
       // Refresh the list
-      await getHeldInvoices();
+      await getHeldInvoices(lastLocationFilter);
       return response.data;
     } catch (error: any) {
       const errorMessage = error.response?.data?.message || 'Failed to restore invoice';
@@ -137,7 +146,7 @@ export const useHeldInvoices = () => {
       await apiClient.delete(`/pos/held-invoices/${id}`);
       toast.success('Held invoice deleted successfully!');
       // Refresh the list
-      await getHeldInvoices();
+      await getHeldInvoices(lastLocationFilter);
     } catch (error: any) {
       const errorMessage = error.response?.data?.message || 'Failed to delete held invoice';
       toast.error(errorMessage);

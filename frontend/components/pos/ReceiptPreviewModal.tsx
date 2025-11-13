@@ -25,6 +25,9 @@ interface ReceiptPreviewModalProps {
     discount: any;
     selectedCustomer: Customer | null;
     selectedLocation: Location | null;
+    previousCustomerBalance?: number;
+    invoiceOutstanding?: number;
+    projectedCustomerBalance?: number;
   } | null;
   paymentMethod: string;
   saleNotes: string;
@@ -47,6 +50,26 @@ export default function ReceiptPreviewModal({
   onGenerateReceipt
 }: ReceiptPreviewModalProps) {
   if (!isOpen) return null;
+
+  const formatCurrency = (value: number | undefined | null) => {
+    if (value === undefined || value === null || isNaN(value)) {
+      return '$0.00';
+    }
+    return `$${value.toFixed(2)}`;
+  };
+
+  const formatBalanceStatus = (value: number | undefined | null) => {
+    if (value === undefined || value === null || isNaN(value)) {
+      return '$0.00';
+    }
+    if (value > 0) {
+      return `${formatCurrency(value)} (Owes)`;
+    }
+    if (value < 0) {
+      return `${formatCurrency(Math.abs(value))} (Credit)`;
+    }
+    return '$0.00 (Settled)';
+  };
 
   return (
     <div className="fixed inset-0 bg-black bg-opacity-50 flex items-center justify-center z-50 p-4">
@@ -104,6 +127,32 @@ export default function ReceiptPreviewModal({
                 )}
                 {receiptTotals.selectedCustomer.phone && (
                   <p className="text-sm text-gray-600">{receiptTotals.selectedCustomer.phone}</p>
+                )}
+                {receiptTotals.previousCustomerBalance !== undefined && (
+                  <div className="mt-3 bg-yellow-50 border border-yellow-200 rounded-md p-3 text-sm text-yellow-800 space-y-1">
+                    <div className="flex justify-between">
+                      <span>Outstanding before sale:</span>
+                      <span className="font-semibold">
+                        {formatBalanceStatus(receiptTotals.previousCustomerBalance)}
+                      </span>
+                    </div>
+                    {receiptTotals.invoiceOutstanding !== undefined && (
+                      <div className="flex justify-between text-xs text-yellow-900">
+                        <span>Change from this sale:</span>
+                        <span className="font-semibold">
+                          {formatBalanceStatus(receiptTotals.invoiceOutstanding)}
+                        </span>
+                      </div>
+                    )}
+                    {receiptTotals.projectedCustomerBalance !== undefined && (
+                      <div className="flex justify-between text-xs text-yellow-900">
+                        <span>Outstanding after sale:</span>
+                        <span className="font-semibold">
+                          {formatBalanceStatus(receiptTotals.projectedCustomerBalance)}
+                        </span>
+                      </div>
+                    )}
+                  </div>
                 )}
               </div>
             )}
@@ -169,6 +218,28 @@ export default function ReceiptPreviewModal({
                 <div className="flex justify-between text-sm">
                   <span className="text-gray-900">Change:</span>
                   <span className="text-gray-900">${receiptTotals.changeGiven.toFixed(2)}</span>
+                </div>
+              )}
+              {receiptTotals?.projectedCustomerBalance !== undefined && (
+                <div className="mt-3 bg-yellow-50 border border-yellow-200 rounded-md px-3 py-2 text-sm text-yellow-900 space-y-1">
+                  <div className="flex justify-between">
+                    <span>Outstanding before sale:</span>
+                    <span className="font-semibold">
+                      {formatBalanceStatus(receiptTotals.previousCustomerBalance)}
+                    </span>
+                  </div>
+                  <div className="flex justify-between">
+                    <span>{receiptTotals.invoiceOutstanding !== undefined && receiptTotals.invoiceOutstanding < 0 ? 'Credit from this sale:' : 'Due from this sale:'}</span>
+                    <span className="font-semibold">
+                      {formatBalanceStatus(receiptTotals.invoiceOutstanding)}
+                    </span>
+                  </div>
+                  <div className="flex justify-between">
+                    <span>Outstanding after sale:</span>
+                    <span className="font-semibold">
+                      {formatBalanceStatus(receiptTotals.projectedCustomerBalance)}
+                    </span>
+                  </div>
                 </div>
               )}
             </div>

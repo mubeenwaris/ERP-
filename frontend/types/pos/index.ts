@@ -55,3 +55,26 @@ export interface PaginationState {
   isLoadingMore: boolean;
   productsPerPage: number;
 }
+
+export interface InvoiceData {
+  location: Location;
+  invoiceNumber: string;
+  date: Date;
+  customer: Customer | null;
+  customerBalanceDue?: number;
+  projectedBalanceAfterInvoice?: number;
+  biltyAddress?: string;
+  biltyContact?: string;
+  items: CartItem[];
+  subtotal: number;
+  itemDiscounts: number;
+  saleDiscount: Discount;
+  additionalCharges: {
+    labourExpense: number;
+    freightCharges: number;
+  };
+  taxRate: number;
+  taxAmount: number;
+  totalAmount: number;
+  notes?: string;
+}

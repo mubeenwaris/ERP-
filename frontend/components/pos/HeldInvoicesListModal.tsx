@@ -121,6 +121,11 @@ export default function HeldInvoicesListModal({
                           <div className="text-sm font-semibold text-gray-900 mt-1">
                             ${Number(invoice.totalAmount).toFixed(2)}
                           </div>
+                          {invoice.restoredAt && (
+                            <div className="mt-1 text-xs font-medium text-blue-600">
+                              Restored {formatDate(invoice.restoredAt)}
+                            </div>
+                          )}
                         </div>
                         <div className="flex gap-1 ml-2">
                           <Button
@@ -205,6 +210,22 @@ export default function HeldInvoicesListModal({
                         <div className="font-medium">{selectedInvoice.holder.name}</div>
                       </div>
                     )}
+
+                    <div className="space-y-2">
+                      {selectedInvoice.restoredAt && (
+                        <div>
+                          <div className="text-gray-500">Last Restored</div>
+                          <div className="font-medium">
+                            {formatDate(selectedInvoice.restoredAt)}
+                          </div>
+                          {selectedInvoice.restorer && (
+                            <div className="text-xs text-gray-500">
+                              Restored by {selectedInvoice.restorer.name}
+                            </div>
+                          )}
+                        </div>
+                      )}
+                    </div>
 
                     <div className="pt-2 border-t">
                       <div className="text-gray-500 mb-2">Items ({selectedInvoice.items.length})</div>

@@ -22,10 +22,11 @@ import PaymentModal from './PaymentModal';
 import ReceiptPreviewModal from './ReceiptPreviewModal';
 import HoldInvoiceModal from './HoldInvoiceModal';
 import HeldInvoicesListModal from './HeldInvoicesListModal';
+import InvoicePreviewModal from './InvoicePreviewModal';
 import POSHeader from './POSHeader';
 import { Product } from '@/hooks/pos/useProducts';
 import { CartItem } from '@/hooks/pos/useCart';
-import { BiltyFormData } from '@/types/pos';
+import { BiltyFormData, InvoiceData } from '@/types/pos';
 
 interface POSLayoutProps {
   selectedLocation: any;
@@ -136,6 +137,8 @@ export default function POSLayout({
   const [isCheckingCash, setIsCheckingCash] = useState(false);
   const [showHoldInvoiceModal, setShowHoldInvoiceModal] = useState(false);
   const [showHeldInvoicesListModal, setShowHeldInvoicesListModal] = useState(false);
+  const [showInvoicePreviewModal, setShowInvoicePreviewModal] = useState(false);
+  const [isSavingInvoice, setIsSavingInvoice] = useState(false);
 
   const { holdInvoice } = useHeldInvoices();
 
@@ -660,6 +663,112 @@ export default function POSLayout({
     }
   };
 
+  // Generate invoice data from current cart state
+  const generateInvoiceData = (): InvoiceData | null => {
+    if (!selectedLocation || cartItems.length === 0) {
+      return null;
+    }
+
+    // Generate invoice number (timestamp-based for draft)
+    const invoiceNumber = `DRAFT-${Date.now()}`;
+    const existingBalance = selectedCustomer ? Number(selectedCustomer.balance ?? 0) : undefined;
+    const projectedBalanceAfterInvoice =
+      existingBalance !== undefined ? existingBalance + totalAmount : undefined;
+
+    return {
+      location: selectedLocation,
+      invoiceNumber,
+      date: new Date(),
+      customer: selectedCustomer,
+      customerBalanceDue: existingBalance,
+      projectedBalanceAfterInvoice,
+      biltyAddress: biltyData.address || undefined,
+      biltyContact: biltyData.contact || undefined,
+      items: cartItems,
+      subtotal,
+      itemDiscounts,
+      saleDiscount: discount, // Use the discount object, not the saleDiscount number
+      additionalCharges: {
+        labourExpense: biltyData.labourExpense || 0,
+        freightCharges: biltyData.freightCharges || 0,
+      },
+      taxRate,
+      taxAmount,
+      totalAmount,
+      notes: saleNotes || undefined,
+    };
+  };
+
+  // Handle view invoice
+  const handleViewInvoice = () => {
+    if (cartItems.length === 0) {
+      toast.error('Please add items to cart before viewing invoice');
+      return;
+    }
+    if (!selectedLocation) {
+      toast.error('Please select a location');
+      return;
+    }
+    setShowInvoicePreviewModal(true);
+  };
+
+  // Handle save invoice (save as held invoice)
+  const handleSaveInvoice = async () => {
+    if (!selectedLocation?.id) {
+      toast.error('Please select a location');
+      return;
+    }
+
+    if (cartItems.length === 0) {
+      toast.error('Cannot save an empty invoice');
+      return;
+    }
+
+    setIsSavingInvoice(true);
+    try {
+      // Map cart items to the format expected by the backend
+      const mappedItems = cartItems.map(item => ({
+        productId: item.productId,
+        itemType: item.itemType,
+        itemName: item.itemName,
+        sku: item.sku,
+        barcode: item.barcode,
+        quantity: item.quantity,
+        unitPrice: item.unitPrice,
+        itemDiscountAmount: item.itemDiscountAmount || 0,
+        itemTaxAmount: item.itemTaxAmount || 0,
+      })) as any;
+
+      await holdInvoice({
+        locationId: selectedLocation.id,
+        customerId: selectedCustomer?.id,
+        name: `Draft Invoice - ${new Date().toLocaleString()}`,
+        items: mappedItems,
+        subtotal,
+        taxRate,
+        taxAmount,
+        discountType: discount.type || undefined,
+        discountValue: discount.value || undefined,
+        discountAmount: saleDiscount || 0,
+        totalAmount,
+        biltyAddress: biltyData.address || undefined,
+        biltyContact: biltyData.contact || undefined,
+        labourExpense: biltyData.labourExpense || undefined,
+        freightCharges: biltyData.freightCharges || undefined,
+        notes: saleNotes || undefined,
+      });
+
+      toast.success('Invoice saved successfully!');
+      setShowInvoicePreviewModal(false);
+    } catch (error: any) {
+      console.error('Failed to save invoice:', error);
+      const errorMessage = error?.response?.data?.message || error?.message || 'Failed to save invoice';
+      toast.error(Array.isArray(errorMessage) ? errorMessage[0] : errorMessage);
+    } finally {
+      setIsSavingInvoice(false);
+    }
+  };
+
   return (
     <div className="relative">
       <POSHeader
@@ -674,6 +783,7 @@ export default function POSLayout({
           console.log('View Held Invoices clicked, opening modal');
           setShowHeldInvoicesListModal(true);
         }}
+        onViewInvoice={handleViewInvoice}
       />
     <div className="p-2 relative">
       {/* Cash Register Warning Banner */}
@@ -880,6 +990,15 @@ export default function POSLayout({
         onClose={() => setShowHeldInvoicesListModal(false)}
         locationId={selectedLocation?.id}
         onRestore={handleRestoreHeldInvoice}
+      />
+
+      {/* Invoice Preview Modal */}
+      <InvoicePreviewModal
+        isOpen={showInvoicePreviewModal}
+        onClose={() => setShowInvoicePreviewModal(false)}
+        invoiceData={generateInvoiceData()}
+        onSaveInvoice={handleSaveInvoice}
+        isSaving={isSavingInvoice}
       />
       </div>
     </div>
