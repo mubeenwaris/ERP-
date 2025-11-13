@@ -82,10 +82,7 @@ export default function TransactionsPage() {
               View and manage all stock movements
             </p>
           </div>
-          <Button>
-            <Plus className="h-4 w-4 mr-2" />
-            New Transaction
-          </Button>
+
         </div>
       </div>
 

@@ -450,7 +450,7 @@ export default function PurchaseReturnsPage() {
           </Card>
         )}
 
-        {/* Debug Information */}
+    {/* Debug Information 
         <Card className="bg-blue-900/20 border-blue-500">
           <CardContent className="p-4">
             <h3 className="text-blue-400 font-medium mb-2">Debug Information:</h3>
@@ -462,6 +462,7 @@ export default function PurchaseReturnsPage() {
             </div>
           </CardContent>
         </Card>
+        */}
 
         {/* Form Errors */}
         {Object.keys(form.formState.errors).length > 0 && (

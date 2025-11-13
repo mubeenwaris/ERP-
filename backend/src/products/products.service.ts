@@ -46,15 +46,22 @@ export class ProductsService {
       throw new BadRequestException('Invalid UOM ID provided');
     }
 
-    // Validate supplier if provided
+    // Validate supplier if provided and fetch supplier name
+    let supplierName = createProductDto.supplierName || null;
     if (createProductDto.supplierId) {
       const supplier = await prisma.supplier.findUnique({
         where: { id: createProductDto.supplierId },
+        select: { id: true, name: true }
       });
       
       if (!supplier) {
         this.logger.warn(`Supplier not found: ${createProductDto.supplierId}`);
         throw new BadRequestException('Invalid supplier ID provided');
+      }
+      
+      // Use supplier name from database if not provided in DTO
+      if (!supplierName) {
+        supplierName = supplier.name;
       }
     }
 
@@ -103,7 +110,7 @@ export class ProductsService {
       description: createProductDto.description || null,
       barcode: createProductDto.barcode && createProductDto.barcode.trim() !== '' ? createProductDto.barcode : null,
       supplierId: createProductDto.supplierId || null,
-      supplierName: createProductDto.supplierName || null,
+      supplierName: supplierName,
       costPrice: createProductDto.costPrice || null,
       sellingPrice: createProductDto.sellingPrice || null,
       minStock: createProductDto.minStock,
@@ -278,6 +285,13 @@ export class ProductsService {
           costPrice: true,
           isActive: true,
           createdAt: true,
+          supplierId: true,
+          supplierName: true,
+          reorderLevel: true,
+          minStock: true,
+          maxStock: true,
+          description: true,
+          images: true,
           company: {
             select: { id: true, name: true }
           },
@@ -553,14 +567,28 @@ export class ProductsService {
     
     // Handle Supplier relation update
     if (supplierId) {
+      // Fetch supplier to get the name
+      const supplier = await prisma.supplier.findUnique({
+        where: { id: supplierId },
+        select: { id: true, name: true }
+      });
+      
+      if (!supplier) {
+        throw new BadRequestException('Invalid supplier ID provided');
+      }
+      
       updatePayload.supplier = {
         connect: { id: supplierId }
       };
+      updatePayload.supplierId = supplierId;
+      updatePayload.supplierName = supplier.name;
     } else if (supplierId === null || supplierId === '') {
       // Disconnect supplier if empty string or null
       updatePayload.supplier = {
         disconnect: true
       };
+      updatePayload.supplierId = null;
+      updatePayload.supplierName = null;
     }
 
     // Handle Category relation update
@@ -722,14 +750,18 @@ export class ProductsService {
       throw new ConflictException('Product is already deleted');
     }
 
-    // Check if product has stock balances
+    // Check if product has stock balances with non-zero quantities
     const stockBalances = await prisma.stockBalance.findMany({
-      where: { productId: id },
+      where: { 
+        productId: id,
+        quantity: { gt: 0 } // Only check for non-zero quantities
+      },
     });
 
     if (stockBalances.length > 0) {
-      this.logger.warn(`Cannot delete product ${id}: has existing stock balances`);
-      throw new ConflictException('Cannot delete product with existing stock balances');
+      const totalQuantity = stockBalances.reduce((sum, sb) => sum + sb.quantity, 0);
+      this.logger.warn(`Cannot delete product ${id}: has stock with quantity ${totalQuantity}`);
+      throw new ConflictException(`Cannot delete product with existing stock (quantity: ${totalQuantity})`);
     }
 
     // Soft delete by setting deletedAt
@@ -890,14 +922,18 @@ export class ProductsService {
       throw new ConflictException('Product must be soft deleted before permanent deletion');
     }
 
-    // Check if product has stock balances
+    // Check if product has stock balances with non-zero quantities
     const stockBalances = await prisma.stockBalance.findMany({
-      where: { productId: id },
+      where: { 
+        productId: id,
+        quantity: { gt: 0 } // Only check for non-zero quantities
+      },
     });
 
     if (stockBalances.length > 0) {
-      this.logger.warn(`Cannot permanently delete product ${id}: has existing stock balances`);
-      throw new ConflictException('Cannot permanently delete product with existing stock balances');
+      const totalQuantity = stockBalances.reduce((sum, sb) => sum + sb.quantity, 0);
+      this.logger.warn(`Cannot permanently delete product ${id}: has stock with quantity ${totalQuantity}`);
+      throw new ConflictException(`Cannot permanently delete product with existing stock (quantity: ${totalQuantity})`);
     }
 
     await prisma.product.delete({
@@ -930,17 +966,18 @@ export class ProductsService {
       throw new NotFoundException(`Products not found or not soft deleted: ${missingIds.join(', ')}`);
     }
 
-    // Check if any products have stock balances
+    // Check if any products have stock balances with non-zero quantities
     const productsWithStock = await prisma.stockBalance.findMany({
       where: { 
-        productId: { in: ids }
+        productId: { in: ids },
+        quantity: { gt: 0 } // Only check for non-zero quantities
       },
-      select: { productId: true }
+      select: { productId: true, quantity: true }
     });
 
     if (productsWithStock.length > 0) {
       const productIdsWithStock = [...new Set(productsWithStock.map(sb => sb.productId))];
-      throw new ConflictException(`Cannot permanently delete products with existing stock balances: ${productIdsWithStock.join(', ')}`);
+      throw new ConflictException(`Cannot permanently delete products with existing stock: ${productIdsWithStock.join(', ')}`);
     }
 
     // Permanently delete all products
@@ -1851,14 +1888,17 @@ export class ProductsService {
       throw new NotFoundException('No valid products found to delete');
     }
 
-    // Check for products with stock balances
+    // Check for products with stock balances with non-zero quantities
     const productsWithStock = await prisma.stockBalance.findMany({
-      where: { productId: { in: products.map(p => p.id) } },
+      where: { 
+        productId: { in: products.map(p => p.id) },
+        quantity: { gt: 0 } // Only check for non-zero quantities
+      },
       select: { productId: true },
     });
 
     if (productsWithStock.length > 0) {
-      const productIds = productsWithStock.map(s => s.productId);
+      const productIds = [...new Set(productsWithStock.map(s => s.productId))];
       throw new ConflictException(`Cannot delete products with existing stock: ${productIds.join(', ')}`);
     }
 

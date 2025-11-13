@@ -44,18 +44,7 @@ export class TenantSeedService {
     this.logger.log('Seeding UOMs...');
 
     const defaultUOMs = [
-      { name: 'Piece', symbol: 'PCS', description: 'Individual pieces or units' },
-      { name: 'Kilogram', symbol: 'KG', description: 'Weight in kilograms' },
-      { name: 'Gram', symbol: 'G', description: 'Weight in grams' },
-      { name: 'Liter', symbol: 'L', description: 'Volume in liters' },
-      { name: 'Milliliter', symbol: 'ML', description: 'Volume in milliliters' },
-      { name: 'Meter', symbol: 'M', description: 'Length in meters' },
-      { name: 'Centimeter', symbol: 'CM', description: 'Length in centimeters' },
-      { name: 'Box', symbol: 'BOX', description: 'Box of items' },
-      { name: 'Pack', symbol: 'PACK', description: 'Pack of items' },
-      { name: 'Carton', symbol: 'CTN', description: 'Carton of items' },
-      { name: 'Dozen', symbol: 'DZ', description: 'Dozen items' },
-      { name: 'Pair', symbol: 'PR', description: 'Pair of items' },
+      { name: 'Piece', symbol: 'pcs', description: 'Individual pieces or units' },
     ];
 
     for (const uom of defaultUOMs) {

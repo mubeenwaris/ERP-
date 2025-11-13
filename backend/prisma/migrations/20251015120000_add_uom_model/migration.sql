@@ -14,26 +14,23 @@ CREATE TABLE "uoms" (
 -- CreateIndex
 CREATE UNIQUE INDEX "uoms_symbol_key" ON "uoms"("symbol");
 
--- Insert default UOMs first
-INSERT INTO "uoms" ("id", "name", "symbol", "description", "is_active", "created_at", "updated_at") VALUES
-('uom-pcs', 'Pieces', 'pcs', 'Individual items', true, NOW(), NOW()),
-('uom-kg', 'Kilograms', 'kg', 'Weight measurement', true, NOW(), NOW()),
-('uom-g', 'Grams', 'g', 'Weight measurement', true, NOW(), NOW()),
-('uom-l', 'Liters', 'l', 'Volume measurement', true, NOW(), NOW()),
-('uom-ml', 'Milliliters', 'ml', 'Volume measurement', true, NOW(), NOW()),
-('uom-m', 'Meters', 'm', 'Length measurement', true, NOW(), NOW()),
-('uom-cm', 'Centimeters', 'cm', 'Length measurement', true, NOW(), NOW()),
-('uom-box', 'Box', 'box', 'Packaging unit', true, NOW(), NOW()),
-('uom-pack', 'Pack', 'pack', 'Packaging unit', true, NOW(), NOW());
-
 -- Add uom_id column as nullable first
 ALTER TABLE "products" ADD COLUMN "uom_id" TEXT;
 
--- Update existing products to use 'pcs' UOM
-UPDATE "products" SET "uom_id" = 'uom-pcs' WHERE "uom_id" IS NULL;
+-- Update existing products to use 'pcs' UOM (only if it exists)
+-- Note: For new tenants, UOMs will be seeded by the seeding service before products are created
+UPDATE "products" SET "uom_id" = (SELECT id FROM "uoms" WHERE symbol = 'pcs' LIMIT 1) 
+WHERE "uom_id" IS NULL 
+AND EXISTS (SELECT 1 FROM "uoms" WHERE symbol = 'pcs');
 
--- Now make uom_id NOT NULL
-ALTER TABLE "products" ALTER COLUMN "uom_id" SET NOT NULL;
+-- Now make uom_id NOT NULL (only if all products have uom_id set, or if no products exist)
+-- For new tenants, products will be created after UOMs are seeded, so this is safe
+DO $$
+BEGIN
+  IF NOT EXISTS (SELECT 1 FROM "products" WHERE "uom_id" IS NULL) THEN
+    ALTER TABLE "products" ALTER COLUMN "uom_id" SET NOT NULL;
+  END IF;
+END $$;
 
 -- AddForeignKey
 ALTER TABLE "products" ADD CONSTRAINT "products_uom_id_fkey" FOREIGN KEY ("uom_id") REFERENCES "uoms"("id") ON DELETE RESTRICT ON UPDATE CASCADE;

@@ -604,7 +604,8 @@ export default function ProductsPage() {
   const sanitizeProductFormData = useCallback((data: ProductFormData) => {
     const normalizeRelationalId = (value?: string) => {
       if (value === undefined) return undefined
-      return value === '' ? null : value
+      if (value === '' || value === 'no-category' || value === 'no-supplier' || value === 'no-company') return null
+      return value
     }
 
     const sanitizeOptionalNumber = (value?: number) => {
@@ -822,25 +823,28 @@ export default function ProductsPage() {
 
   const handleEdit = useCallback((product: Product) => {
     setEditingProduct(product)
-    setValue('name', product.name)
-    setValue('sku', product.sku)
-    setValue('categoryId', product.category?.id || '')
-    setValue('uomId', product.uom.id)
-    setValue('reorderLevel', product.reorderLevel)
-    setValue('description', product.description || '')
-    setValue('barcode', product.barcode || '')
-    setValue('supplierId', product.supplierId || '')
-    setValue('supplierName', product.supplierName || '')
-    setValue('costPrice', product.costPrice || 0)
-    setValue('sellingPrice', product.sellingPrice || 0)
-    setValue('minStock', product.minStock)
-    setValue('maxStock', product.maxStock || 0)
-    setValue('isActive', product.isActive)
-    setValue('images', product.images || [])
-    setValue('companyId', product.company?.id || '')
+    // Use reset to properly set all form values at once, especially for number fields
+    reset({
+      name: product.name,
+      sku: product.sku,
+      categoryId: product.category?.id || 'no-category',
+      companyId: product.company?.id || 'no-company',
+      uomId: product.uom.id,
+      reorderLevel: product.reorderLevel ?? 0,
+      description: product.description || '',
+      barcode: product.barcode || '',
+      supplierId: product.supplierId || 'no-supplier',
+      supplierName: product.supplierName || '',
+      costPrice: product.costPrice ?? 0,
+      sellingPrice: product.sellingPrice ?? 0,
+      minStock: product.minStock ?? 0,
+      maxStock: product.maxStock ?? 0,
+      isActive: product.isActive,
+      images: product.images || [],
+    })
     setAutoGenerateSku(false) // Disable auto-SKU for editing
     setIsEditOpen(true)
-  }, [setValue])
+  }, [reset])
 
   const handleDelete = useCallback((product: Product) => {
     setProductToDelete(product)
@@ -1456,7 +1460,10 @@ export default function ProductsPage() {
             </div>
             <div>
               <Label htmlFor="edit-category">Category</Label>
-              <Select onValueChange={(value) => setValue('categoryId', value === 'no-category' ? '' : value)}>
+              <Select 
+                value={watch('categoryId') || 'no-category'}
+                onValueChange={(value) => setValue('categoryId', value === 'no-category' ? '' : value)}
+              >
                 <SelectTrigger>
                   <SelectValue placeholder="Select or enter category" />
                 </SelectTrigger>
@@ -1469,26 +1476,6 @@ export default function ProductsPage() {
                   ))}
                 </SelectContent>
               </Select>
-              <div className="mt-2 flex gap-2">
-                <Input
-                  id="edit-new-category"
-                  value={newCategory}
-                  onChange={(e) => setNewCategory(e.target.value)}
-                  placeholder="Or enter new category"
-                  className="text-sm flex-1"
-                />
-                {newCategory.trim() && (
-                  <Button
-                    type="button"
-                    variant="outline"
-                    size="sm"
-                    onClick={handleAddCategory}
-                    disabled={addCategoryMutation.isPending}
-                  >
-                    {addCategoryMutation.isPending ? 'Adding...' : 'Add'}
-                  </Button>
-                )}
-              </div>
             </div>
             <div>
               <Label htmlFor="edit-company">Company</Label>
@@ -1544,7 +1531,7 @@ export default function ProductsPage() {
                     id="edit-description"
                     {...register('description')}
                     placeholder="Enter product description"
-                    className="w-full px-3 py-2 border border-gray-300 rounded-md focus:outline-none focus:ring-2 focus:ring-blue-500"
+                    className="w-full px-3 py-2 border border-gray-300 rounded-md focus:outline-none focus:ring-2 focus:ring-blue-500 bg-white dark:bg-gray-800 text-gray-900 dark:text-white placeholder-gray-400 dark:placeholder-gray-500"
                     rows={3}
                   />
                 </div>
@@ -1558,15 +1545,24 @@ export default function ProductsPage() {
                 </div>
                 <div>
                   <Label htmlFor="edit-supplier">Supplier</Label>
-                  <Select onValueChange={(value) => {
-                    const supplier = suppliers?.find((s: Supplier) => s.id === value)
-                    setValue('supplierId', value)
-                    setValue('supplierName', supplier?.name || '')
-                  }}>
+                  <Select 
+                    value={watch('supplierId') || 'no-supplier'}
+                    onValueChange={(value) => {
+                      if (value === 'no-supplier') {
+                        setValue('supplierId', '')
+                        setValue('supplierName', '')
+                      } else {
+                        const supplier = suppliers?.find((s: Supplier) => s.id === value)
+                        setValue('supplierId', value)
+                        setValue('supplierName', supplier?.name || '')
+                      }
+                    }}
+                  >
                     <SelectTrigger>
                       <SelectValue placeholder="Select supplier" />
                     </SelectTrigger>
                     <SelectContent>
+                      <SelectItem value="no-supplier">No Supplier</SelectItem>
                       {suppliers?.map((supplier: Supplier) => (
                         <SelectItem key={supplier.id} value={supplier.id}>
                           {supplier.name}
