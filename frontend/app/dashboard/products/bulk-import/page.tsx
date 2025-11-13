@@ -17,7 +17,6 @@ import { useSession } from 'next-auth/react'
 
 interface ImportProduct {
   name: string
-  sku: string
   category?: string
   company?: string
   uomId: string
@@ -31,6 +30,8 @@ interface ImportProduct {
   minStock: number
   maxStock?: number
   isActive: boolean
+  locations?: Array<{ name: string; quantity: number }>
+  locationErrors?: string[]
 }
 
 interface ImportResult {
@@ -44,6 +45,9 @@ interface ImportResult {
       field: string
       message: string
     }>
+    stockAdjustments?: number
+    totalStockQuantity?: number
+    locationsTouched?: string[]
   }
 }
 
@@ -264,7 +268,8 @@ export default function BulkImportPage() {
               <p>• Follow the template structure for best results</p>
               <p>• Required fields: Product Name, UOM (see UOM Reference sheet)</p>
               <p>• SKU will be auto-generated automatically</p>
-              <p>• Check UOM Reference, Category Reference, and Company Reference sheets for valid options</p>
+              <p>• Check UOM, Category, Company, and Location Reference sheets for valid options</p>
+              <p>• Optional: use Location X Name / Location X Quantity columns to preload stock per location</p>
             </div>
           </div>
         </CardContent>
@@ -392,7 +397,7 @@ export default function BulkImportPage() {
             
             {importResult.data && (
               <div className="mt-4 space-y-4">
-                <div className="grid grid-cols-2 gap-4">
+                <div className="grid grid-cols-1 gap-4 md:grid-cols-2 lg:grid-cols-4">
                   <div className="text-center p-4 bg-green-50 rounded-lg">
                     <div className="text-2xl font-bold text-green-600">
                       {importResult.data.imported}
@@ -404,6 +409,21 @@ export default function BulkImportPage() {
                       {importResult.data.failed}
                     </div>
                     <div className="text-sm text-red-800">Failed</div>
+                  </div>
+                  <div className="text-center p-4 bg-blue-50 rounded-lg">
+                    <div className="text-2xl font-bold text-blue-600">
+                      {importResult.data.stockAdjustments ?? 0}
+                    </div>
+                    <div className="text-sm text-blue-800">Stock Adjustments Applied</div>
+                    <div className="text-xs text-blue-600 mt-1">
+                      Total Quantity: {importResult.data.totalStockQuantity ?? 0}
+                    </div>
+                  </div>
+                  <div className="text-center p-4 bg-purple-50 rounded-lg">
+                    <div className="text-2xl font-bold text-purple-600">
+                      {importResult.data.locationsTouched?.length ?? 0}
+                    </div>
+                    <div className="text-sm text-purple-800">Locations Updated</div>
                   </div>
                 </div>
                 
@@ -417,6 +437,15 @@ export default function BulkImportPage() {
                         </div>
                       ))}
                     </div>
+                  </div>
+                )}
+
+                {importResult.data.locationsTouched && importResult.data.locationsTouched.length > 0 && (
+                  <div className="p-4 bg-slate-800/50 rounded-lg">
+                    <h4 className="text-sm font-medium text-white mb-2">Updated Locations</h4>
+                    <p className="text-sm text-gray-200">
+                      {importResult.data.locationsTouched.join(', ')}
+                    </p>
                   </div>
                 )}
               </div>
@@ -458,6 +487,7 @@ export default function BulkImportPage() {
                     <TableHead>Category</TableHead>
                     <TableHead>Company</TableHead>
                     <TableHead>UOM</TableHead>
+                    <TableHead>Locations</TableHead>
                     <TableHead>Cost Price</TableHead>
                     <TableHead>Selling Price</TableHead>
                   </TableRow>
@@ -472,6 +502,25 @@ export default function BulkImportPage() {
                       <TableCell>{product.category || 'N/A'}</TableCell>
                       <TableCell>{product.company || 'N/A'}</TableCell>
                       <TableCell>{product.uomId}</TableCell>
+                      <TableCell>
+                        {product.locations && product.locations.length > 0 ? (
+                          <div className="space-y-1">
+                            {product.locations.map((location, locationIndex) => (
+                              <div key={locationIndex} className="text-sm text-gray-900">
+                                <span className="font-medium">{location.name}</span>
+                                <span className="text-gray-500"> — {location.quantity}</span>
+                              </div>
+                            ))}
+                          </div>
+                        ) : (
+                          <span className="text-gray-400 text-sm">None</span>
+                        )}
+                        {product.locationErrors && product.locationErrors.length > 0 && (
+                          <div className="mt-2 text-xs text-red-500">
+                            {product.locationErrors.join('; ')}
+                          </div>
+                        )}
+                      </TableCell>
                       <TableCell>{product.costPrice ? `$${product.costPrice}` : 'N/A'}</TableCell>
                       <TableCell>{product.sellingPrice ? `$${product.sellingPrice}` : 'N/A'}</TableCell>
                     </TableRow>

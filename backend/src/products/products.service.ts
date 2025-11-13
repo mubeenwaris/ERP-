@@ -1,5 +1,5 @@
 import { Injectable, NotFoundException, ConflictException, BadRequestException, Logger } from '@nestjs/common';
-import { PrismaClient } from '@prisma/client';
+import { PrismaClient, Prisma } from '@prisma/client';
 import { CreateProductDto } from './dto/create-product.dto';
 import { UpdateProductDto } from './dto/update-product.dto';
 import { AuditService } from '../audit/audit.service';
@@ -1010,6 +1010,12 @@ export class ProductsService {
       orderBy: { name: 'asc' }
     });
 
+    // Fetch existing locations for reference
+    const locations = await prisma.location.findMany({
+      select: { name: true },
+      orderBy: { name: 'asc' },
+    });
+
     // Create sample data for template (without SKU - will be auto-generated)
     const sampleData = [
       {
@@ -1025,7 +1031,11 @@ export class ProductsService {
         'Reorder Level': 10,
         'Min Stock': 5,
         'Max Stock': 100,
-        'Is Active': true
+        'Is Active': true,
+        'Location 1 Name': locations.length > 0 ? locations[0].name : 'Main Warehouse',
+        'Location 1 Quantity': 25,
+        'Location 2 Name': locations.length > 1 ? locations[1].name : 'Downtown Store',
+        'Location 2 Quantity': 10,
       },
       {
         'Product Name': 'Sample Product 2',
@@ -1040,7 +1050,9 @@ export class ProductsService {
         'Reorder Level': 5,
         'Min Stock': 2,
         'Max Stock': 50,
-        'Is Active': true
+        'Is Active': true,
+        'Location 1 Name': locations.length > 0 ? locations[0].name : 'Main Warehouse',
+        'Location 1 Quantity': 40,
       }
     ];
 
@@ -1055,6 +1067,12 @@ export class ProductsService {
     const uomReferenceData = uoms.map(uom => ({ 'UOM Symbol': uom.symbol, 'UOM Name': uom.name }));
     const uomSheet = xlsx.utils.json_to_sheet(uomReferenceData);
     
+    // Create Location reference sheet
+    const locationReferenceData = (locations.length > 0
+      ? locations
+      : [{ name: 'Main Warehouse' }]).map(location => ({ 'Location Name': location.name }));
+    const locationSheet = xlsx.utils.json_to_sheet(locationReferenceData);
+
     // Create category reference sheet
     const commonCategories = ['Electronics', 'Clothing', 'Food & Beverage', 'Books', 'Toys', 'Home & Garden', 'Sports', 'Health & Beauty'];
     const categoryReferenceData = commonCategories.map(cat => ({ 'Category': cat }));
@@ -1080,7 +1098,9 @@ export class ProductsService {
       { 'Field': 'Reorder Level', 'Required': 'No', 'Description': 'Reorder level (numbers only)', 'Example': '10' },
       { 'Field': 'Min Stock', 'Required': 'No', 'Description': 'Minimum stock (numbers only)', 'Example': '5' },
       { 'Field': 'Max Stock', 'Required': 'No', 'Description': 'Maximum stock (numbers only)', 'Example': '100' },
-      { 'Field': 'Is Active', 'Required': 'No', 'Description': 'Active status (true/false)', 'Example': 'true' }
+      { 'Field': 'Is Active', 'Required': 'No', 'Description': 'Active status (true/false)', 'Example': 'true' },
+      { 'Field': 'Location X Name', 'Required': 'No', 'Description': 'Location name for initial stock (must match an existing location)', 'Example': 'Main Warehouse' },
+      { 'Field': 'Location X Quantity', 'Required': 'No', 'Description': 'Initial quantity at the location (numbers only, cannot be negative)', 'Example': '25' },
     ];
 
     const instructionsSheet = xlsx.utils.json_to_sheet(instructionsData);
@@ -1093,8 +1113,9 @@ export class ProductsService {
       { 'Step': '4', 'Action': 'Use Valid UOMs', 'Description': 'For UOM column, use only values from UOM Reference sheet (e.g., pcs, kg, l, etc.)' },
       { 'Step': '5', 'Action': 'Use Valid Categories', 'Description': 'For Category column, use only values from Category Reference sheet' },
       { 'Step': '6', 'Action': 'Use Valid Companies', 'Description': 'For Company column, use only values from Company Reference sheet (or leave empty)' },
-      { 'Step': '7', 'Action': 'Save and Upload', 'Description': 'Save the file and upload it through the bulk import interface' },
-      { 'Step': '8', 'Action': 'Auto-SKU Generation', 'Description': 'SKUs will be automatically generated for all products' }
+      { 'Step': '7', 'Action': 'Assign Location Stock (Optional)', 'Description': 'Use Location X Name / Location X Quantity columns to set starting stock per location (see Location Reference sheet)' },
+      { 'Step': '8', 'Action': 'Save and Upload', 'Description': 'Save the file and upload it through the bulk import interface' },
+      { 'Step': '9', 'Action': 'Auto-SKU Generation', 'Description': 'SKUs will be automatically generated for all products' }
     ];
 
     const setupSheet = xlsx.utils.json_to_sheet(setupInstructions);
@@ -1105,6 +1126,7 @@ export class ProductsService {
     xlsx.utils.book_append_sheet(workbook, uomSheet, 'UOM Reference');
     xlsx.utils.book_append_sheet(workbook, categorySheet, 'Category Reference');
     xlsx.utils.book_append_sheet(workbook, companySheet, 'Company Reference');
+    xlsx.utils.book_append_sheet(workbook, locationSheet, 'Location Reference');
     xlsx.utils.book_append_sheet(workbook, setupSheet, 'Setup Instructions');
     
     // Generate buffer
@@ -1160,6 +1182,7 @@ export class ProductsService {
     
     try {
       const data = await this.parseFile(prisma, file);
+      const locationLookup = await this.buildLocationLookup(prisma);
       const results = {
         imported: 0,
         failed: 0,
@@ -1167,28 +1190,57 @@ export class ProductsService {
         availableUomsCache: null as Array<{ symbol: string; name: string }> | null,
         categoriesCreated: 0,
         companiesCreated: 0,
-        uomsCreated: 0
+        uomsCreated: 0,
+        stockAdjustments: 0,
+        totalStockQuantity: 0,
+        locationsTouched: new Set<string>(),
       };
 
       // Update total records count
       if (importRecord) {
         await prisma.bulkImportRecord.update({
           where: { id: importRecord.id },
-          data: { totalRecords: data.length }
+          data: { totalRecords: data.length },
         });
       }
 
       for (let i = 0; i < data.length; i++) {
         try {
           const productData = data[i];
-          
+
           // Validate required fields (SKU is now auto-generated)
           if (!productData.name) {
             results.failed++;
             results.errors.push({
               row: i + 2, // +2 because CSV has header and 0-based index
               field: 'name',
-              message: 'Product name is required'
+              message: 'Product name is required',
+            });
+            continue;
+          }
+
+          if (productData.locationErrors && productData.locationErrors.length > 0) {
+            results.failed++;
+            results.errors.push({
+              row: i + 2,
+              field: 'locations',
+              message: productData.locationErrors.join('; '),
+            });
+            continue;
+          }
+
+          const rawLocations = Array.isArray(productData.locations) ? productData.locations : [];
+          const { resolvedLocations, errors: locationResolutionErrors } = this.resolveLocationsForImport(
+            rawLocations,
+            locationLookup,
+          );
+
+          if (locationResolutionErrors.length > 0) {
+            results.failed++;
+            results.errors.push({
+              row: i + 2,
+              field: 'locations',
+              message: locationResolutionErrors.join('; '),
             });
             continue;
           }
@@ -1197,7 +1249,7 @@ export class ProductsService {
           const timestamp = Date.now();
           const randomSuffix = Math.random().toString(36).substring(2, 8).toUpperCase();
           const generatedSku = `PROD-${timestamp}-${randomSuffix}`;
-          
+
           // Ensure SKU is unique (very unlikely but check anyway)
           let finalSku = generatedSku;
           let counter = 1;
@@ -1209,47 +1261,47 @@ export class ProductsService {
           // Validate UOM - handle case sensitivity, whitespace, and common variations
           const rawUomValue = (productData.uomId || 'pcs').toString().trim();
           const uomValue = rawUomValue.toLowerCase();
-          
+
           // Common UOM variations mapping (e.g., "piece" -> "pcs", "kilogram" -> "kg")
           const uomVariations: Record<string, string> = {
-            'piece': 'pcs', 'pieces': 'pcs', 'pc': 'pcs', 'pcs': 'pcs',
-            'kilogram': 'kg', 'kilograms': 'kg', 'kg': 'kg', 'kgs': 'kg',
-            'gram': 'g', 'grams': 'g', 'g': 'g',
-            'liter': 'l', 'liters': 'l', 'litre': 'l', 'litres': 'l', 'l': 'l',
-            'milliliter': 'ml', 'milliliters': 'ml', 'millilitre': 'ml', 'millilitres': 'ml', 'ml': 'ml',
-            'meter': 'm', 'meters': 'm', 'metre': 'm', 'metres': 'm', 'm': 'm',
-            'centimeter': 'cm', 'centimeters': 'cm', 'centimetre': 'cm', 'centimetres': 'cm', 'cm': 'cm',
-            'box': 'box', 'boxes': 'box',
-            'pack': 'pack', 'packs': 'pack', 'package': 'pack', 'packages': 'pack',
-            'bottle': 'bottle', 'bottles': 'bottle',
-            'can': 'can', 'cans': 'can',
-            'ream': 'ream', 'reams': 'ream'
+            piece: 'pcs', pieces: 'pcs', pc: 'pcs', pcs: 'pcs',
+            kilogram: 'kg', kilograms: 'kg', kg: 'kg', kgs: 'kg',
+            gram: 'g', grams: 'g', g: 'g',
+            liter: 'l', liters: 'l', litre: 'l', litres: 'l', l: 'l',
+            milliliter: 'ml', milliliters: 'ml', millilitre: 'ml', millilitres: 'ml', ml: 'ml',
+            meter: 'm', meters: 'm', metre: 'm', metres: 'm', m: 'm',
+            centimeter: 'cm', centimeters: 'cm', centimetre: 'cm', centimetres: 'cm', cm: 'cm',
+            box: 'box', boxes: 'box',
+            pack: 'pack', packs: 'pack', package: 'pack', packages: 'pack',
+            bottle: 'bottle', bottles: 'bottle',
+            can: 'can', cans: 'can',
+            ream: 'ream', reams: 'ream',
           };
-          
+
           // Normalize using variations if available
           const normalizedUom = uomVariations[uomValue] || uomValue;
-          
+
           // First try exact match (case-insensitive)
           let uom = await prisma.uOM.findFirst({
-            where: { 
+            where: {
               symbol: {
                 equals: normalizedUom,
-                mode: 'insensitive'
+                mode: 'insensitive',
               },
-              isActive: true
-            }
+              isActive: true,
+            },
           });
 
           // If not found, try matching by name
           if (!uom) {
             uom = await prisma.uOM.findFirst({
-              where: { 
+              where: {
                 name: {
                   equals: rawUomValue,
-                  mode: 'insensitive'
+                  mode: 'insensitive',
                 },
-                isActive: true
-              }
+                isActive: true,
+              },
             });
           }
 
@@ -1257,14 +1309,15 @@ export class ProductsService {
           if (!uom) {
             // Get all active UOMs and do manual matching
             const allUoms = await prisma.uOM.findMany({
-              where: { isActive: true }
+              where: { isActive: true },
             });
-            
-            uom = allUoms.find(u => 
-              u.symbol.toLowerCase().trim() === normalizedUom ||
-              u.symbol.toLowerCase().trim() === uomValue ||
-              u.name.toLowerCase().trim() === uomValue ||
-              u.name.toLowerCase().trim() === rawUomValue.toLowerCase()
+
+            uom = allUoms.find(
+              (u) =>
+                u.symbol.toLowerCase().trim() === normalizedUom ||
+                u.symbol.toLowerCase().trim() === uomValue ||
+                u.name.toLowerCase().trim() === uomValue ||
+                u.name.toLowerCase().trim() === rawUomValue.toLowerCase(),
             );
           }
 
@@ -1275,18 +1328,20 @@ export class ProductsService {
               results.availableUomsCache = await prisma.uOM.findMany({
                 where: { isActive: true },
                 select: { symbol: true, name: true },
-                orderBy: { symbol: 'asc' }
+                orderBy: { symbol: 'asc' },
               });
             }
-            const availableSymbols = results.availableUomsCache.map(u => `${u.symbol} (${u.name})`).join(', ');
-            
+            const availableSymbols = results.availableUomsCache
+              .map((u) => `${u.symbol} (${u.name})`)
+              .join(', ');
+
             // Log the actual UOM value that failed for debugging
             this.logger.warn(`Row ${i + 2}: Invalid UOM "${productData.uomId || ''}" (normalized: "${uomValue}")`);
-            
+
             results.errors.push({
               row: i + 2,
               field: 'uom',
-              message: `Invalid UOM symbol "${productData.uomId || ''}". Available UOMs: ${availableSymbols}`
+              message: `Invalid UOM symbol "${productData.uomId || ''}". Available UOMs: ${availableSymbols}`,
             });
             continue;
           }
@@ -1295,14 +1350,14 @@ export class ProductsService {
           let categoryId = null;
           if (productData.category) {
             let category = await prisma.category.findFirst({
-              where: { 
+              where: {
                 name: {
                   equals: productData.category,
-                  mode: 'insensitive'
-                }
-              }
+                  mode: 'insensitive',
+                },
+              },
             });
-            
+
             if (!category) {
               // Create new category
               category = await prisma.category.create({
@@ -1310,7 +1365,7 @@ export class ProductsService {
                   name: productData.category.trim(), // Ensure trimmed name
                   description: `Category for ${productData.category.trim()}`,
                   isActive: true,
-                }
+                },
               });
               // Track categories created
               results.categoriesCreated++;
@@ -1324,21 +1379,21 @@ export class ProductsService {
           if (productData.company && String(productData.company).trim() !== '') {
             const companyName = String(productData.company).trim();
             let company = await prisma.company.findFirst({
-              where: { 
+              where: {
                 name: {
                   equals: companyName,
-                  mode: 'insensitive'
-                }
-              }
+                  mode: 'insensitive',
+                },
+              },
             });
-            
+
             if (!company) {
               // Create new company
               company = await prisma.company.create({
                 data: {
                   name: companyName, // Use trimmed name
                   isActive: true,
-                }
+                },
               });
               // Track companies created
               results.companiesCreated++;
@@ -1347,25 +1402,45 @@ export class ProductsService {
             companyId = company.id;
           }
 
-          // Create product with auto-generated SKU
-          const createdProduct = await prisma.product.create({
-            data: {
-              name: productData.name,
-              sku: finalSku, // Use auto-generated SKU
-              categoryId: categoryId,
-              companyId: companyId,
-              uomId: uom.id,
-              reorderLevel: productData.reorderLevel || 0,
-              description: productData.description || null,
-              barcode: productData.barcode || null,
-              supplierName: productData.supplierName || null,
-              costPrice: productData.costPrice || null,
-              sellingPrice: productData.sellingPrice || null,
-              minStock: productData.minStock || 0,
-              maxStock: productData.maxStock || null,
-              isActive: this.parseBooleanValue(productData.isActive ?? true),
+          // Create product with auto-generated SKU inside transaction and apply initial stock
+          const { product: createdProduct, stockSummary } = await prisma.$transaction(async (tx) => {
+            const product = await tx.product.create({
+              data: {
+                name: productData.name,
+                sku: finalSku, // Use auto-generated SKU
+                categoryId: categoryId,
+                companyId: companyId,
+                uomId: uom.id,
+                reorderLevel: productData.reorderLevel || 0,
+                description: productData.description || null,
+                barcode: productData.barcode || null,
+                supplierName: productData.supplierName || null,
+                costPrice: productData.costPrice || null,
+                sellingPrice: productData.sellingPrice || null,
+                minStock: productData.minStock || 0,
+                maxStock: productData.maxStock || null,
+                isActive: this.parseBooleanValue(productData.isActive ?? true),
+              },
+            });
+
+            let summary = {
+              adjustments: 0,
+              totalQuantity: 0,
+              touchedLocationNames: [] as string[],
+            };
+
+            if (resolvedLocations.length > 0) {
+              summary = await this.applyInitialStock(tx, product.id, resolvedLocations, userId);
             }
+
+            return { product, stockSummary: summary };
           });
+
+          if (stockSummary.adjustments > 0) {
+            results.stockAdjustments += stockSummary.adjustments;
+            results.totalStockQuantity += stockSummary.totalQuantity;
+            stockSummary.touchedLocationNames.forEach((name) => results.locationsTouched.add(name));
+          }
 
           // Log audit trail for each product created
           if (userId) {
@@ -1382,8 +1457,8 @@ export class ProductsService {
                   sku: createdProduct.sku,
                   categoryId: createdProduct.categoryId,
                   companyId: createdProduct.companyId,
-                  source: 'bulk_import'
-                }
+                  source: 'bulk_import',
+                },
               );
             } catch (auditError) {
               this.logger.warn(`Failed to log audit for product ${createdProduct.id}:`, auditError);
@@ -1396,13 +1471,13 @@ export class ProductsService {
           results.errors.push({
             row: i + 2,
             field: 'general',
-            message: error.message || 'Unknown error'
+            message: error.message || 'Unknown error',
           });
         }
       }
 
       this.logger.log(`Bulk import completed: ${results.imported} imported, ${results.failed} failed`);
-      
+
       // Update import record with results
       if (importRecord) {
         await prisma.bulkImportRecord.update({
@@ -1411,16 +1486,19 @@ export class ProductsService {
             status: results.failed === 0 ? 'completed' : 'completed',
             successfulRecords: results.imported,
             failedRecords: results.failed,
-            errors: results.errors.map(err => `Row ${err.row}: ${err.message}`),
+            errors: results.errors.map((err) => `Row ${err.row}: ${err.message}`),
             completedAt: new Date(),
             summary: {
               productsCreated: results.imported,
               productsUpdated: 0,
               categoriesCreated: results.categoriesCreated || 0,
               companiesCreated: results.companiesCreated || 0,
-              uomsCreated: results.uomsCreated || 0
-            }
-          }
+              uomsCreated: results.uomsCreated || 0,
+              stockAdjustments: results.stockAdjustments,
+              totalStockQuantity: results.totalStockQuantity,
+              locationsTouched: Array.from(results.locationsTouched),
+            },
+          },
         });
 
         // Log audit trail for bulk import operation
@@ -1442,22 +1520,29 @@ export class ProductsService {
                 categoriesCreated: results.categoriesCreated || 0,
                 companiesCreated: results.companiesCreated || 0,
                 uomsCreated: results.uomsCreated || 0,
-                status: results.failed === 0 ? 'completed' : 'completed_with_errors'
-              }
+                stockAdjustments: results.stockAdjustments,
+                totalStockQuantity: results.totalStockQuantity,
+                locationsTouched: Array.from(results.locationsTouched),
+                status: results.failed === 0 ? 'completed' : 'completed_with_errors',
+              },
             );
           } catch (auditError) {
             this.logger.warn(`Failed to log audit for bulk import ${importRecord.id}:`, auditError);
           }
         }
       }
-      
+
       // Clean up cache from results before returning
-      const { availableUomsCache, ...cleanResults } = results;
-      
+      const { availableUomsCache, locationsTouched, ...cleanResults } = results;
+      const responseData = {
+        ...cleanResults,
+        locationsTouched: Array.from(locationsTouched),
+      };
+
       return {
         success: true,
-        message: `Import completed. ${cleanResults.imported} products imported successfully, ${cleanResults.failed} failed.`,
-        data: cleanResults
+        message: `Import completed. ${responseData.imported} products imported successfully, ${responseData.failed} failed.`,
+        data: responseData,
       };
     } catch (error) {
       this.logger.error('Bulk import error:', error);
@@ -1476,6 +1561,218 @@ export class ProductsService {
       
       throw new BadRequestException('Error processing file. Please check the format and try again.');
     }
+  }
+
+  private generateBulkImportReference(): string {
+    return `BULK-${Date.now()}-${Math.random().toString(36).substring(2, 8).toUpperCase()}`;
+  }
+
+  private normalizeQuantity(value: any): number | null {
+    if (typeof value === 'number') {
+      if (Number.isNaN(value)) {
+        return null;
+      }
+      return value;
+    }
+
+    if (typeof value === 'string') {
+      const trimmed = value.trim();
+      if (trimmed === '') {
+        return null;
+      }
+      const parsed = Number(trimmed.replace(/,/g, ''));
+      return Number.isNaN(parsed) ? null : parsed;
+    }
+
+    return null;
+  }
+
+  private extractLocationData(row: Record<string, any>) {
+    const locations: Array<{ name: string; quantity: number }> = [];
+    const errors: string[] = [];
+    if (!row || typeof row !== 'object') {
+      return { locations, errors };
+    }
+
+    const keys = Object.keys(row);
+    const keyLookup = new Map<string, string>();
+    keys.forEach((key) => keyLookup.set(key.toLowerCase(), key));
+
+    const seenNames = new Set<string>();
+    const locationNamePattern = /^location\s*(\d+)\s*name$/i;
+
+    for (const key of keys) {
+      const match = key.match(locationNamePattern);
+      if (!match) {
+        continue;
+      }
+
+      const index = match[1];
+      const rawName = row[key];
+      const name = rawName !== undefined && rawName !== null ? String(rawName).trim() : '';
+
+      const quantityKeyVariants = [
+        `location ${index} quantity`,
+        `location ${index} qty`,
+      ];
+
+      let quantityValue: any;
+      for (const variant of quantityKeyVariants) {
+        const resolvedKey = keyLookup.get(variant);
+        if (resolvedKey !== undefined) {
+          quantityValue = row[resolvedKey];
+          break;
+        }
+      }
+
+      const hasQuantity =
+        quantityValue !== undefined &&
+        quantityValue !== null &&
+        !(typeof quantityValue === 'string' && quantityValue.trim() === '');
+
+      if (name === '' && !hasQuantity) {
+        // Both blank – ignore this pair
+        continue;
+      }
+
+      if (name === '') {
+        errors.push(`Location ${index}: name is required when quantity is provided`);
+        continue;
+      }
+
+      const normalizedName = name.toLowerCase();
+      if (seenNames.has(normalizedName)) {
+        errors.push(`Duplicate location "${name}" in the same row`);
+        continue;
+      }
+
+      if (!hasQuantity) {
+        errors.push(`Location ${index}: quantity is required for "${name}"`);
+        continue;
+      }
+
+      const quantity = this.normalizeQuantity(quantityValue);
+      if (quantity === null) {
+        errors.push(`Location ${index}: invalid quantity "${quantityValue}" for "${name}"`);
+        continue;
+      }
+
+      if (quantity < 0) {
+        errors.push(`Location ${index}: quantity cannot be negative for "${name}"`);
+        continue;
+      }
+
+      seenNames.add(normalizedName);
+      locations.push({ name, quantity });
+    }
+
+    return { locations, errors };
+  }
+
+  private async buildLocationLookup(prisma: PrismaClient): Promise<Map<string, { id: string; name: string }>> {
+    const locations = await prisma.location.findMany({
+      select: { id: true, name: true },
+    });
+    const lookup = new Map<string, { id: string; name: string }>();
+    locations.forEach((location) => {
+      lookup.set(location.name.trim().toLowerCase(), location);
+    });
+    return lookup;
+  }
+
+  private resolveLocationsForImport(
+    locations: Array<{ name: string; quantity: number }>,
+    locationLookup: Map<string, { id: string; name: string }>,
+  ) {
+    const errors: string[] = [];
+    const resolved: Array<{ locationId: string; name: string; quantity: number }> = [];
+    const seenLocationIds = new Set<string>();
+
+    for (const location of locations) {
+      const normalizedName = location.name.trim().toLowerCase();
+      const match = locationLookup.get(normalizedName);
+
+      if (!match) {
+        errors.push(`Unknown location "${location.name}". Please make sure it exists in the system.`);
+        continue;
+      }
+
+      if (seenLocationIds.has(match.id)) {
+        errors.push(`Duplicate location "${location.name}" in the same row`);
+        continue;
+      }
+
+      seenLocationIds.add(match.id);
+      resolved.push({
+        locationId: match.id,
+        name: match.name,
+        quantity: location.quantity,
+      });
+    }
+
+    return { resolvedLocations: resolved, errors };
+  }
+
+  private async applyInitialStock(
+    tx: Prisma.TransactionClient,
+    productId: string,
+    locations: Array<{ locationId: string; name: string; quantity: number }>,
+    userId?: string,
+  ) {
+    let adjustments = 0;
+    let totalQuantity = 0;
+    const touchedNames: string[] = [];
+
+    for (const location of locations) {
+      if (!location || location.quantity === 0) {
+        continue;
+      }
+
+      await tx.stockBalance.upsert({
+        where: {
+          productId_locationId: {
+            productId,
+            locationId: location.locationId,
+          },
+        },
+        update: {
+          quantity: {
+            increment: location.quantity,
+          },
+          lastUpdated: new Date(),
+        },
+        create: {
+          productId,
+          locationId: location.locationId,
+          quantity: location.quantity,
+          lastUpdated: new Date(),
+        },
+      });
+
+      if (userId) {
+        await tx.stockTransaction.create({
+          data: {
+            productId,
+            fromLocationId: location.locationId,
+            type: 'ADJUSTMENT',
+            quantity: location.quantity,
+            referenceNo: this.generateBulkImportReference(),
+            remarks: 'Bulk import initial stock assignment',
+            createdBy: userId,
+          },
+        });
+      }
+
+      adjustments++;
+      totalQuantity += location.quantity;
+      touchedNames.push(location.name);
+    }
+
+    return {
+      adjustments,
+      totalQuantity,
+      touchedLocationNames: touchedNames,
+    };
   }
 
   /**
@@ -1562,6 +1859,7 @@ export class ProductsService {
             .pipe(csv())
             .on('data', (data: any) => {
               // Map CSV columns to our data structure (SKU is auto-generated)
+              const { locations, errors: locationErrors } = this.extractLocationData(data);
               const mappedData = {
                 name: data['Product Name'] || data.name,
                 // SKU will be auto-generated, not from file
@@ -1576,7 +1874,9 @@ export class ProductsService {
                 sellingPrice: parseFloat(data['Selling Price'] || data.sellingPrice || '0'),
                 minStock: parseInt(data['Min Stock'] || data.minStock || '0'),
                 maxStock: parseInt(data['Max Stock'] || data.maxStock || '0'),
-                isActive: this.parseBooleanValue(data['Is Active'] ?? data.isActive ?? true)
+                isActive: this.parseBooleanValue(data['Is Active'] ?? data.isActive ?? true),
+                locations,
+                locationErrors,
               };
               results.push(mappedData);
             })
@@ -1592,22 +1892,27 @@ export class ProductsService {
         // This ensures boolean TRUE/FALSE from Excel become strings "TRUE"/"FALSE"
         const jsonData = xlsx.utils.sheet_to_json(worksheet, { raw: false, defval: null });
         
-        return jsonData.map((row: any) => ({
-          name: row['Product Name'] || row.name,
-          // SKU will be auto-generated, not from file
-          category: row['Category'] || row.category,
-          company: row['Company'] || row.company,
-          uomId: row['UOM'] || row.uom || 'pcs',
-          reorderLevel: parseFloat(row['Reorder Level'] || row.reorderLevel || '0'),
-          description: row['Description'] || row.description,
-          barcode: row['Barcode'] || row.barcode,
-          supplierName: row['Supplier Name'] || row.supplierName,
-          costPrice: parseFloat(row['Cost Price'] || row.costPrice || '0'),
-          sellingPrice: parseFloat(row['Selling Price'] || row.sellingPrice || '0'),
-          minStock: parseInt(row['Min Stock'] || row.minStock || '0'),
-          maxStock: parseInt(row['Max Stock'] || row.maxStock || '0'),
-          isActive: this.parseBooleanValue(row['Is Active'] ?? row.isActive ?? true)
-        }));
+        return jsonData.map((row: any) => {
+          const { locations, errors: locationErrors } = this.extractLocationData(row);
+          return {
+            name: row['Product Name'] || row.name,
+            // SKU will be auto-generated, not from file
+            category: row['Category'] || row.category,
+            company: row['Company'] || row.company,
+            uomId: row['UOM'] || row.uom || 'pcs',
+            reorderLevel: parseFloat(row['Reorder Level'] || row.reorderLevel || '0'),
+            description: row['Description'] || row.description,
+            barcode: row['Barcode'] || row.barcode,
+            supplierName: row['Supplier Name'] || row.supplierName,
+            costPrice: parseFloat(row['Cost Price'] || row.costPrice || '0'),
+            sellingPrice: parseFloat(row['Selling Price'] || row.sellingPrice || '0'),
+            minStock: parseInt(row['Min Stock'] || row.minStock || '0'),
+            maxStock: parseInt(row['Max Stock'] || row.maxStock || '0'),
+            isActive: this.parseBooleanValue(row['Is Active'] ?? row.isActive ?? true),
+            locations,
+            locationErrors,
+          };
+        });
       } else {
         throw new Error('Unsupported file format');
       }

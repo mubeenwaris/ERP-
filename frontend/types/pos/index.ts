@@ -5,8 +5,11 @@ export type { Customer } from '../../hooks/pos/useCustomers';
 export type { Location } from '../../hooks/pos/useLocations';
 export type { SaleData } from '../../hooks/pos/useSales';
 
-// Import Product type for use in interfaces
+// Import types for local usage in interfaces
 import type { Product } from '../../hooks/pos/useProducts';
+import type { CartItem, Discount } from '../../hooks/pos/useCart';
+import type { Customer } from '../../hooks/pos/useCustomers';
+import type { Location } from '../../hooks/pos/useLocations';
 
 // Additional POS-specific types
 export interface PaymentMethod {
