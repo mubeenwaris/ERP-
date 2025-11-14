@@ -251,7 +251,7 @@ export class AuthService {
   }) {
     return {
       name: tenant.brandingName?.trim() || tenant.name || 'Malind Tech',
-      logoUrl: tenant.brandingLogoUrl,
+      logoUrl: tenant.brandingLogoUrl || '/images/Marketing-malindtech (1).png',
       logoId: tenant.brandingLogoId,
       updatedAt: tenant.brandingUpdatedAt,
     };
@@ -310,7 +310,14 @@ export class AuthService {
     let brandingLogoUrl = tenant.brandingLogoUrl;
     let brandingLogoId = tenant.brandingLogoId;
 
-    if (logo) {
+    if (updateBrandingDto.deleteLogo) {
+      // Delete the existing logo if requested
+      if (tenant.brandingLogoId) {
+        await this.cloudinaryService.deleteLogo(tenant.brandingLogoId);
+      }
+      brandingLogoUrl = null;
+      brandingLogoId = null;
+    } else if (logo) {
       const uploaded = await this.cloudinaryService.uploadLogo(logo, authenticatedUser.tenantId);
       await this.cloudinaryService.deleteLogo(tenant.brandingLogoId ?? undefined);
       brandingLogoUrl = uploaded.url;

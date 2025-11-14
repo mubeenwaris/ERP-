@@ -1,6 +1,6 @@
 'use client'
 
-import { useEffect, useState } from 'react'
+import { useEffect, useState, useRef } from 'react'
 import { useSession } from 'next-auth/react'
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card'
 import { Label } from '@/components/ui/label'
@@ -16,6 +16,8 @@ export default function AccountSettingsPage() {
   const apiBaseUrl = process.env.NEXT_PUBLIC_API_URL || 'http://localhost:5000/api'
   const { data: branding, isLoading: brandingLoading } = useBranding()
   const updateBranding = useUpdateBranding()
+  const logoInputRef = useRef<HTMLInputElement>(null)
+  const isResettingRef = useRef(false)
   const [brandingName, setBrandingName] = useState('')
   const [brandingLogoFile, setBrandingLogoFile] = useState<File | null>(null)
   const [logoPreview, setLogoPreview] = useState<string | null>(null)
@@ -29,12 +31,19 @@ export default function AccountSettingsPage() {
   const [errorMessage, setErrorMessage] = useState('')
 
   useEffect(() => {
-    if (branding) {
+    if (branding && !isResettingRef.current) {
       setBrandingName(branding.name ?? '')
       setLogoPreview(branding.logoUrl ?? null)
       setBrandingSuccess('')
       setBrandingError('')
       setBrandingLogoFile(null)
+    }
+    // Reset the flag after a short delay to allow reset to complete
+    if (isResettingRef.current) {
+      const timer = setTimeout(() => {
+        isResettingRef.current = false
+      }, 100)
+      return () => clearTimeout(timer)
     }
   }, [branding])
 
@@ -236,7 +245,7 @@ export default function AccountSettingsPage() {
                 Logo
               </Label>
               <div className="flex items-center gap-4">
-                <div className="flex h-20 w-20 items-center justify-center rounded-xl border border-white/15 bg-white/90 shadow-sm overflow-hidden">
+                <div className="flex h-20 w-20 items-center justify-center overflow-hidden">
                   {logoPreview ? (
                     <Image
                       src={logoPreview}
@@ -251,6 +260,7 @@ export default function AccountSettingsPage() {
                 </div>
                 <div className="flex-1 space-y-2">
                   <Input
+                    ref={logoInputRef}
                     id="brandingLogo"
                     type="file"
                     accept="image/png,image/jpeg,image/webp"
@@ -271,14 +281,44 @@ export default function AccountSettingsPage() {
                 variant="outline"
                 disabled={updateBranding.isPending}
                 className="border-white/20 text-gray-200"
-                onClick={() => {
-                  if (branding) {
-                    setBrandingName(branding.name ?? '')
-                    setBrandingLogoFile(null)
-                    setLogoPreview(branding.logoUrl ?? null)
+                onClick={async () => {
+                  // Set flag to prevent useEffect from overriding
+                  isResettingRef.current = true
+                  
+                  // Reset file input
+                  if (logoInputRef.current) {
+                    logoInputRef.current.value = ''
                   }
+                  
+                  // Revoke any blob URL if exists
+                  if (logoPreview && logoPreview.startsWith('blob:')) {
+                    URL.revokeObjectURL(logoPreview)
+                  }
+                  
+                  // Clear messages
                   setBrandingError('')
                   setBrandingSuccess('')
+                  
+                  try {
+                    // Check if there's a custom uploaded logo that needs to be deleted
+                    const hasCustomLogo = !!(branding?.logoUrl && !branding.logoUrl.startsWith('/images/'))
+                    
+                    // Save the reset to backend
+                    await updateBranding.mutateAsync({
+                      brandingName: 'Malind Tech',
+                      logoFile: undefined,
+                      deleteLogo: hasCustomLogo || undefined, // Delete logo if it's a custom uploaded one
+                    })
+                    
+                    // Update local state
+                    setBrandingName('Malind Tech')
+                    setBrandingLogoFile(null)
+                    setLogoPreview('/images/Marketing-malindtech (1).png')
+                    
+                    setBrandingSuccess('Branding reset to default successfully')
+                  } catch (error: any) {
+                    setBrandingError(error?.response?.data?.message || error.message || 'Failed to reset branding')
+                  }
                 }}
               >
                 Reset

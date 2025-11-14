@@ -11,7 +11,7 @@ const path = require('path');
 
 async function generateFavicon() {
   try {
-    const logoPath = path.join(__dirname, '../public/images/logo.png');
+    const logoPath = path.join(__dirname, '../public/images/Marketing-malindtech (1).png');
     const faviconPath = path.join(__dirname, '../public/favicon.png');
     const appIconPath = path.join(__dirname, '../app/icon.png');
 

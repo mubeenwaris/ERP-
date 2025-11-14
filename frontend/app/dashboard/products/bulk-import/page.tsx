@@ -12,8 +12,9 @@ import { Alert, AlertDescription } from '@/components/ui/alert'
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@/components/ui/table'
 import { Progress } from '@/components/ui/progress'
 import { apiClient } from '@/lib/api-client'
-import { ArrowLeft, Upload, Download, FileText, CheckCircle, XCircle, AlertTriangle, Eye, Trash2 } from 'lucide-react'
+import { ArrowLeft, Upload, Download, FileText, CheckCircle, XCircle, AlertTriangle, Eye, Trash2, Loader2 } from 'lucide-react'
 import { useSession } from 'next-auth/react'
+import toast from 'react-hot-toast'
 
 interface ImportProduct {
   name: string
@@ -165,14 +166,26 @@ export default function BulkImportPage() {
       setImportResult(data)
       setIsImporting(false)
       setImportProgress(0)
+      setIsPreviewOpen(false) // Close preview dialog
       queryClient.invalidateQueries({ queryKey: ['products'] })
       queryClient.invalidateQueries({ queryKey: ['bulk-import-history'] })
+      
+      // Show success toast
+      if (data.success) {
+        toast.success(
+          `Import completed! ${data.data?.imported || 0} products imported successfully${data.data?.failed ? `, ${data.data.failed} failed` : ''}`,
+          { duration: 5000 }
+        )
+      } else {
+        toast.error(data.message || 'Import completed with errors', { duration: 5000 })
+      }
     },
-    onError: (error) => {
+    onError: (error: any) => {
       console.error('Import error:', error)
+      const errorMessage = error?.response?.data?.message || error?.message || 'Import failed. Please check your file and try again.'
       setImportResult({
         success: false,
-        message: 'Import failed. Please check your file and try again.',
+        message: errorMessage,
         data: {
           imported: 0,
           failed: 0,
@@ -181,6 +194,8 @@ export default function BulkImportPage() {
       })
       setIsImporting(false)
       setImportProgress(0)
+      setIsPreviewOpen(false) // Close preview dialog
+      toast.error(errorMessage, { duration: 5000 })
     }
   })
 
@@ -464,85 +479,139 @@ export default function BulkImportPage() {
       )}
 
       {/* Preview Dialog */}
-      <Dialog open={isPreviewOpen} onOpenChange={setIsPreviewOpen}>
-        <DialogContent className="max-w-4xl max-h-[80vh] overflow-y-auto">
+      <Dialog open={isPreviewOpen} onOpenChange={(open) => {
+        if (!isImporting) {
+          setIsPreviewOpen(open)
+        }
+      }}>
+        <DialogContent className="max-w-[95vw] max-h-[90vh] overflow-hidden flex flex-col">
           <DialogHeader>
-            <DialogTitle>Preview Import Data</DialogTitle>
+            <DialogTitle>
+              {isImporting ? 'Importing Products...' : 'Preview Import Data'}
+            </DialogTitle>
             <DialogDescription>
-              Review the data that will be imported. You can proceed with the import or make changes to your file.
+              {isImporting 
+                ? 'Please wait while we import your products. This may take a few moments.'
+                : 'Review the data that will be imported. You can proceed with the import or make changes to your file.'}
             </DialogDescription>
           </DialogHeader>
           
-          <div className="space-y-4">
-            <div className="text-sm text-gray-300">
-              Found {previewData.length} products to import
-            </div>
-            
-            <div className="max-h-96 overflow-y-auto">
-              <Table>
-                <TableHeader>
-                  <TableRow>
-                    <TableHead>Name</TableHead>
-                    <TableHead>SKU</TableHead>
-                    <TableHead>Category</TableHead>
-                    <TableHead>Company</TableHead>
-                    <TableHead>UOM</TableHead>
-                    <TableHead>Locations</TableHead>
-                    <TableHead>Cost Price</TableHead>
-                    <TableHead>Selling Price</TableHead>
-                  </TableRow>
-                </TableHeader>
-                <TableBody>
-                  {previewData.slice(0, 10).map((product, index) => (
-                    <TableRow key={index}>
-                      <TableCell className="font-medium">{product.name}</TableCell>
-                      <TableCell className="text-blue-600 font-mono text-sm">
-                        Auto-generated
-                      </TableCell>
-                      <TableCell>{product.category || 'N/A'}</TableCell>
-                      <TableCell>{product.company || 'N/A'}</TableCell>
-                      <TableCell>{product.uomId}</TableCell>
-                      <TableCell>
-                        {product.locations && product.locations.length > 0 ? (
-                          <div className="space-y-1">
-                            {product.locations.map((location, locationIndex) => (
-                              <div key={locationIndex} className="text-sm text-gray-900">
-                                <span className="font-medium">{location.name}</span>
-                                <span className="text-gray-500"> — {location.quantity}</span>
-                              </div>
-                            ))}
-                          </div>
-                        ) : (
-                          <span className="text-gray-400 text-sm">None</span>
-                        )}
-                        {product.locationErrors && product.locationErrors.length > 0 && (
-                          <div className="mt-2 text-xs text-red-500">
-                            {product.locationErrors.join('; ')}
-                          </div>
-                        )}
-                      </TableCell>
-                      <TableCell>{product.costPrice ? `$${product.costPrice}` : 'N/A'}</TableCell>
-                      <TableCell>{product.sellingPrice ? `$${product.sellingPrice}` : 'N/A'}</TableCell>
-                    </TableRow>
-                  ))}
-                </TableBody>
-              </Table>
-              
-              {previewData.length > 10 && (
-                <div className="text-center text-sm text-gray-400 mt-2">
-                  ... and {previewData.length - 10} more products
+          {isImporting ? (
+            <div className="flex flex-col items-center justify-center py-12 space-y-4">
+              <Loader2 className="h-12 w-12 animate-spin text-primary" />
+              <div className="text-center space-y-2">
+                <p className="text-lg font-medium text-white">Importing products...</p>
+                <p className="text-sm text-gray-400">Processing your file, please wait</p>
+                <div className="w-full max-w-md mt-4">
+                  <Progress value={importProgress} className="w-full" />
+                  <p className="text-xs text-gray-400 mt-2 text-center">{importProgress}%</p>
                 </div>
-              )}
+              </div>
+            </div>
+          ) : (
+            <div className="space-y-4 flex-1 overflow-hidden flex flex-col">
+              <div className="text-sm text-gray-300">
+                Found {previewData.length} products to import
+              </div>
+              
+              <div className="flex-1 overflow-auto border rounded-lg">
+              <div className="min-w-full inline-block">
+                <Table>
+                  <TableHeader>
+                    <TableRow>
+                      <TableHead className="sticky left-0 bg-background z-10 min-w-[150px]">Name</TableHead>
+                      <TableHead className="min-w-[120px]">SKU</TableHead>
+                      <TableHead className="min-w-[120px]">Category</TableHead>
+                      <TableHead className="min-w-[120px]">Company</TableHead>
+                      <TableHead className="min-w-[100px]">Supplier</TableHead>
+                      <TableHead className="min-w-[80px]">UOM</TableHead>
+                      <TableHead className="min-w-[100px]">Barcode</TableHead>
+                      <TableHead className="min-w-[200px]">Description</TableHead>
+                      <TableHead className="min-w-[200px]">Locations</TableHead>
+                      <TableHead className="min-w-[100px]">Cost Price</TableHead>
+                      <TableHead className="min-w-[100px]">Selling Price</TableHead>
+                      <TableHead className="min-w-[100px]">Reorder Level</TableHead>
+                      <TableHead className="min-w-[100px]">Min Stock</TableHead>
+                      <TableHead className="min-w-[100px]">Max Stock</TableHead>
+                      <TableHead className="min-w-[80px]">Is Active</TableHead>
+                    </TableRow>
+                  </TableHeader>
+                  <TableBody>
+                    {previewData.map((product, index) => (
+                      <TableRow key={index}>
+                        <TableCell className="font-medium sticky left-0 bg-background z-10 min-w-[150px]">{product.name}</TableCell>
+                        <TableCell className="text-blue-600 font-mono text-sm min-w-[120px]">
+                          Auto-generated
+                        </TableCell>
+                        <TableCell className="min-w-[120px]">{product.category || 'N/A'}</TableCell>
+                        <TableCell className="min-w-[120px]">{product.company || 'N/A'}</TableCell>
+                        <TableCell className="min-w-[120px]">{product.supplierName || 'N/A'}</TableCell>
+                        <TableCell className="min-w-[80px]">{product.uomId}</TableCell>
+                        <TableCell className="min-w-[100px] font-mono text-xs">{product.barcode || 'N/A'}</TableCell>
+                        <TableCell className="min-w-[200px] max-w-[200px] truncate" title={product.description || ''}>
+                          {product.description || 'N/A'}
+                        </TableCell>
+                        <TableCell className="min-w-[200px]">
+                          {product.locations && product.locations.length > 0 ? (
+                            <div className="space-y-1.5">
+                              {product.locations.map((location, locationIndex) => (
+                                <div key={locationIndex} className="text-sm">
+                                  <span className="font-semibold text-white">{location.name}</span>
+                                  <span className="text-gray-300 ml-1">— {location.quantity}</span>
+                                </div>
+                              ))}
+                            </div>
+                          ) : (
+                            <span className="text-gray-400 text-sm">None</span>
+                          )}
+                          {product.locationErrors && product.locationErrors.length > 0 && (
+                            <div className="mt-2 text-xs text-red-400 font-medium">
+                              {product.locationErrors.join('; ')}
+                            </div>
+                          )}
+                        </TableCell>
+                        <TableCell className="min-w-[100px]">{product.costPrice ? `$${product.costPrice.toFixed(2)}` : 'N/A'}</TableCell>
+                        <TableCell className="min-w-[100px]">{product.sellingPrice ? `$${product.sellingPrice.toFixed(2)}` : 'N/A'}</TableCell>
+                        <TableCell className="min-w-[100px]">{product.reorderLevel ?? 'N/A'}</TableCell>
+                        <TableCell className="min-w-[100px]">{product.minStock ?? 'N/A'}</TableCell>
+                        <TableCell className="min-w-[100px]">{product.maxStock ?? 'N/A'}</TableCell>
+                        <TableCell className="min-w-[80px]">
+                          <span className={product.isActive ? 'text-green-600' : 'text-red-600'}>
+                            {product.isActive ? 'Yes' : 'No'}
+                          </span>
+                        </TableCell>
+                      </TableRow>
+                    ))}
+                  </TableBody>
+                </Table>
+              </div>
             </div>
           </div>
+          )}
           
           <DialogFooter>
-            <Button variant="outline" onClick={() => setIsPreviewOpen(false)}>
+            <Button 
+              variant="outline" 
+              onClick={() => setIsPreviewOpen(false)}
+              disabled={isImporting}
+            >
               Cancel
             </Button>
-            <Button onClick={handleImport} disabled={isImporting}>
-              <Upload className="h-4 w-4 mr-2" />
-              {isImporting ? 'Importing...' : 'Import Products'}
+            <Button 
+              onClick={handleImport} 
+              disabled={isImporting || importMutation.isPending}
+            >
+              {isImporting || importMutation.isPending ? (
+                <>
+                  <Loader2 className="h-4 w-4 mr-2 animate-spin" />
+                  Importing...
+                </>
+              ) : (
+                <>
+                  <Upload className="h-4 w-4 mr-2" />
+                  Import Products
+                </>
+              )}
             </Button>
           </DialogFooter>
         </DialogContent>

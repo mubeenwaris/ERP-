@@ -2,6 +2,8 @@ import { Controller, Get, Post, Body, Param, Query, UseGuards, Request } from '@
 import { ApiTags, ApiOperation, ApiResponse, ApiBearerAuth, ApiQuery } from '@nestjs/swagger';
 import { StockTransactionsService } from './stock-transactions.service';
 import { CreateStockTransactionDto } from './dto/create-stock-transaction.dto';
+import { BulkAdjustmentDto } from './dto/bulk-adjustment.dto';
+import { BulkTransferDto } from './dto/bulk-transfer.dto';
 import { JwtAuthGuard } from '../auth/guards/jwt-auth.guard';
 import { PaginationDto } from '../common/dto/pagination.dto';
 import { TenantClient } from '../common/decorators/tenant-client.decorator';
@@ -41,6 +43,30 @@ export class StockTransactionsController {
     @Query('type') type?: string,
   ) {
     return this.stockTransactionsService.findAll(tenantClient, paginationDto, productId, locationId, type);
+  }
+
+  @Post('bulk-adjust')
+  @ApiOperation({ summary: 'Bulk adjust stock for multiple products' })
+  @ApiResponse({ status: 201, description: 'Bulk adjustment completed successfully' })
+  @ApiResponse({ status: 400, description: 'Bad request - validation failed' })
+  bulkAdjust(
+    @TenantClient() tenantClient: PrismaClient,
+    @Body() bulkAdjustmentDto: BulkAdjustmentDto,
+    @Request() req,
+  ) {
+    return this.stockTransactionsService.bulkAdjust(tenantClient, bulkAdjustmentDto, req.user.id);
+  }
+
+  @Post('bulk-transfer')
+  @ApiOperation({ summary: 'Bulk transfer stock for multiple products' })
+  @ApiResponse({ status: 201, description: 'Bulk transfer completed successfully' })
+  @ApiResponse({ status: 400, description: 'Bad request - validation failed' })
+  bulkTransfer(
+    @TenantClient() tenantClient: PrismaClient,
+    @Body() bulkTransferDto: BulkTransferDto,
+    @Request() req,
+  ) {
+    return this.stockTransactionsService.bulkTransfer(tenantClient, bulkTransferDto, req.user.id);
   }
 
   @Get(':id')

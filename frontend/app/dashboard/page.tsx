@@ -165,7 +165,21 @@ export default function DashboardPage() {
             <div className="flex flex-col md:flex-row md:items-center md:justify-between">
               <div>
                 <h1 className="text-3xl md:text-4xl font-bold text-white mb-2">
-                  Welcome to <span className="gradient-text">{branding?.name || 'Malind Tech'}</span>
+                  Welcome to{' '}
+                  {(() => {
+                    const name = branding?.name || 'Malind Tech'
+                    if (name.includes('Tech')) {
+                      const parts = name.split('Tech')
+                      return (
+                        <span>
+                          {parts[0]}
+                          <span className="text-green-400">Tech</span>
+                          {parts[1]}
+                        </span>
+                      )
+                    }
+                    return <span className="gradient-text">{name}</span>
+                  })()}
                 </h1>
                 <p className="text-lg md:text-xl text-gray-300">
                   Your advanced inventory management dashboard

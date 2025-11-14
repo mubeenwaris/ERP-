@@ -13,7 +13,7 @@ export interface BrandingResponse {
 
 const defaultBranding: BrandingResponse = {
   name: 'Malind Tech',
-  logoUrl: '/images/logo.png',
+  logoUrl: '/images/Marketing-malindtech (1).png',
   logoId: null,
   updatedAt: null,
 }
@@ -88,13 +88,14 @@ export function useBranding() {
 type UpdateBrandingPayload = {
   brandingName?: string
   logoFile?: File
+  deleteLogo?: boolean
 }
 
 export function useUpdateBranding() {
   const queryClient = useQueryClient()
 
   return useMutation({
-    mutationFn: async ({ brandingName, logoFile }: UpdateBrandingPayload) => {
+    mutationFn: async ({ brandingName, logoFile, deleteLogo }: UpdateBrandingPayload) => {
       const formData = new FormData()
 
       if (brandingName !== undefined) {
@@ -103,6 +104,10 @@ export function useUpdateBranding() {
 
       if (logoFile) {
         formData.append('logo', logoFile)
+      }
+
+      if (deleteLogo !== undefined) {
+        formData.append('deleteLogo', deleteLogo.toString())
       }
 
       const response = await apiClient.patch<BrandingResponse>('/auth/branding', formData, {

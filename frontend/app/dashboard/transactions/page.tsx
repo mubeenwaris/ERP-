@@ -6,17 +6,31 @@ import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/com
 import { Button } from '@/components/ui/button'
 import { Dialog, DialogContent, DialogHeader, DialogTitle } from '@/components/ui/dialog'
 import { apiClient } from '@/lib/api-client'
-import { Plus, ArrowUpDown, ArrowDown, ArrowUp, RotateCcw, FileText } from 'lucide-react'
+import { Plus, ArrowUpDown, ArrowDown, ArrowUp, RotateCcw, FileText, ChevronDown, ChevronUp, Package } from 'lucide-react'
 import TransactionReceipt from '@/components/receipts/TransactionReceipt'
 
 export default function TransactionsPage() {
   const [selectedTransaction, setSelectedTransaction] = useState<any>(null)
   const [isReceiptOpen, setIsReceiptOpen] = useState(false)
+  const [expandedBulkOps, setExpandedBulkOps] = useState<Set<string>>(new Set())
 
   const { data: transactions, isLoading } = useQuery({
     queryKey: ['stock-transactions'],
     queryFn: () => apiClient.get('/stock/transactions').then(res => res.data),
   })
+
+  const { data: locations } = useQuery({
+    queryKey: ['locations'],
+    queryFn: () => apiClient.get('/locations').then(res => res.data?.data || res.data || []),
+  })
+
+  const getLocationName = (locationId: string) => {
+    if (!locations || !locationId) return locationId?.slice(0, 8) + '...'
+    const location = Array.isArray(locations) 
+      ? locations.find((loc: any) => loc.id === locationId)
+      : null
+    return location?.name || locationId?.slice(0, 8) + '...'
+  }
 
   // Helper to get display type (SALE for POS sales, otherwise original type)
   const getDisplayType = (transaction: any): string => {
@@ -64,6 +78,28 @@ export default function TransactionsPage() {
     setIsReceiptOpen(true)
   }
 
+  const parseBulkOperation = (remarks: string) => {
+    try {
+      const parsed = JSON.parse(remarks)
+      if (parsed.bulkOperation) {
+        return parsed
+      }
+    } catch {
+      // Not JSON, return null
+    }
+    return null
+  }
+
+  const toggleBulkDetails = (transactionId: string) => {
+    const newExpanded = new Set(expandedBulkOps)
+    if (newExpanded.has(transactionId)) {
+      newExpanded.delete(transactionId)
+    } else {
+      newExpanded.add(transactionId)
+    }
+    setExpandedBulkOps(newExpanded)
+  }
+
   if (isLoading) {
     return (
       <div className="flex items-center justify-center h-64">
@@ -98,6 +134,9 @@ export default function TransactionsPage() {
           <div className="space-y-4">
             {(transactions?.data || transactions || [])?.map((transaction: any) => {
               const displayType = getDisplayType(transaction)
+              const bulkOp = transaction.remarks ? parseBulkOperation(transaction.remarks) : null
+              const isExpanded = expandedBulkOps.has(transaction.id)
+              
               return (
               <div key={transaction.id} className="border rounded-lg p-4">
                 <div className="flex items-center justify-between">
@@ -105,30 +144,95 @@ export default function TransactionsPage() {
                     <div className={`p-2 rounded-full ${getTransactionColor(displayType)}`}>
                       {getTransactionIcon(displayType)}
                     </div>
-                    <div>
+                    <div className="flex-1">
                       <div className="flex items-center gap-2">
-                        <span className="font-medium">{transaction.product.name}</span>
+                        {bulkOp ? (
+                          <>
+                            <Package className="h-4 w-4 text-blue-500" />
+                            <span className="font-medium">Bulk Operation</span>
+                            <span className="text-xs text-gray-400">({bulkOp.totalItems} items)</span>
+                          </>
+                        ) : (
+                          <span className="font-medium">{transaction.product.name}</span>
+                        )}
                         <span className={`px-2 py-1 text-xs rounded-full ${getTransactionColor(displayType)}`}>
                           {displayType}
                         </span>
                       </div>
                       <div className="text-sm text-gray-300">
                         {transaction.referenceNo && `Ref: ${transaction.referenceNo}`}
-                        {transaction.remarks && ` • ${transaction.remarks}`}
+                        {!bulkOp && transaction.remarks && ` • ${transaction.remarks}`}
+                        {bulkOp && ` • Bulk Reference: ${bulkOp.bulkReferenceNo}`}
                       </div>
                     </div>
                   </div>
                   <div className="text-right">
-                    <div className="font-medium">
-                      {transaction.quantity} {transaction.product.unit}
-                    </div>
+                    {bulkOp ? (
+                      <div className="font-medium text-blue-400">
+                        {bulkOp.totalItems} products
+                      </div>
+                    ) : (
+                      <div className="font-medium">
+                        {transaction.quantity} {transaction.product.unit}
+                      </div>
+                    )}
                     <div className="text-sm text-gray-300">
                       {new Date(transaction.createdAt).toLocaleDateString()}
                     </div>
                   </div>
                 </div>
                 
-                {(transaction.fromLocation || transaction.toLocation) && (
+                {bulkOp && (
+                  <div className="mt-3">
+                    <Button
+                      variant="ghost"
+                      size="sm"
+                      onClick={() => toggleBulkDetails(transaction.id)}
+                      className="flex items-center gap-2 text-gray-400 hover:text-white"
+                    >
+                      {isExpanded ? (
+                        <ChevronUp className="h-4 w-4" />
+                      ) : (
+                        <ChevronDown className="h-4 w-4" />
+                      )}
+                      {isExpanded ? 'Hide' : 'Show'} Details
+                    </Button>
+                    
+                    {isExpanded && (
+                      <div className="mt-3 p-3 bg-gray-800/50 rounded-lg border border-gray-700">
+                        <div className="space-y-2">
+                          {bulkOp.items.map((item: any, idx: number) => (
+                            <div key={idx} className="flex items-center justify-between text-sm py-2 border-b border-gray-700 last:border-0">
+                              <div className="flex-1">
+                                <span className="font-medium text-white">{item.productName}</span>
+                                <div className="text-xs text-gray-400 mt-1">
+                                  {item.locationId && `Location: ${getLocationName(item.locationId)}`}
+                                  {item.fromLocationId && item.toLocationId && (
+                                    <span>
+                                      {getLocationName(item.fromLocationId)} → {getLocationName(item.toLocationId)}
+                                    </span>
+                                  )}
+                                </div>
+                              </div>
+                              <div className="text-right">
+                                <div className="font-medium text-green-400">
+                                  Qty: {item.quantity}
+                                </div>
+                                {item.newQuantity !== undefined && (
+                                  <div className="text-xs text-gray-400">
+                                    New: {item.newQuantity}
+                                  </div>
+                                )}
+                              </div>
+                            </div>
+                          ))}
+                        </div>
+                      </div>
+                    )}
+                  </div>
+                )}
+                
+                {!bulkOp && (transaction.fromLocation || transaction.toLocation) && (
                   <div className="mt-2 text-sm text-gray-600">
                     {transaction.fromLocation && (
                       <span>From: {transaction.fromLocation.name}</span>

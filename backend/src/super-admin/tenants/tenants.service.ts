@@ -750,7 +750,7 @@ export class TenantsService {
   }) {
     return {
       name: tenant.brandingName || tenant.name,
-      logoUrl: tenant.brandingLogoUrl,
+      logoUrl: tenant.brandingLogoUrl || '/images/Marketing-malindtech (1).png',
       logoId: tenant.brandingLogoId,
       updatedAt: tenant.brandingUpdatedAt,
     };
@@ -801,7 +801,14 @@ export class TenantsService {
     let brandingLogoUrl = tenant.brandingLogoUrl;
     let brandingLogoId = tenant.brandingLogoId;
 
-    if (file) {
+    if (dto.deleteLogo) {
+      // Delete the existing logo if requested
+      if (tenant.brandingLogoId) {
+        await this.cloudinaryService.deleteLogo(tenant.brandingLogoId);
+      }
+      brandingLogoUrl = null;
+      brandingLogoId = null;
+    } else if (file) {
       const uploaded = await this.cloudinaryService.uploadLogo(file, tenantId);
       await this.cloudinaryService.deleteLogo(brandingLogoId);
       brandingLogoUrl = uploaded.url;

@@ -181,9 +181,9 @@ export default function LoginPage() {
           <div className="max-w-md">
             {/* Logo */}
             <div className="flex items-center mb-12">
-              <div className="w-24 h-24 bg-white rounded-3xl flex items-center justify-center mr-8 p-1 shadow-2xl border-2 border-white">
+              <div className="w-24 h-24 flex items-center justify-center mr-8">
                 <Image
-                  src="/images/logo.png"
+                  src="/images/Marketing-malindtech (1).png"
                   alt="Malind Tech Logo"
                   width={110}
                   height={110}
@@ -191,7 +191,9 @@ export default function LoginPage() {
                 />
               </div>
               <div>
-                <h1 className="text-5xl font-bold text-white drop-shadow-lg">Malind Tech</h1>
+                <h1 className="text-5xl font-bold text-white drop-shadow-lg">
+                  Malind <span className="text-green-400">Tech</span>
+                </h1>
                 <p className="text-blue-100 text-2xl font-semibold">Inventory Management</p>
               </div>
             </div>
@@ -254,9 +256,9 @@ export default function LoginPage() {
         <div className="w-full max-w-md relative z-10">
           {/* Mobile Logo */}
           <div className="lg:hidden flex flex-col items-center justify-center mb-12">
-            <div className="w-32 h-32 bg-white/20 backdrop-blur-sm rounded-3xl flex items-center justify-center mb-6 p-2 shadow-2xl border-2 border-white/30">
+            <div className="w-32 h-32 flex items-center justify-center mb-6">
               <Image
-                src="/images/logo.png"
+                src="/images/Marketing-malindtech (1).png"
                 alt="Malind Tech Logo"
                 width={120}
                 height={120}
@@ -264,7 +266,9 @@ export default function LoginPage() {
               />
             </div>
             <div className="text-center">
-              <h1 className="text-6xl font-bold text-white mb-2">Malind Tech</h1>
+              <h1 className="text-6xl font-bold text-white mb-2">
+                Malind <span className="text-green-400">Tech</span>
+              </h1>
               <p className="text-gray-300 text-3xl font-semibold">Inventory Management</p>
             </div>
           </div>

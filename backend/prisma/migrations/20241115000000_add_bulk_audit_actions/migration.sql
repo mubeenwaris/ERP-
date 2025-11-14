@@ -1,0 +1,4 @@
+-- AlterEnum
+ALTER TYPE "AuditAction" ADD VALUE 'BULK_ADJUST';
+ALTER TYPE "AuditAction" ADD VALUE 'BULK_TRANSFER';
+

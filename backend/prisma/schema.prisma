@@ -612,6 +612,8 @@ enum AuditAction {
   UPDATE_PAYMENT
   MARK_RECEIVED
   CREATE_RETURN
+  BULK_ADJUST
+  BULK_TRANSFER
 }
 
 enum SaleType {

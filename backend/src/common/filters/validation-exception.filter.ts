@@ -9,15 +9,23 @@ export class ValidationExceptionFilter implements ExceptionFilter {
     const request = ctx.getRequest();
     const status = exception.getStatus();
 
+    const errorResponse = exception.getResponse() as any;
+    
     console.log('Validation error caught:', {
       message: exception.message,
       status,
-      body: request.body,
       url: request.url,
-      method: request.method
+      method: request.method,
+      validationErrors: errorResponse?.message || errorResponse,
     });
 
-    const errorResponse = exception.getResponse();
+    // Log detailed validation errors if available
+    if (Array.isArray(errorResponse?.message)) {
+      console.log('Detailed validation errors:');
+      errorResponse.message.forEach((err: any, index: number) => {
+        console.log(`  ${index + 1}. ${JSON.stringify(err)}`);
+      });
+    }
     
     response.status(status).json({
       statusCode: status,
@@ -25,6 +33,7 @@ export class ValidationExceptionFilter implements ExceptionFilter {
       path: request.url,
       message: exception.message,
       details: errorResponse,
+      validationErrors: Array.isArray(errorResponse?.message) ? errorResponse.message : errorResponse,
     });
   }
 }

@@ -154,9 +154,9 @@ export function Sidebar() {
             <div className="flex items-center justify-center w-full">
               {/* Logo - Clickable */}
               <Link href="/dashboard" className="cursor-pointer hover:opacity-80 transition-opacity group flex items-center gap-3">
-                <div className="flex h-16 w-16 flex-shrink-0 items-center justify-center rounded-2xl border border-white/20 bg-white/90 shadow-lg overflow-hidden">
+                <div className="flex h-16 w-16 flex-shrink-0 items-center justify-center overflow-hidden">
                   <Image
-                    src={branding?.logoUrl || '/images/logo.png'}
+                    src={branding?.logoUrl || '/images/Marketing-malindtech (1).png'}
                     alt={`${branding?.name || 'Malind Tech'} Logo`}
                     width={56}
                     height={56}
@@ -166,7 +166,20 @@ export function Sidebar() {
                 </div>
                 {isOpen && (
                   <span className="text-lg font-semibold text-white truncate group-hover:text-green-300 transition-colors">
-                    {branding?.name || 'Malind Tech'}
+                    {(() => {
+                      const name = branding?.name || 'Malind Tech'
+                      if (name.includes('Tech')) {
+                        const parts = name.split('Tech')
+                        return (
+                          <>
+                            {parts[0]}
+                            <span className="text-green-400">Tech</span>
+                            {parts[1]}
+                          </>
+                        )
+                      }
+                      return name
+                    })()}
                   </span>
                 )}
               </Link>

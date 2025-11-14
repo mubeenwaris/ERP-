@@ -1174,6 +1174,8 @@ export class ProductsService {
             productsCreated: 0,
             productsUpdated: 0,
             categoriesCreated: 0,
+            companiesCreated: 0,
+            suppliersCreated: 0,
             uomsCreated: 0
           }
         }
@@ -1190,6 +1192,7 @@ export class ProductsService {
         availableUomsCache: null as Array<{ symbol: string; name: string }> | null,
         categoriesCreated: 0,
         companiesCreated: 0,
+        suppliersCreated: 0,
         uomsCreated: 0,
         stockAdjustments: 0,
         totalStockQuantity: 0,
@@ -1402,6 +1405,36 @@ export class ProductsService {
             companyId = company.id;
           }
 
+          // Handle supplier - find existing or create new
+          let supplierId = null;
+          let supplierName = null;
+          if (productData.supplierName && String(productData.supplierName).trim() !== '') {
+            const supplierNameValue = String(productData.supplierName).trim();
+            let supplier = await prisma.supplier.findFirst({
+              where: {
+                name: {
+                  equals: supplierNameValue,
+                  mode: 'insensitive',
+                },
+              },
+            });
+
+            if (!supplier) {
+              // Create new supplier
+              supplier = await prisma.supplier.create({
+                data: {
+                  name: supplierNameValue, // Use trimmed name
+                  isActive: true,
+                },
+              });
+              // Track suppliers created
+              results.suppliersCreated++;
+              this.logger.log(`Created new supplier: ${supplier.name}`);
+            }
+            supplierId = supplier.id;
+            supplierName = supplier.name;
+          }
+
           // Create product with auto-generated SKU inside transaction and apply initial stock
           const { product: createdProduct, stockSummary } = await prisma.$transaction(async (tx) => {
             const product = await tx.product.create({
@@ -1414,7 +1447,8 @@ export class ProductsService {
                 reorderLevel: productData.reorderLevel || 0,
                 description: productData.description || null,
                 barcode: productData.barcode || null,
-                supplierName: productData.supplierName || null,
+                supplierId: supplierId,
+                supplierName: supplierName,
                 costPrice: productData.costPrice || null,
                 sellingPrice: productData.sellingPrice || null,
                 minStock: productData.minStock || 0,
@@ -1493,6 +1527,7 @@ export class ProductsService {
               productsUpdated: 0,
               categoriesCreated: results.categoriesCreated || 0,
               companiesCreated: results.companiesCreated || 0,
+              suppliersCreated: results.suppliersCreated || 0,
               uomsCreated: results.uomsCreated || 0,
               stockAdjustments: results.stockAdjustments,
               totalStockQuantity: results.totalStockQuantity,
@@ -1519,6 +1554,7 @@ export class ProductsService {
                 productsCreated: results.imported,
                 categoriesCreated: results.categoriesCreated || 0,
                 companiesCreated: results.companiesCreated || 0,
+                suppliersCreated: results.suppliersCreated || 0,
                 uomsCreated: results.uomsCreated || 0,
                 stockAdjustments: results.stockAdjustments,
                 totalStockQuantity: results.totalStockQuantity,

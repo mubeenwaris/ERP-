@@ -1090,14 +1090,14 @@ useEffect(() => {
                 <div>
                   <Label className="text-gray-400">Branding</Label>
                   <div className="flex items-center gap-3 mt-2">
-                    <div className="h-12 w-12 rounded-lg border border-white/10 bg-white/5 flex items-center justify-center overflow-hidden">
+                    <div className="h-12 w-12 flex items-center justify-center overflow-hidden">
                       {tenantBranding?.logoUrl ? (
                         <Image
                           src={tenantBranding.logoUrl}
                           alt={`${tenantBranding.name || selectedTenant.name} logo`}
                           width={48}
                           height={48}
-                          className="object-cover h-full w-full"
+                          className="object-contain h-full w-full"
                         />
                       ) : (
                         <ImageIcon className="h-5 w-5 text-gray-400" />
