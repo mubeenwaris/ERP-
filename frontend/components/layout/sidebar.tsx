@@ -153,7 +153,7 @@ export function Sidebar() {
           <div className="flex h-24 shrink-0 items-center justify-center px-4">
             <div className="flex items-center justify-center w-full">
               {/* Logo - Clickable */}
-              <Link href="/dashboard" className="cursor-pointer hover:opacity-80 transition-opacity group flex items-center gap-3">
+              <Link href="/dashboard" className="cursor-pointer hover:opacity-80 transition-opacity group flex items-center justify-center">
                 <div className="flex h-20 w-20 flex-shrink-0 items-center justify-center overflow-hidden">
                   <Image
                     src={branding?.logoUrl || '/images/Marketing-malindtech (1).png'}
@@ -164,24 +164,6 @@ export function Sidebar() {
                     priority
                   />
                 </div>
-                {isOpen && (
-                  <span className="text-lg font-semibold text-white truncate group-hover:text-green-300 transition-colors">
-                    {(() => {
-                      const name = branding?.name || 'Malind Tech'
-                      if (name.includes('Tech')) {
-                        const parts = name.split('Tech')
-                        return (
-                          <>
-                            {parts[0]}
-                            <span className="text-green-400">Tech</span>
-                            {parts[1]}
-                          </>
-                        )
-                      }
-                      return name
-                    })()}
-                  </span>
-                )}
               </Link>
             </div>
             <Button
