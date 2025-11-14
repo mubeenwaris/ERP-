@@ -9,6 +9,7 @@ import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@
 import { Badge } from '@/components/ui/badge'
 import { Dialog, DialogContent, DialogFooter, DialogHeader, DialogTitle } from '@/components/ui/dialog'
 import { useRouter } from 'next/navigation'
+import { toast } from 'react-hot-toast'
 
 export default function CompaniesPage() {
   const [search, setSearch] = useState('')
@@ -106,9 +107,29 @@ export default function CompaniesPage() {
                   >Edit</Button>
                   <Button 
                     variant="outline"
-                    onClick={() => remove.mutate(c.id)}
+                    onClick={() => {
+                      if (confirm(`Are you sure you want to delete "${c.name}"? This action cannot be undone.`)) {
+                        remove.mutate(c.id, {
+                          onSuccess: () => {
+                            toast.success('Company deleted successfully')
+                          },
+                          onError: (error: any) => {
+                            let errorMessage = 'Failed to delete company'
+                            if (error.response?.status === 409) {
+                              errorMessage = error.response.data?.message || 'Cannot delete company with associated products. Please remove all products first.'
+                            } else if (error.response?.status === 404) {
+                              errorMessage = 'Company not found'
+                            } else if (error.response?.data?.message) {
+                              errorMessage = error.response.data.message
+                            }
+                            toast.error(errorMessage)
+                          }
+                        })
+                      }
+                    }}
+                    disabled={remove.isPending}
                     className="border-red-500 text-red-400 hover:bg-red-500/10"
-                  >Delete</Button>
+                  >{remove.isPending ? 'Deleting...' : 'Delete'}</Button>
                 </div>
               </div>
             ))}

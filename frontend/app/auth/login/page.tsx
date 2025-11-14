@@ -181,12 +181,12 @@ export default function LoginPage() {
           <div className="max-w-md">
             {/* Logo */}
             <div className="flex items-center mb-12">
-              <div className="w-24 h-24 flex items-center justify-center mr-8">
+              <div className="w-32 h-32 flex items-center justify-center mr-8">
                 <Image
                   src="/images/Marketing-malindtech (1).png"
                   alt="Malind Tech Logo"
-                  width={110}
-                  height={110}
+                  width={140}
+                  height={140}
                   className="object-contain drop-shadow-lg"
                 />
               </div>
@@ -256,12 +256,12 @@ export default function LoginPage() {
         <div className="w-full max-w-md relative z-10">
           {/* Mobile Logo */}
           <div className="lg:hidden flex flex-col items-center justify-center mb-12">
-            <div className="w-32 h-32 flex items-center justify-center mb-6">
+            <div className="w-40 h-40 flex items-center justify-center mb-6">
               <Image
                 src="/images/Marketing-malindtech (1).png"
                 alt="Malind Tech Logo"
-                width={120}
-                height={120}
+                width={160}
+                height={160}
                 className="object-contain drop-shadow-lg"
               />
             </div>

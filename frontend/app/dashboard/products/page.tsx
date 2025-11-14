@@ -672,6 +672,13 @@ export default function ProductsPage() {
         return response.data
       } catch (error: any) {
         console.error('❌ Error updating product:', error)
+        console.error('Error response:', error.response?.data)
+        console.error('Error status:', error.response?.status)
+        
+        // Provide more detailed error information
+        if (error.response?.data?.message) {
+          throw new Error(error.response.data.message)
+        }
         throw error
       }
     },

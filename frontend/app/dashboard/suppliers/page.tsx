@@ -174,8 +174,8 @@ export default function SuppliersPage() {
         
         if (error.response?.status === 404) {
           errorMessage = 'Supplier not found. It may have already been deleted.'
-        } else if (error.response?.status === 400) {
-          errorMessage = error.response.data?.message || 'Cannot delete this supplier. It may be in use.'
+        } else if (error.response?.status === 400 || error.response?.status === 409) {
+          errorMessage = error.response.data?.message || 'Cannot delete this supplier. It has associated products that must be removed first.'
         } else if (error.response?.status === 401) {
           errorMessage = 'You are not authorized to perform this action. Please log in again.'
         } else if (error.response?.status === 500) {

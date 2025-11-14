@@ -63,7 +63,10 @@ export class CompaniesController {
   }
 
   @Delete(':id')
-  @ApiOperation({ summary: 'Soft delete company' })
+  @ApiOperation({ summary: 'Delete company' })
+  @ApiResponse({ status: 200, description: 'Company deleted successfully' })
+  @ApiResponse({ status: 404, description: 'Company not found' })
+  @ApiResponse({ status: 409, description: 'Cannot delete company with associated products' })
   remove(
     @TenantClient() tenantClient: PrismaClient,
     @Param('id') id: string,

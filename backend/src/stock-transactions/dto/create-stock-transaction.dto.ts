@@ -1,5 +1,6 @@
 import { ApiProperty } from '@nestjs/swagger';
 import { IsString, IsOptional, IsNumber, IsEnum, Min, IsUUID } from 'class-validator';
+import { Type } from 'class-transformer';
 
 export class CreateStockTransactionDto {
   @ApiProperty({ example: 'uuid-of-product' })
@@ -26,9 +27,9 @@ export class CreateStockTransactionDto {
   @IsEnum(['RECEIPT', 'ISSUE', 'TRANSFER', 'ADJUSTMENT'])
   type: 'RECEIPT' | 'ISSUE' | 'TRANSFER' | 'ADJUSTMENT';
 
-  @ApiProperty({ example: 10 })
-  @IsNumber()
-  @Min(0.01)
+  @ApiProperty({ example: 10, description: 'Quantity (0 is allowed for ADJUSTMENT type, must be > 0 for other types)' })
+  @Type(() => Number)
+  @IsNumber({}, { message: 'Quantity must be a number' })
   quantity: number;
 
   @ApiProperty({ example: 'REF-001', required: false })

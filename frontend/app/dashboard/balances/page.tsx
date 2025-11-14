@@ -14,7 +14,7 @@ import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@
 import { Alert, AlertDescription } from '@/components/ui/alert'
 import { Toast } from '@/components/ui/toast'
 import { apiClient } from '@/lib/api-client'
-import { Package, MapPin, Plus, Edit, ArrowRightLeft, Search, Filter, X, RefreshCw, Settings, TrendingUp, TrendingDown, ChevronDown, CheckSquare, Square } from 'lucide-react'
+import { Package, MapPin, Plus, Edit, ArrowRightLeft, Search, Filter, X, RefreshCw, Settings, TrendingUp, TrendingDown, ChevronDown, CheckSquare, Square, Loader2 } from 'lucide-react'
 import { useForm } from 'react-hook-form'
 
 // Types
@@ -396,7 +396,7 @@ export default function BalancesPage() {
     console.log('📝 Form data received:', data)
     
     // Validate required fields
-    if (!data.productId || !data.locationId || !data.quantity) {
+    if (!data.productId || !data.locationId || data.quantity === undefined || data.quantity === null) {
       setToast({
         message: '❌ Please fill in all required fields',
         type: 'error',
@@ -405,9 +405,31 @@ export default function BalancesPage() {
       return
     }
     
-    if (data.quantity <= 0) {
+    // Validate quantity based on adjustment type
+    const quantity = Number(data.quantity)
+    if (isNaN(quantity)) {
+      setToast({
+        message: '❌ Quantity must be a valid number',
+        type: 'error',
+        isVisible: true
+      })
+      return
+    }
+    
+    // For "Set Exact Quantity", allow 0. For "add" and "subtract", require > 0
+    if (data.adjustmentType !== 'set' && quantity <= 0) {
       setToast({
         message: '❌ Quantity must be greater than 0',
+        type: 'error',
+        isVisible: true
+      })
+      return
+    }
+    
+    // For "Set Exact Quantity", allow 0 or greater
+    if (data.adjustmentType === 'set' && quantity < 0) {
+      setToast({
+        message: '❌ Quantity cannot be negative',
         type: 'error',
         isVisible: true
       })
@@ -1000,12 +1022,31 @@ export default function BalancesPage() {
               <Input
                 id="adjustment-quantity"
                 type="number"
-                min="0"
-                {...registerAdjustment('quantity', { required: 'Quantity is required', min: 0 })}
-                placeholder="Enter quantity"
+                min={adjustmentFormValues.adjustmentType === 'set' ? '0' : '0.01'}
+                step="0.01"
+                {...registerAdjustment('quantity', { 
+                  required: 'Quantity is required',
+                  validate: (value) => {
+                    const numValue = Number(value)
+                    if (isNaN(numValue)) {
+                      return 'Quantity must be a number'
+                    }
+                    if (adjustmentFormValues.adjustmentType === 'set') {
+                      // Allow 0 for "Set Exact Quantity"
+                      return numValue >= 0 || 'Quantity must be 0 or greater'
+                    } else {
+                      // For "add" and "subtract", require > 0
+                      return numValue > 0 || 'Quantity must be greater than 0'
+                    }
+                  }
+                })}
+                placeholder={adjustmentFormValues.adjustmentType === 'set' ? 'Enter exact quantity (0 allowed)' : 'Enter quantity'}
               />
               {adjustmentErrors.quantity && (
                 <p className="text-sm text-red-600 mt-1">{adjustmentErrors.quantity.message}</p>
+              )}
+              {adjustmentFormValues.adjustmentType === 'set' && (
+                <p className="text-xs text-gray-500 mt-1">This will set the exact quantity (0 is allowed)</p>
               )}
             </div>
             <div>
@@ -1021,7 +1062,14 @@ export default function BalancesPage() {
                 Cancel
               </Button>
               <Button type="submit" disabled={adjustmentMutation.isPending}>
-                {adjustmentMutation.isPending ? 'Adjusting...' : 'Adjust Stock'}
+                {adjustmentMutation.isPending ? (
+                  <>
+                    <Loader2 className="h-4 w-4 mr-2 animate-spin" />
+                    Adjusting...
+                  </>
+                ) : (
+                  'Adjust Stock'
+                )}
               </Button>
             </DialogFooter>
           </form>

@@ -150,16 +150,16 @@ export function Sidebar() {
         isOpen ? "translate-x-0 w-64" : "-translate-x-full lg:translate-x-0 lg:w-16"
       )}>
         <div className="flex grow flex-col gap-y-2 overflow-y-auto bg-black/20 backdrop-blur-xl border-r border-white/10 px-6 pb-4 shadow-2xl scrollbar-visible">
-          <div className="flex h-20 shrink-0 items-center justify-center px-4">
+          <div className="flex h-24 shrink-0 items-center justify-center px-4">
             <div className="flex items-center justify-center w-full">
               {/* Logo - Clickable */}
               <Link href="/dashboard" className="cursor-pointer hover:opacity-80 transition-opacity group flex items-center gap-3">
-                <div className="flex h-16 w-16 flex-shrink-0 items-center justify-center overflow-hidden">
+                <div className="flex h-20 w-20 flex-shrink-0 items-center justify-center overflow-hidden">
                   <Image
                     src={branding?.logoUrl || '/images/Marketing-malindtech (1).png'}
                     alt={`${branding?.name || 'Malind Tech'} Logo`}
-                    width={56}
-                    height={56}
+                    width={72}
+                    height={72}
                     className="object-contain"
                     priority
                   />

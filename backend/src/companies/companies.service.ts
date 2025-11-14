@@ -101,9 +101,28 @@ export class CompaniesService {
 
   async softDelete(tenantClient: PrismaClient, id: string) {
     const prisma = this.getPrisma(tenantClient);
+    this.logger.log(`Deleting company: ${id}`);
 
+    // Check if company exists
     await this.findOne(prisma, id);
-    return prisma.company.update({ where: { id }, data: { isActive: false } });
+
+    // Check if company has associated products
+    const products = await prisma.product.findMany({
+      where: { companyId: id },
+    });
+
+    if (products.length > 0) {
+      this.logger.warn(`Cannot delete company ${id}: has associated products`);
+      throw new ConflictException('Cannot delete company with associated products');
+    }
+
+    // Actually delete the company (hard delete)
+    await prisma.company.delete({
+      where: { id },
+    });
+
+    this.logger.log(`Company deleted successfully: ${id}`);
+    return { message: 'Company deleted successfully' };
   }
 
   async getProducts(

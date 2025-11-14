@@ -594,7 +594,7 @@ export default function LocationsPage() {
 
       {/* View Stock Dialog */}
       <Dialog open={isStockOpen} onOpenChange={setIsStockOpen}>
-        <DialogContent className="max-w-4xl">
+        <DialogContent className="max-w-[95vw] max-h-[90vh] overflow-hidden flex flex-col">
           <DialogHeader>
             <DialogTitle>
               Stock at {selectedLocation?.name}
@@ -609,8 +609,8 @@ export default function LocationsPage() {
               <div className="animate-spin rounded-full h-8 w-8 border-b-2 border-primary"></div>
             </div>
           ) : stockBalances && stockBalances.length > 0 ? (
-            <div className="space-y-4">
-              <div className="flex items-center justify-between">
+            <div className="space-y-4 flex-1 overflow-hidden flex flex-col">
+              <div className="flex items-center justify-between flex-shrink-0">
                 <p className="text-sm text-gray-600">
                   {stockBalances.length} product{stockBalances.length !== 1 ? 's' : ''} in stock
                 </p>
@@ -626,7 +626,8 @@ export default function LocationsPage() {
                 </div>
               </div>
               
-              <Table>
+              <div className="flex-1 overflow-auto border rounded-lg">
+                <Table>
                 <TableHeader>
                   <TableRow>
                     <TableHead>Product Name</TableHead>
@@ -677,6 +678,7 @@ export default function LocationsPage() {
                   })}
                 </TableBody>
               </Table>
+              </div>
             </div>
           ) : (
             <div className="text-center py-12">

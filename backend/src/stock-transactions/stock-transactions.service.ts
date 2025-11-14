@@ -71,8 +71,10 @@ export class StockTransactionsService {
     // Note: ADJUSTMENT type with quantity 0 is allowed (for setting exact quantity to 0)
 
     // Check sufficient stock for ISSUE and TRANSFER
+    // Use transaction client if available to ensure consistency
+    const balanceClient = txOverride || prisma;
     if (type === 'ISSUE' || type === 'TRANSFER') {
-      const currentBalance = await this.getCurrentBalance(prisma, productId, fromLocationId);
+      const currentBalance = await this.getCurrentBalance(balanceClient, productId, fromLocationId);
       if (currentBalance < quantity) {
         throw new BadRequestException('Insufficient stock');
       }
@@ -331,7 +333,11 @@ export class StockTransactionsService {
     }
   }
 
-  private async getCurrentBalance(prisma: PrismaClient, productId: string, locationId: string): Promise<number> {
+  private async getCurrentBalance(
+    prisma: PrismaClient | Prisma.TransactionClient,
+    productId: string,
+    locationId: string
+  ): Promise<number> {
     const balance = await prisma.stockBalance.findUnique({
       where: {
         productId_locationId: {

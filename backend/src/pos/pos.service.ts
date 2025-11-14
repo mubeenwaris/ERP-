@@ -248,6 +248,9 @@ export class PosService {
       // Note: Customer balance update moved outside transaction to prevent timeout
 
           return { sale, updatedSale, finalStatus, totalPaid, actualAmountPaid };
+        }, {
+          maxWait: 10000, // Maximum time to wait for a transaction slot (10 seconds)
+          timeout: 30000, // Maximum time the transaction can run (30 seconds)
         });
 
         // Success: proceed with post-transaction updates and return

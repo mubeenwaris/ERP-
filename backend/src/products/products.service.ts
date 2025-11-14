@@ -577,17 +577,22 @@ export class ProductsService {
         throw new BadRequestException('Invalid supplier ID provided');
       }
       
+      // Use relation API - Prisma will handle supplierId automatically
       updatePayload.supplier = {
         connect: { id: supplierId }
       };
-      updatePayload.supplierId = supplierId;
+      // Set supplierName separately as it's not a relation field
       updatePayload.supplierName = supplier.name;
-    } else if (supplierId === null || supplierId === '') {
-      // Disconnect supplier if empty string or null
-      updatePayload.supplier = {
-        disconnect: true
-      };
-      updatePayload.supplierId = null;
+    } else if (supplierId === null || supplierId === '' || supplierId === undefined) {
+      // Disconnect supplier if empty string, null, or undefined
+      // Only disconnect if the product currently has a supplier
+      if (existingProduct.supplierId) {
+        // Use relation API - Prisma will handle supplierId automatically
+        updatePayload.supplier = {
+          disconnect: true
+        };
+      }
+      // Set supplierName separately as it's not a relation field
       updatePayload.supplierName = null;
     }
 
@@ -596,11 +601,14 @@ export class ProductsService {
       updatePayload.category = {
         connect: { id: categoryId }
       };
-    } else if (categoryId === null || categoryId === '') {
-      // Disconnect category if empty string or null
-      updatePayload.category = {
-        disconnect: true
-      };
+    } else if (categoryId === null || categoryId === '' || categoryId === undefined) {
+      // Disconnect category if empty string, null, or undefined
+      // Only disconnect if the product currently has a category
+      if (existingProduct.categoryId) {
+        updatePayload.category = {
+          disconnect: true
+        };
+      }
     }
 
     // Handle Company relation update
@@ -608,10 +616,14 @@ export class ProductsService {
       updatePayload.company = {
         connect: { id: companyId }
       };
-    } else if (companyId === null || companyId === '') {
-      updatePayload.company = {
-        disconnect: true
-      };
+    } else if (companyId === null || companyId === '' || companyId === undefined) {
+      // Disconnect company if empty string, null, or undefined
+      // Only disconnect if the product currently has a company
+      if (existingProduct.companyId) {
+        updatePayload.company = {
+          disconnect: true
+        };
+      }
     }
 
     const updatedProduct = await prisma.product.update({

@@ -57,7 +57,13 @@ export const useDeleteCompany = () => {
       const res = await apiClient.delete(`/companies/${id}`)
       return res.data
     },
-    onSuccess: () => qc.invalidateQueries({ queryKey: ['companies'] })
+    onSuccess: () => {
+      qc.invalidateQueries({ queryKey: ['companies'] })
+    },
+    onError: (error: any) => {
+      // Error will be handled by the component
+      throw error
+    }
   })
 }
 
