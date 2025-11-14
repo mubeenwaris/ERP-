@@ -33,6 +33,7 @@ import {
   PackageSearch,
   History,
   Wallet,
+  Warehouse,
 } from 'lucide-react'
 import { Button } from '@/components/ui/button'
 import { signOut } from 'next-auth/react'
@@ -100,10 +101,19 @@ const navigation = [
     ]
   },
   { name: 'Locations', href: '/dashboard/locations', icon: MapPin },
-  { name: 'Stock Balances', href: '/dashboard/balances', icon: ClipboardList },
-  { name: 'Stock Transactions', href: '/dashboard/transactions', icon: ArrowLeftRight },
-  { name: 'Stocktake', href: '/dashboard/stocktake', icon: ClipboardList },
-  { name: 'Reorder Alerts', href: '/dashboard/reorder', icon: AlertTriangle },
+  { 
+    name: 'Stock', 
+    href: '/dashboard/stock', 
+    icon: Warehouse,
+    hasSubmenu: true,
+    submenu: [
+      { name: 'Current Stock', href: '/dashboard/stock', icon: Package },
+      { name: 'Stock Balances', href: '/dashboard/stock/balances', icon: ClipboardList },
+      { name: 'Stock Transactions', href: '/dashboard/stock/transactions', icon: ArrowLeftRight },
+      { name: 'Stocktake', href: '/dashboard/stock/stocktake', icon: ClipboardList },
+      { name: 'Reorder Alerts', href: '/dashboard/stock/reorder', icon: AlertTriangle },
+    ]
+  },
   { name: 'Audit Logs', href: '/dashboard/audit', icon: FileText },
   { name: 'Account Settings', href: '/settings/account', icon: Settings },
 ]
@@ -112,7 +122,7 @@ export function Sidebar() {
   const pathname = usePathname()
   const router = useRouter()
   const { isOpen, toggleSidebar } = useSidebar()
-  const [expandedItems, setExpandedItems] = useState<string[]>(['POS', 'Products', 'Purchases'])
+  const [expandedItems, setExpandedItems] = useState<string[]>(['POS', 'Products', 'Purchases', 'Stock'])
   const { data: branding } = useBranding()
 
   const toggleExpanded = (itemName: string) => {
@@ -149,36 +159,45 @@ export function Sidebar() {
         "fixed inset-y-0 z-50 flex flex-col transition-all duration-300 ease-in-out",
         isOpen ? "translate-x-0 w-64" : "-translate-x-full lg:translate-x-0 lg:w-16"
       )}>
-        <div className="flex grow flex-col gap-y-2 overflow-y-auto bg-black/20 backdrop-blur-xl border-r border-white/10 px-6 pb-4 shadow-2xl scrollbar-visible">
-          <div className="flex h-24 shrink-0 items-center justify-center px-4">
-            <div className="flex items-center justify-center w-full">
+        <div className={cn(
+          "flex grow flex-col gap-y-2 overflow-y-auto bg-black/20 backdrop-blur-xl border-r border-white/10 shadow-2xl scrollbar-visible",
+          isOpen ? "px-4 pb-4" : "px-2 pb-2"
+        )}>
+          <div className={cn(
+            "flex shrink-0 items-center justify-center p-0 m-0 transition-all duration-300",
+            isOpen ? "h-28" : "h-16"
+          )}>
+            <div className="flex items-center justify-center w-full h-full p-0 m-0 relative">
               {/* Logo - Clickable */}
-              <Link href="/dashboard" className="cursor-pointer hover:opacity-80 transition-opacity group flex items-center justify-center">
-                <div className="flex h-20 w-20 flex-shrink-0 items-center justify-center overflow-hidden">
+              <Link href="/dashboard" className="cursor-pointer hover:opacity-80 transition-opacity group flex items-center justify-center p-0 m-0 h-full w-full">
+                <div className={cn(
+                  "flex flex-shrink-0 items-center justify-center overflow-hidden p-0 m-0 transition-all duration-300",
+                  isOpen ? "h-24 w-24" : "h-12 w-12"
+                )}>
                   <Image
                     src={branding?.logoUrl || '/images/Marketing-malindtech (1).png'}
                     alt={`${branding?.name || 'Malind Tech'} Logo`}
-                    width={72}
-                    height={72}
-                    className="object-contain"
+                    width={isOpen ? 112 : 48}
+                    height={isOpen ? 112 : 48}
+                    className="object-contain p-0 m-0 transition-all duration-300"
                     priority
                   />
                 </div>
               </Link>
+              <Button
+                variant="ghost"
+                size="icon"
+                onClick={toggleSidebar}
+                className="lg:hidden absolute right-2"
+              >
+                <X className="h-5 w-5" />
+              </Button>
             </div>
-            <Button
-              variant="ghost"
-              size="icon"
-              onClick={toggleSidebar}
-              className="lg:hidden absolute right-2"
-            >
-              <X className="h-5 w-5" />
-            </Button>
           </div>
         <nav className="flex flex-1 flex-col">
           <ul role="list" className="flex flex-1 flex-col gap-y-7">
             <li>
-              <ul role="list" className="-mx-2 space-y-1">
+              <ul role="list" className="space-y-1">
                 {navigation.map((item) => {
                   const isActive = isItemActive(item)
                   const isExpanded = expandedItems.includes(item.name)
@@ -201,33 +220,34 @@ export function Sidebar() {
                               isActive
                                 ? 'bg-green-500/20 text-green-400 border border-green-400/30'
                                 : 'text-gray-300 hover:text-green-400 hover:bg-white/10',
-                              'group flex w-full items-center gap-x-3 rounded-xl p-3 text-sm leading-6 font-semibold transition-all duration-300 backdrop-blur-sm'
+                              'group flex w-full items-center rounded-xl text-sm leading-6 font-semibold transition-all duration-300 backdrop-blur-sm',
+                              isOpen ? 'gap-x-3 p-3' : 'justify-center p-2'
                             )}
                           >
                             <item.icon
                               className={cn(
                                 isActive ? 'text-green-400' : 'text-gray-400 group-hover:text-green-400',
-                                'h-6 w-6 shrink-0 transition-colors duration-300'
+                                'h-6 w-6 shrink-0 transition-colors duration-300',
+                                !isOpen && 'mx-auto'
                               )}
                               aria-hidden="true"
                             />
                             <span className={cn(
-                              "flex-1 text-left transition-opacity duration-300",
-                              isOpen ? "opacity-100" : "opacity-0 lg:hidden"
+                              "flex-1 text-left transition-all duration-300 whitespace-nowrap",
+                              isOpen ? "opacity-100 max-w-full" : "opacity-0 w-0 overflow-hidden"
                             )}>{item.name}</span>
-                            <div className={cn(
-                              "transition-opacity duration-300",
-                              isOpen ? "opacity-100" : "opacity-0 lg:hidden"
-                            )}>
-                              {isExpanded ? (
-                                <ChevronDown className="h-4 w-4" />
-                              ) : (
-                                <ChevronRight className="h-4 w-4" />
-                              )}
-                            </div>
+                            {isOpen && (
+                              <div className="transition-opacity duration-300">
+                                {isExpanded ? (
+                                  <ChevronDown className="h-4 w-4" />
+                                ) : (
+                                  <ChevronRight className="h-4 w-4" />
+                                )}
+                              </div>
+                            )}
                           </button>
                           {isExpanded && isOpen && (
-                            <ul className="mt-1 space-y-1 ml-6">
+                            <ul className="mt-1 space-y-1 ml-2">
                               {item.submenu.map((subItem: any) => {
                                 const isSubActive = isSubItemActive(subItem)
                                 return (
@@ -241,8 +261,8 @@ export function Sidebar() {
                                         'group flex items-center gap-x-3 rounded-lg px-3 py-2 text-sm transition-all duration-300'
                                       )}
                                     >
-                                      <div className="w-1 h-1 bg-gray-400 rounded-full" />
-                                      {subItem.name}
+                                      <div className="w-1 h-1 bg-gray-400 rounded-full shrink-0" />
+                                      <span className="whitespace-nowrap">{subItem.name}</span>
                                     </Link>
                                   </li>
                                 )
@@ -257,19 +277,22 @@ export function Sidebar() {
                             isActive
                               ? 'bg-green-500/20 text-green-400 border border-green-400/30'
                               : 'text-gray-300 hover:text-green-400 hover:bg-white/10',
-                            'group flex gap-x-3 rounded-xl p-3 text-sm leading-6 font-semibold transition-all duration-300 backdrop-blur-sm'
+                            'group flex rounded-xl text-sm leading-6 font-semibold transition-all duration-300 backdrop-blur-sm',
+                            isOpen ? 'gap-x-3 p-3' : 'justify-center p-2'
                           )}
+                          title={!isOpen ? item.name : undefined}
                         >
                           <item.icon
                             className={cn(
                               isActive ? 'text-green-400' : 'text-gray-400 group-hover:text-green-400',
-                              'h-6 w-6 shrink-0 transition-colors duration-300'
+                              'h-6 w-6 shrink-0 transition-colors duration-300',
+                              !isOpen && 'mx-auto'
                             )}
                             aria-hidden="true"
                           />
                           <span className={cn(
-                            "transition-opacity duration-300",
-                            isOpen ? "opacity-100" : "opacity-0 lg:hidden"
+                            "transition-all duration-300 whitespace-nowrap",
+                            isOpen ? "opacity-100 max-w-full" : "opacity-0 w-0 overflow-hidden"
                           )}>{item.name}</span>
                         </Link>
                       )}
@@ -278,10 +301,13 @@ export function Sidebar() {
                 })}
               </ul>
             </li>
-            <li className="mt-auto">
+            <li className="mt-auto pb-2">
               <Button
                 variant="ghost"
-                className="w-full justify-start text-gray-300 hover:text-red-400 hover:bg-red-500/10 rounded-xl p-3 transition-all duration-300"
+                className={cn(
+                  "w-full text-gray-300 hover:text-red-400 hover:bg-red-500/10 rounded-xl transition-all duration-300",
+                  isOpen ? "justify-start p-3" : "justify-center p-2"
+                )}
                 onClick={() => {
                   // Clear POS session data before logout
                   sessionStorage.removeItem('pos-selected-location');
@@ -291,11 +317,15 @@ export function Sidebar() {
                   // Then logout
                   signOut({ callbackUrl: '/auth/login' });
                 }}
+                title={!isOpen ? 'Sign out' : undefined}
               >
-                <LogOut className="h-4 w-4 mr-2" />
+                <LogOut className={cn(
+                  "h-4 w-4 transition-all duration-300",
+                  isOpen ? "mr-2" : "mx-auto"
+                )} />
                 <span className={cn(
-                  "transition-opacity duration-300",
-                  isOpen ? "opacity-100" : "opacity-0 lg:hidden"
+                  "transition-all duration-300 whitespace-nowrap",
+                  isOpen ? "opacity-100 max-w-full" : "opacity-0 w-0 overflow-hidden"
                 )}>Sign out</span>
               </Button>
             </li>
