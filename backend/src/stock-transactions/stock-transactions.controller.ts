@@ -8,15 +8,18 @@ import { JwtAuthGuard } from '../auth/guards/jwt-auth.guard';
 import { PaginationDto } from '../common/dto/pagination.dto';
 import { TenantClient } from '../common/decorators/tenant-client.decorator';
 import { PrismaClient } from '@prisma/client';
+import { PermissionsGuard } from '../users/guards/permissions.guard';
+import { RequirePermission } from '../users/decorators/permissions.decorator';
 
 @ApiTags('Stock Transactions')
 @Controller('stock/transactions')
-@UseGuards(JwtAuthGuard)
+@UseGuards(JwtAuthGuard, PermissionsGuard)
 @ApiBearerAuth()
 export class StockTransactionsController {
   constructor(private readonly stockTransactionsService: StockTransactionsService) {}
 
   @Post()
+  @RequirePermission('stock.adjust')
   @ApiOperation({ summary: 'Create a new stock transaction' })
   @ApiResponse({ status: 201, description: 'Transaction created successfully' })
   @ApiResponse({ status: 400, description: 'Bad request' })
@@ -30,6 +33,7 @@ export class StockTransactionsController {
   }
 
   @Get()
+  @RequirePermission('stock.read')
   @ApiOperation({ summary: 'Get all stock transactions' })
   @ApiResponse({ status: 200, description: 'Transactions retrieved successfully' })
   @ApiQuery({ name: 'productId', required: false, description: 'Filter by product ID' })
@@ -46,6 +50,7 @@ export class StockTransactionsController {
   }
 
   @Post('bulk-adjust')
+  @RequirePermission('stock.adjust')
   @ApiOperation({ summary: 'Bulk adjust stock for multiple products' })
   @ApiResponse({ status: 201, description: 'Bulk adjustment completed successfully' })
   @ApiResponse({ status: 400, description: 'Bad request - validation failed' })
@@ -58,6 +63,7 @@ export class StockTransactionsController {
   }
 
   @Post('bulk-transfer')
+  @RequirePermission('stock.transfer')
   @ApiOperation({ summary: 'Bulk transfer stock for multiple products' })
   @ApiResponse({ status: 201, description: 'Bulk transfer completed successfully' })
   @ApiResponse({ status: 400, description: 'Bad request - validation failed' })
@@ -70,6 +76,7 @@ export class StockTransactionsController {
   }
 
   @Get(':id')
+  @RequirePermission('stock.read')
   @ApiOperation({ summary: 'Get transaction by ID' })
   @ApiResponse({ status: 200, description: 'Transaction retrieved successfully' })
   @ApiResponse({ status: 404, description: 'Transaction not found' })

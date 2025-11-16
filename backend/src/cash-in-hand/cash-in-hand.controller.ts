@@ -26,15 +26,18 @@ import { ApproveCashCountDto } from './dto/approve-cash-count.dto';
 import { CreateCashTransactionDto } from './dto/create-cash-transaction.dto';
 import { TenantClient } from '../common/decorators/tenant-client.decorator';
 import { PrismaClient } from '@prisma/client';
+import { PermissionsGuard } from '../users/guards/permissions.guard';
+import { RequirePermission } from '../users/decorators/permissions.decorator';
 
 @ApiTags('Cash in Hand')
 @Controller('cash-in-hand')
-@UseGuards(JwtAuthGuard)
+@UseGuards(JwtAuthGuard, PermissionsGuard)
 @ApiBearerAuth()
 export class CashInHandController {
   constructor(private readonly cashInHandService: CashInHandService) {}
 
   @Get('current-balance/:locationId')
+  @RequirePermission('cash.view')
   @ApiOperation({ summary: 'Get current cash balance for a location' })
   @ApiParam({ name: 'locationId', description: 'Location ID' })
   @ApiResponse({ status: 200, description: 'Current balance retrieved successfully' })
@@ -47,6 +50,7 @@ export class CashInHandController {
   }
 
   @Post('open')
+  @RequirePermission('cash.count')
   @ApiOperation({ summary: 'Open cash register for the day' })
   @ApiResponse({ status: 201, description: 'Cash register opened successfully' })
   @ApiResponse({ status: 400, description: 'Cash register already opened' })
@@ -59,6 +63,7 @@ export class CashInHandController {
   }
 
   @Patch('count/:locationId')
+  @RequirePermission('cash.count')
   @ApiOperation({ summary: 'Update cash count' })
   @ApiParam({ name: 'locationId', description: 'Location ID' })
   @ApiQuery({ name: 'date', description: 'Date (YYYY-MM-DD)', required: true })
@@ -75,6 +80,7 @@ export class CashInHandController {
   }
 
   @Patch('approve/:locationId')
+  @RequirePermission('cash.approve')
   @ApiOperation({ summary: 'Approve cash count (Admin only)' })
   @ApiParam({ name: 'locationId', description: 'Location ID' })
   @ApiQuery({ name: 'date', description: 'Date (YYYY-MM-DD)', required: true })
@@ -92,6 +98,7 @@ export class CashInHandController {
   }
 
   @Get('transactions')
+  @RequirePermission('cash.view')
   @ApiOperation({ summary: 'Get cash transactions' })
   @ApiQuery({ name: 'locationId', description: 'Filter by location', required: false })
   @ApiQuery({ name: 'startDate', description: 'Start date (YYYY-MM-DD)', required: false })
@@ -109,6 +116,7 @@ export class CashInHandController {
   }
 
   @Post('transactions')
+  @RequirePermission('cash.count')
   @ApiOperation({ summary: 'Create cash transaction' })
   @ApiResponse({ status: 201, description: 'Transaction created successfully' })
   async createTransaction(
@@ -120,6 +128,7 @@ export class CashInHandController {
   }
 
   @Get('history')
+  @RequirePermission('cash.view')
   @ApiOperation({ summary: 'Get cash in hand history' })
   @ApiQuery({ name: 'locationId', description: 'Filter by location', required: false })
   @ApiQuery({ name: 'startDate', description: 'Start date (YYYY-MM-DD)', required: false })
@@ -135,6 +144,7 @@ export class CashInHandController {
   }
 
   @Get('summary')
+  @RequirePermission('cash.view')
   @ApiOperation({ summary: 'Get cash summary report' })
   @ApiQuery({ name: 'locationId', description: 'Filter by location', required: false })
   @ApiQuery({ name: 'date', description: 'Date (YYYY-MM-DD)', required: false })

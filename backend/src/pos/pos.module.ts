@@ -5,9 +5,10 @@ import { StockTransactionsModule } from '../stock-transactions/stock-transaction
 import { AuditModule } from '../audit/audit.module';
 import { CustomersModule } from '../customers/customers.module';
 import { CashInHandModule } from '../cash-in-hand/cash-in-hand.module';
+import { UsersModule } from '../users/users.module';
 
 @Module({
-  imports: [StockTransactionsModule, AuditModule, CustomersModule, CashInHandModule],
+  imports: [StockTransactionsModule, AuditModule, CustomersModule, CashInHandModule, UsersModule],
   controllers: [PosController],
   providers: [PosService],
   exports: [PosService],

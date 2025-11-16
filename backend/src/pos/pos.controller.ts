@@ -11,15 +11,18 @@ import { HoldInvoiceDto, RestoreHeldInvoiceDto } from './dto/hold-invoice.dto';
 import { JwtAuthGuard } from '../auth/guards/jwt-auth.guard';
 import { TenantClient } from '../common/decorators/tenant-client.decorator';
 import { PrismaClient } from '@prisma/client';
+import { PermissionsGuard } from '../users/guards/permissions.guard';
+import { RequirePermission } from '../users/decorators/permissions.decorator';
 
 @ApiTags('POS')
 @Controller('pos')
-@UseGuards(JwtAuthGuard)
+@UseGuards(JwtAuthGuard, PermissionsGuard)
 @ApiBearerAuth()
 export class PosController {
   constructor(private readonly posService: PosService) {}
 
   @Post('sales')
+  @RequirePermission('pos.create_sale')
   @ApiOperation({ summary: 'Create a new sale' })
   @ApiResponse({ status: 201, description: 'Sale created successfully' })
   @ApiResponse({ status: 400, description: 'Bad request - validation failed' })
@@ -33,6 +36,7 @@ export class PosController {
   }
 
   @Get('sales')
+  @RequirePermission('pos.view_all_sales')
   @ApiOperation({ summary: 'Get all sales with filters and pagination' })
   @ApiResponse({ status: 200, description: 'Sales retrieved successfully' })
   getSales(@TenantClient() tenantClient: PrismaClient, @Query() filters: SaleFiltersDto) {
@@ -40,6 +44,7 @@ export class PosController {
   }
 
   @Get('sales-statistics')
+  @RequirePermission('pos.view_all_sales')
   @ApiOperation({ summary: 'Get sales statistics with filters' })
   @ApiResponse({ status: 200, description: 'Sales statistics retrieved successfully' })
   getSalesStats(@TenantClient() tenantClient: PrismaClient, @Query() filters: SaleFiltersDto) {
@@ -47,6 +52,7 @@ export class PosController {
   }
 
   @Get('sales/daily-summary')
+  @RequirePermission('pos.view_all_sales')
   @ApiOperation({ summary: 'Get daily sales summary' })
   @ApiQuery({ name: 'locationId', description: 'Filter by location', required: false })
   @ApiQuery({ name: 'date', description: 'Date (YYYY-MM-DD)', required: false })
@@ -60,6 +66,7 @@ export class PosController {
   }
 
   @Get('sales/daily-summary/export/csv')
+  @RequirePermission('reports.export')
   @ApiOperation({ summary: 'Export daily sales summary to CSV' })
   @ApiQuery({ name: 'locationId', description: 'Filter by location', required: false })
   @ApiQuery({ name: 'date', description: 'Date (YYYY-MM-DD)', required: false })
@@ -82,6 +89,7 @@ export class PosController {
   }
 
   @Get('sales/daily-summary/export/pdf')
+  @RequirePermission('reports.export')
   @ApiOperation({ summary: 'Export daily sales summary to PDF' })
   @ApiQuery({ name: 'locationId', description: 'Filter by location', required: false })
   @ApiQuery({ name: 'date', description: 'Date (YYYY-MM-DD)', required: false })
@@ -104,6 +112,7 @@ export class PosController {
   }
 
   @Get('sales/:id')
+  @RequirePermission('pos.view_all_sales')
   @ApiOperation({ summary: 'Get sale details by ID' })
   @ApiResponse({ status: 200, description: 'Sale details retrieved successfully' })
   @ApiResponse({ status: 404, description: 'Sale not found' })
@@ -112,6 +121,7 @@ export class PosController {
   }
 
   @Patch('sales/:id/status')
+  @RequirePermission('pos.cancel_sale')
   @ApiOperation({ summary: 'Update sale status' })
   @ApiResponse({ status: 200, description: 'Sale status updated successfully' })
   @ApiResponse({ status: 400, description: 'Invalid status transition' })
@@ -126,6 +136,7 @@ export class PosController {
   }
 
   @Post('sales/:id/payments')
+  @RequirePermission('pos.process_payment')
   @ApiOperation({ summary: 'Add payment to sale' })
   @ApiResponse({ status: 200, description: 'Payment added successfully' })
   @ApiResponse({ status: 400, description: 'Cannot add payment to this sale' })
@@ -140,6 +151,7 @@ export class PosController {
   }
 
   @Post('sales/:id/refund')
+  @RequirePermission('pos.refund')
   @ApiOperation({ summary: 'Process refund for sale (ADMIN only)' })
   @ApiResponse({ status: 200, description: 'Refund processed successfully' })
   @ApiResponse({ status: 400, description: 'Cannot refund this sale' })
@@ -162,6 +174,7 @@ export class PosController {
   }
 
   @Get('parked')
+  @RequirePermission('pos.create_sale')
   @ApiOperation({ summary: 'Get parked (draft) sales for current user' })
   @ApiResponse({ status: 200, description: 'Parked sales retrieved successfully' })
   getParkedSales(@TenantClient() tenantClient: PrismaClient, @Request() req) {
@@ -169,6 +182,7 @@ export class PosController {
   }
 
   @Post('park/:id')
+  @RequirePermission('pos.create_sale')
   @ApiOperation({ summary: 'Park a sale as draft' })
   @ApiResponse({ status: 200, description: 'Sale parked successfully' })
   @ApiResponse({ status: 400, description: 'Cannot park this sale' })
@@ -183,6 +197,7 @@ export class PosController {
   }
 
   @Post('resume/:id')
+  @RequirePermission('pos.create_sale')
   @ApiOperation({ summary: 'Resume a parked sale' })
   @ApiResponse({ status: 200, description: 'Sale resumed successfully' })
   @ApiResponse({ status: 400, description: 'Cannot resume this sale' })
@@ -197,6 +212,7 @@ export class PosController {
   }
 
   @Get('reports/sales-by-user')
+  @RequirePermission('reports.view_all')
   @ApiOperation({ summary: 'Get sales report by user' })
   @ApiQuery({ name: 'startDate', description: 'Start date (YYYY-MM-DD)', required: false })
   @ApiQuery({ name: 'endDate', description: 'End date (YYYY-MM-DD)', required: false })
@@ -212,6 +228,7 @@ export class PosController {
   }
 
   @Get('reports/top-products')
+  @RequirePermission('reports.view_all')
   @ApiOperation({ summary: 'Get top selling products report' })
   @ApiQuery({ name: 'startDate', description: 'Start date (YYYY-MM-DD)', required: false })
   @ApiQuery({ name: 'endDate', description: 'End date (YYYY-MM-DD)', required: false })
@@ -227,6 +244,7 @@ export class PosController {
   }
 
   @Get('reports/hourly-sales')
+  @RequirePermission('reports.view_all')
   @ApiOperation({ summary: 'Get hourly sales breakdown' })
   @ApiQuery({ name: 'date', description: 'Date (YYYY-MM-DD)', required: false })
   @ApiQuery({ name: 'locationId', description: 'Filter by location', required: false })
@@ -241,6 +259,7 @@ export class PosController {
 
   // Held Invoice Endpoints
   @Post('hold-invoice')
+  @RequirePermission('pos.create_sale')
   @ApiOperation({ summary: 'Hold an invoice (save for later)' })
   @ApiResponse({ status: 201, description: 'Invoice held successfully' })
   @ApiResponse({ status: 400, description: 'Bad request - validation failed' })
@@ -254,6 +273,7 @@ export class PosController {
   }
 
   @Get('held-invoices')
+  @RequirePermission('pos.create_sale')
   @ApiOperation({ summary: 'Get all held invoices' })
   @ApiQuery({ name: 'locationId', description: 'Filter by location', required: false })
   @ApiResponse({ status: 200, description: 'Held invoices retrieved successfully' })
@@ -262,6 +282,7 @@ export class PosController {
   }
 
   @Get('held-invoices/:id')
+  @RequirePermission('pos.create_sale')
   @ApiOperation({ summary: 'Get a specific held invoice by ID' })
   @ApiResponse({ status: 200, description: 'Held invoice retrieved successfully' })
   @ApiResponse({ status: 404, description: 'Held invoice not found' })
@@ -270,6 +291,7 @@ export class PosController {
   }
 
   @Post('held-invoices/:id/restore')
+  @RequirePermission('pos.create_sale')
   @ApiOperation({ summary: 'Restore a held invoice to cart' })
   @ApiResponse({ status: 200, description: 'Held invoice restored successfully' })
   @ApiResponse({ status: 400, description: 'Held invoice already restored' })
@@ -283,6 +305,7 @@ export class PosController {
   }
 
   @Delete('held-invoices/:id')
+  @RequirePermission('pos.create_sale')
   @ApiOperation({ summary: 'Delete a held invoice' })
   @ApiResponse({ status: 200, description: 'Held invoice deleted successfully' })
   @ApiResponse({ status: 400, description: 'Cannot delete restored invoice' })

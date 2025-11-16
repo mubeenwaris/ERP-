@@ -1,6 +1,7 @@
 import { Injectable, Logger } from '@nestjs/common';
 import { PrismaClient } from '@prisma/client';
 import * as bcrypt from 'bcrypt';
+import { PermissionsSeedService } from '../../users/permissions/permissions-seed.service';
 
 /**
  * Service for seeding default data into tenant databases
@@ -8,6 +9,10 @@ import * as bcrypt from 'bcrypt';
 @Injectable()
 export class TenantSeedService {
   private readonly logger = new Logger(TenantSeedService.name);
+
+  constructor(
+    private readonly permissionsSeedService: PermissionsSeedService,
+  ) {}
 
   /**
    * Seed default data into tenant database
@@ -24,11 +29,19 @@ export class TenantSeedService {
     this.logger.log('Starting seed process for tenant database...');
 
     try {
-      // Seed in order: UOMs -> Categories -> Companies -> Admin User
+      // Seed in order: UOMs -> Categories -> Companies -> Permissions -> Admin User
       await this.seedUOMs(tenantClient);
       await this.seedCategories(tenantClient);
       await this.seedCompanies(tenantClient);
+      
+      // Seed permissions and role-permission mappings
+      await this.permissionsSeedService.seedPermissions(tenantClient);
+      
+      // Create admin user
       await this.seedAdminUser(tenantClient, adminEmail, adminPassword);
+      
+      // Ensure ADMIN has all permissions (safety check)
+      await this.permissionsSeedService.ensureAdminHasAllPermissions(tenantClient);
 
       this.logger.log('✅ Seed completed successfully');
     } catch (error: any) {
@@ -139,12 +152,14 @@ export class TenantSeedService {
       update: {
         passwordHash,
         role: 'ADMIN',
+        status: 'ACTIVE',
       },
       create: {
         name: 'Admin User',
         email,
         passwordHash,
         role: 'ADMIN',
+        status: 'ACTIVE',
       },
     });
 

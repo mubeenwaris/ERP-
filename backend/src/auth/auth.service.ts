@@ -57,6 +57,21 @@ export class AuthService {
       });
 
       if (user && await bcrypt.compare(password, user.passwordHash)) {
+        // Check if user is active (status might be null for existing users before migration)
+        if (user.status && user.status !== 'ACTIVE') {
+          this.logger.warn(`Login attempt for inactive user: ${email} (status: ${user.status})`);
+          throw new UnauthorizedException(`User account is ${user.status.toLowerCase()}`);
+        }
+
+        // Update last login time
+        await tenantClient.user.update({
+          where: { id: user.id },
+          data: {
+            lastLoginAt: new Date(),
+            lastActivityAt: new Date(),
+          },
+        });
+
         const { passwordHash, ...result } = user;
         return {
           ...result,

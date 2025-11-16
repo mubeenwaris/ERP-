@@ -28,12 +28,14 @@ import {
   ShoppingCart,
   Receipt,
   Users,
+  UserCog,
   RotateCcw,
   LayoutDashboard,
   PackageSearch,
   History,
   Wallet,
   Warehouse,
+  Shield,
 } from 'lucide-react'
 import { Button } from '@/components/ui/button'
 import { signOut } from 'next-auth/react'
@@ -115,14 +117,24 @@ const navigation = [
     ]
   },
   { name: 'Audit Logs', href: '/dashboard/audit', icon: FileText },
-  { name: 'Account Settings', href: '/settings/account', icon: Settings },
+  { name: 'Users', href: '/dashboard/users', icon: UserCog },
+  { 
+    name: 'Settings', 
+    href: '/settings/account', 
+    icon: Settings,
+    hasSubmenu: true,
+    submenu: [
+      { name: 'Account Settings', href: '/settings/account', icon: Settings },
+      { name: 'Roles & Permissions', href: '/dashboard/settings/roles', icon: Shield },
+    ]
+  },
 ]
 
 export function Sidebar() {
   const pathname = usePathname()
   const router = useRouter()
   const { isOpen, toggleSidebar } = useSidebar()
-  const [expandedItems, setExpandedItems] = useState<string[]>(['POS', 'Products', 'Purchases', 'Stock'])
+  const [expandedItems, setExpandedItems] = useState<string[]>(['POS', 'Products', 'Purchases', 'Stock', 'Settings'])
   const { data: branding } = useBranding()
 
   const toggleExpanded = (itemName: string) => {

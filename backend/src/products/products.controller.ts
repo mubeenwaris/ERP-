@@ -16,15 +16,18 @@ import { ProductsQueryDto } from './dto/products-query.dto';
 import { validateFile, ALLOWED_MIME_TYPES, MAX_FILE_SIZE } from '../common/utils/file-validation.util';
 import { TenantClient } from '../common/decorators/tenant-client.decorator';
 import { PrismaClient } from '@prisma/client';
+import { PermissionsGuard } from '../users/guards/permissions.guard';
+import { RequirePermission } from '../users/decorators/permissions.decorator';
 
 @ApiTags('Products')
 @Controller('products')
-@UseGuards(JwtAuthGuard)
+@UseGuards(JwtAuthGuard, PermissionsGuard)
 @ApiBearerAuth()
 export class ProductsController {
   constructor(private readonly productsService: ProductsService) {}
 
   @Post()
+  @RequirePermission('products.create')
   @ApiOperation({ summary: 'Create a new product' })
   @ApiResponse({ status: 201, description: 'Product created successfully' })
   @ApiResponse({ status: 400, description: 'Bad request' })
@@ -39,6 +42,7 @@ export class ProductsController {
   }
 
   @Get()
+  @RequirePermission('products.read')
   @ApiOperation({ summary: 'Get all products' })
   @ApiResponse({ status: 200, description: 'Products retrieved successfully' })
   findAll(
@@ -59,6 +63,7 @@ export class ProductsController {
   }
 
   @Get('debug')
+  @RequirePermission('products.read')
   @ApiOperation({ summary: 'Debug products - get basic product info' })
   @ApiResponse({ status: 200, description: 'Debug info retrieved successfully' })
   async debugProducts(@TenantClient() tenantClient: PrismaClient) {
@@ -66,6 +71,7 @@ export class ProductsController {
   }
 
   @Get('pos')
+  @RequirePermission('products.read')
   @ApiOperation({ summary: 'Get products optimized for POS' })
   @ApiResponse({ status: 200, description: 'Products retrieved successfully for POS' })
   findForPOS(
@@ -78,6 +84,7 @@ export class ProductsController {
   }
 
   @Get('categories')
+  @RequirePermission('products.read')
   @ApiOperation({ summary: 'Get all product categories' })
   @ApiResponse({ status: 200, description: 'Categories retrieved successfully' })
   getCategories(@TenantClient() tenantClient: PrismaClient) {
@@ -85,6 +92,7 @@ export class ProductsController {
   }
 
   @Post('categories')
+  @RequirePermission('products.create')
   @ApiOperation({ summary: 'Create a new category' })
   @ApiResponse({ status: 201, description: 'Category created successfully' })
   @ApiResponse({ status: 400, description: 'Bad request' })
@@ -97,6 +105,7 @@ export class ProductsController {
   }
 
   @Patch('categories/:oldName')
+  @RequirePermission('products.update')
   @ApiOperation({ summary: 'Update category name' })
   @ApiResponse({ status: 200, description: 'Category updated successfully' })
   @ApiResponse({ status: 404, description: 'Category not found' })
@@ -110,6 +119,7 @@ export class ProductsController {
   }
 
   @Delete('categories/:name')
+  @RequirePermission('products.delete')
   @ApiOperation({ summary: 'Delete category' })
   @ApiResponse({ status: 200, description: 'Category deleted successfully' })
   @ApiResponse({ status: 404, description: 'Category not found' })
@@ -121,6 +131,7 @@ export class ProductsController {
   }
 
   @Get('uoms')
+  @RequirePermission('products.read')
   @ApiOperation({ summary: 'Get all units of measure' })
   @ApiResponse({ status: 200, description: 'UOMs retrieved successfully' })
   getUOMs(@TenantClient() tenantClient: PrismaClient) {
@@ -128,6 +139,7 @@ export class ProductsController {
   }
 
   @Get('deleted')
+  @RequirePermission('products.read')
   @ApiOperation({ summary: 'Get all deleted products' })
   @ApiResponse({ status: 200, description: 'Deleted products retrieved successfully' })
   getDeletedProducts(@TenantClient() tenantClient: PrismaClient) {
@@ -135,6 +147,7 @@ export class ProductsController {
   }
 
   @Get(':id')
+  @RequirePermission('products.read')
   @ApiOperation({ summary: 'Get product by ID' })
   @ApiResponse({ status: 200, description: 'Product retrieved successfully' })
   @ApiResponse({ status: 404, description: 'Product not found' })
@@ -143,6 +156,7 @@ export class ProductsController {
   }
 
   @Patch(':id')
+  @RequirePermission('products.update')
   @ApiOperation({ summary: 'Update product' })
   @ApiResponse({ status: 200, description: 'Product updated successfully' })
   @ApiResponse({ status: 404, description: 'Product not found' })
@@ -158,6 +172,7 @@ export class ProductsController {
   }
 
   @Delete('bulk')
+  @RequirePermission('products.delete')
   @ApiOperation({ summary: 'Bulk delete products' })
   @ApiResponse({ status: 200, description: 'Products deleted successfully' })
   @ApiResponse({ status: 400, description: 'Bad request' })
@@ -172,6 +187,7 @@ export class ProductsController {
   }
 
   @Delete(':id')
+  @RequirePermission('products.delete')
   @ApiOperation({ summary: 'Soft delete product' })
   @ApiResponse({ status: 200, description: 'Product deleted successfully' })
   @ApiResponse({ status: 404, description: 'Product not found' })
@@ -186,6 +202,7 @@ export class ProductsController {
   }
 
   @Patch(':id/restore')
+  @RequirePermission('products.update')
   @ApiOperation({ summary: 'Restore deleted product' })
   @ApiResponse({ status: 200, description: 'Product restored successfully' })
   @ApiResponse({ status: 404, description: 'Product not found' })
@@ -200,6 +217,7 @@ export class ProductsController {
   }
 
   @Delete('bulk/permanent')
+  @RequirePermission('products.delete')
   @ApiOperation({ summary: 'Bulk permanently delete products' })
   @ApiResponse({ status: 200, description: 'Products permanently deleted successfully' })
   @ApiResponse({ status: 400, description: 'No products selected' })
@@ -213,6 +231,7 @@ export class ProductsController {
   }
 
   @Delete(':id/permanent')
+  @RequirePermission('products.delete')
   @ApiOperation({ summary: 'Permanently delete product' })
   @ApiResponse({ status: 200, description: 'Product permanently deleted' })
   @ApiResponse({ status: 404, description: 'Product not found' })
@@ -222,6 +241,7 @@ export class ProductsController {
   }
 
   @Get('bulk-import/template')
+  @RequirePermission('products.bulk_import')
   @ApiOperation({ summary: 'Download bulk import template' })
   @ApiResponse({ status: 200, description: 'Template file downloaded' })
   async downloadTemplate(@TenantClient() tenantClient: PrismaClient, @Res() res: Response) {
@@ -233,6 +253,7 @@ export class ProductsController {
   }
 
   @Post('bulk-import/preview')
+  @RequirePermission('products.bulk_import')
   @Throttle({ default: { limit: 10, ttl: 3600000 } }) // 10 per hour
   @UseInterceptors(FileInterceptor('file', multerConfig))
   @ApiConsumes('multipart/form-data')
@@ -250,6 +271,7 @@ export class ProductsController {
   }
 
   @Post('bulk-import')
+  @RequirePermission('products.bulk_import')
   @Throttle({ default: { limit: 5, ttl: 3600000 } }) // 5 per hour
   @UseInterceptors(FileInterceptor('file', multerConfig))
   @ApiConsumes('multipart/form-data')
@@ -272,6 +294,7 @@ export class ProductsController {
   }
 
   @Get('barcode/:barcode')
+  @RequirePermission('products.read')
   @ApiOperation({ summary: 'Find product by barcode' })
   @ApiResponse({ status: 200, description: 'Product found' })
   @ApiResponse({ status: 404, description: 'Product not found' })
@@ -280,6 +303,7 @@ export class ProductsController {
   }
 
   @Post('bulk')
+  @RequirePermission('products.create')
   @ApiOperation({ summary: 'Bulk create products' })
   @ApiResponse({ status: 201, description: 'Products created successfully' })
   @ApiResponse({ status: 400, description: 'Bad request' })
@@ -289,6 +313,7 @@ export class ProductsController {
   }
 
   @Patch('bulk')
+  @RequirePermission('products.update')
   @ApiOperation({ summary: 'Bulk update products' })
   @ApiResponse({ status: 200, description: 'Products updated successfully' })
   @ApiResponse({ status: 400, description: 'Bad request' })
@@ -297,6 +322,7 @@ export class ProductsController {
   }
 
   @Patch(':id/toggle-active')
+  @RequirePermission('products.update')
   @ApiOperation({ summary: 'Toggle product active status' })
   @ApiResponse({ status: 200, description: 'Product status toggled successfully' })
   @ApiResponse({ status: 404, description: 'Product not found' })
@@ -305,6 +331,7 @@ export class ProductsController {
   }
 
   @Get('performance/analytics')
+  @RequirePermission('products.read')
   @ApiOperation({ summary: 'Get product performance analytics' })
   @ApiResponse({ status: 200, description: 'Performance data retrieved successfully' })
   @ApiQuery({ name: 'category', required: false, description: 'Filter by category' })

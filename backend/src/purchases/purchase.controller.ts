@@ -20,15 +20,18 @@ import { PurchaseQueryDto } from './dto/purchase-query.dto';
 import { JwtAuthGuard } from '../auth/guards/jwt-auth.guard';
 import { TenantClient } from '../common/decorators/tenant-client.decorator';
 import { PrismaClient } from '@prisma/client';
+import { PermissionsGuard } from '../users/guards/permissions.guard';
+import { RequirePermission } from '../users/decorators/permissions.decorator';
 
 @ApiTags('Purchases')
 @Controller('purchases')
-@UseGuards(JwtAuthGuard)
+@UseGuards(JwtAuthGuard, PermissionsGuard)
 @ApiBearerAuth()
 export class PurchaseController {
   constructor(private readonly purchaseService: PurchaseService) {}
 
   @Post()
+  @RequirePermission('purchases.create')
   @ApiOperation({ summary: 'Create a new purchase order' })
   @ApiResponse({ status: 201, description: 'Purchase order created successfully' })
   @ApiResponse({ status: 400, description: 'Bad request' })
@@ -43,6 +46,7 @@ export class PurchaseController {
   }
 
   @Get()
+  @RequirePermission('purchases.read')
   @ApiOperation({ summary: 'Get all purchase orders' })
   @ApiResponse({ status: 200, description: 'Purchase orders retrieved successfully' })
   findAll(@TenantClient() tenantClient: PrismaClient, @Query() queryDto: PurchaseQueryDto) {
@@ -50,6 +54,7 @@ export class PurchaseController {
   }
 
   @Get('returns')
+  @RequirePermission('purchases.read')
   @ApiOperation({ summary: 'Get all purchase returns' })
   @ApiResponse({ status: 200, description: 'Purchase returns retrieved successfully' })
   findAllReturns(@TenantClient() tenantClient: PrismaClient, @Query() queryDto: any) {
@@ -57,6 +62,7 @@ export class PurchaseController {
   }
 
   @Get(':id')
+  @RequirePermission('purchases.read')
   @ApiOperation({ summary: 'Get purchase order by ID' })
   @ApiResponse({ status: 200, description: 'Purchase order retrieved successfully' })
   @ApiResponse({ status: 404, description: 'Purchase order not found' })
@@ -65,6 +71,7 @@ export class PurchaseController {
   }
 
   @Patch(':id')
+  @RequirePermission('purchases.update')
   @ApiOperation({ summary: 'Update purchase order' })
   @ApiResponse({ status: 200, description: 'Purchase order updated successfully' })
   @ApiResponse({ status: 404, description: 'Purchase order not found' })
@@ -80,6 +87,7 @@ export class PurchaseController {
   }
 
   @Delete(':id')
+  @RequirePermission('purchases.delete')
   @ApiOperation({ summary: 'Delete purchase order' })
   @ApiResponse({ status: 200, description: 'Purchase order deleted successfully' })
   @ApiResponse({ status: 404, description: 'Purchase order not found' })
@@ -90,6 +98,7 @@ export class PurchaseController {
   }
 
   @Post(':id/receive')
+  @RequirePermission('purchases.receive')
   @ApiOperation({ summary: 'Mark purchase order as received' })
   @ApiResponse({ status: 200, description: 'Purchase order marked as received' })
   @ApiResponse({ status: 404, description: 'Purchase order not found' })
@@ -105,6 +114,7 @@ export class PurchaseController {
   }
 
   @Post('returns')
+  @RequirePermission('purchases.create')
   @ApiOperation({ summary: 'Create purchase return' })
   @ApiResponse({ status: 201, description: 'Purchase return created successfully' })
   @ApiResponse({ status: 400, description: 'Bad request' })
@@ -119,6 +129,7 @@ export class PurchaseController {
   }
 
   @Patch('returns/:id/approve')
+  @RequirePermission('purchases.approve')
   @ApiOperation({ summary: 'Approve a purchase return' })
   @ApiResponse({ status: 200, description: 'Purchase return approved successfully' })
   @ApiResponse({ status: 404, description: 'Purchase return not found' })
@@ -129,6 +140,7 @@ export class PurchaseController {
   }
 
   @Patch('returns/:id/reject')
+  @RequirePermission('purchases.approve')
   @ApiOperation({ summary: 'Reject a purchase return' })
   @ApiResponse({ status: 200, description: 'Purchase return rejected successfully' })
   @ApiResponse({ status: 404, description: 'Purchase return not found' })
@@ -139,6 +151,7 @@ export class PurchaseController {
   }
 
   @Patch('returns/:id/complete')
+  @RequirePermission('purchases.approve')
   @ApiOperation({ summary: 'Mark a purchase return as completed' })
   @ApiResponse({ status: 200, description: 'Purchase return marked as completed successfully' })
   @ApiResponse({ status: 404, description: 'Purchase return not found' })
@@ -149,6 +162,7 @@ export class PurchaseController {
   }
 
   @Patch(':id/payment')
+  @RequirePermission('purchases.update')
   @ApiOperation({ summary: 'Update payment for a purchase order' })
   @ApiResponse({ status: 200, description: 'Payment updated successfully' })
   @ApiResponse({ status: 404, description: 'Purchase order not found' })
@@ -163,6 +177,7 @@ export class PurchaseController {
   }
 
   @Get(':id/payment-history')
+  @RequirePermission('purchases.read')
   @ApiOperation({ summary: 'Get payment history for a purchase order' })
   @ApiResponse({ status: 200, description: 'Payment history retrieved successfully' })
   @ApiResponse({ status: 404, description: 'Purchase order not found' })

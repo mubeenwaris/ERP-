@@ -1,0 +1,305 @@
+/**
+ * Permission Definitions
+ * 
+ * All system permissions are defined here.
+ * Format: {module}.{action}
+ */
+
+export const PERMISSIONS = {
+  // Dashboard
+  'dashboard.view': {
+    module: 'dashboard',
+    action: 'view',
+    description: 'View dashboard',
+  },
+
+  // Products
+  'products.create': {
+    module: 'products',
+    action: 'create',
+    description: 'Create products',
+  },
+  'products.read': {
+    module: 'products',
+    action: 'read',
+    description: 'View products',
+  },
+  'products.update': {
+    module: 'products',
+    action: 'update',
+    description: 'Update products',
+  },
+  'products.delete': {
+    module: 'products',
+    action: 'delete',
+    description: 'Delete products',
+  },
+  'products.bulk_import': {
+    module: 'products',
+    action: 'bulk_import',
+    description: 'Bulk import products',
+  },
+
+  // Stock
+  'stock.read': {
+    module: 'stock',
+    action: 'read',
+    description: 'View stock',
+  },
+  'stock.adjust': {
+    module: 'stock',
+    action: 'adjust',
+    description: 'Adjust stock quantities',
+  },
+  'stock.transfer': {
+    module: 'stock',
+    action: 'transfer',
+    description: 'Transfer stock between locations',
+  },
+  'stock.stocktake': {
+    module: 'stock',
+    action: 'stocktake',
+    description: 'Perform stocktake',
+  },
+
+  // POS
+  'pos.create_sale': {
+    module: 'pos',
+    action: 'create_sale',
+    description: 'Create sales',
+  },
+  'pos.process_payment': {
+    module: 'pos',
+    action: 'process_payment',
+    description: 'Process payments',
+  },
+  'pos.refund': {
+    module: 'pos',
+    action: 'refund',
+    description: 'Process refunds',
+  },
+  'pos.cancel_sale': {
+    module: 'pos',
+    action: 'cancel_sale',
+    description: 'Cancel sales',
+  },
+  'pos.credit_sale': {
+    module: 'pos',
+    action: 'credit_sale',
+    description: 'Create credit sales',
+  },
+  'pos.view_all_sales': {
+    module: 'pos',
+    action: 'view_all_sales',
+    description: 'View all sales (not just own)',
+  },
+
+  // Purchases
+  'purchases.create': {
+    module: 'purchases',
+    action: 'create',
+    description: 'Create purchase orders',
+  },
+  'purchases.read': {
+    module: 'purchases',
+    action: 'read',
+    description: 'View purchase orders',
+  },
+  'purchases.update': {
+    module: 'purchases',
+    action: 'update',
+    description: 'Update purchase orders',
+  },
+  'purchases.delete': {
+    module: 'purchases',
+    action: 'delete',
+    description: 'Delete purchase orders',
+  },
+  'purchases.approve': {
+    module: 'purchases',
+    action: 'approve',
+    description: 'Approve purchase orders',
+  },
+  'purchases.receive': {
+    module: 'purchases',
+    action: 'receive',
+    description: 'Receive stock from purchase orders',
+  },
+
+  // Customers
+  'customers.create': {
+    module: 'customers',
+    action: 'create',
+    description: 'Create customers',
+  },
+  'customers.read': {
+    module: 'customers',
+    action: 'read',
+    description: 'View customers',
+  },
+  'customers.update': {
+    module: 'customers',
+    action: 'update',
+    description: 'Update customers',
+  },
+  'customers.delete': {
+    module: 'customers',
+    action: 'delete',
+    description: 'Delete customers',
+  },
+
+  // Suppliers
+  'suppliers.create': {
+    module: 'suppliers',
+    action: 'create',
+    description: 'Create suppliers',
+  },
+  'suppliers.read': {
+    module: 'suppliers',
+    action: 'read',
+    description: 'View suppliers',
+  },
+  'suppliers.update': {
+    module: 'suppliers',
+    action: 'update',
+    description: 'Update suppliers',
+  },
+  'suppliers.delete': {
+    module: 'suppliers',
+    action: 'delete',
+    description: 'Delete suppliers',
+  },
+
+  // Locations
+  'locations.create': {
+    module: 'locations',
+    action: 'create',
+    description: 'Create locations',
+  },
+  'locations.read': {
+    module: 'locations',
+    action: 'read',
+    description: 'View locations',
+  },
+  'locations.update': {
+    module: 'locations',
+    action: 'update',
+    description: 'Update locations',
+  },
+  'locations.delete': {
+    module: 'locations',
+    action: 'delete',
+    description: 'Delete locations',
+  },
+
+  // Users (Tenant Admin only)
+  'users.create': {
+    module: 'users',
+    action: 'create',
+    description: 'Create users',
+  },
+  'users.read': {
+    module: 'users',
+    action: 'read',
+    description: 'View users',
+  },
+  'users.update': {
+    module: 'users',
+    action: 'update',
+    description: 'Update users',
+  },
+  'users.delete': {
+    module: 'users',
+    action: 'delete',
+    description: 'Delete users',
+  },
+  'users.manage_roles': {
+    module: 'users',
+    action: 'manage_roles',
+    description: 'Manage user roles',
+  },
+
+  // Settings
+  'settings.view': {
+    module: 'settings',
+    action: 'view',
+    description: 'View settings',
+  },
+  'settings.update_branding': {
+    module: 'settings',
+    action: 'update_branding',
+    description: 'Update branding',
+  },
+  'settings.manage_roles': {
+    module: 'settings',
+    action: 'manage_roles',
+    description: 'Manage roles and permissions',
+  },
+
+  // Reports
+  'reports.view_all': {
+    module: 'reports',
+    action: 'view_all',
+    description: 'View all reports',
+  },
+  'reports.view_own': {
+    module: 'reports',
+    action: 'view_own',
+    description: 'View own reports',
+  },
+  'reports.export': {
+    module: 'reports',
+    action: 'export',
+    description: 'Export reports',
+  },
+
+  // Audit
+  'audit.view': {
+    module: 'audit',
+    action: 'view',
+    description: 'View audit logs',
+  },
+
+  // Cash
+  'cash.view': {
+    module: 'cash',
+    action: 'view',
+    description: 'View cash operations',
+  },
+  'cash.count': {
+    module: 'cash',
+    action: 'count',
+    description: 'Count cash',
+  },
+  'cash.approve': {
+    module: 'cash',
+    action: 'approve',
+    description: 'Approve cash counts',
+  },
+} as const;
+
+export type PermissionName = keyof typeof PERMISSIONS;
+
+/**
+ * Get all permission names as an array
+ */
+export function getAllPermissionNames(): PermissionName[] {
+  return Object.keys(PERMISSIONS) as PermissionName[];
+}
+
+/**
+ * Get permissions grouped by module
+ */
+export function getPermissionsByModule(): Record<string, PermissionName[]> {
+  const grouped: Record<string, PermissionName[]> = {};
+  
+  for (const [name, permission] of Object.entries(PERMISSIONS)) {
+    if (!grouped[permission.module]) {
+      grouped[permission.module] = [];
+    }
+    grouped[permission.module].push(name as PermissionName);
+  }
+  
+  return grouped;
+}
+

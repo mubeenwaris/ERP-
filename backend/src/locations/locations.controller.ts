@@ -8,15 +8,18 @@ import { PaginationDto } from '../common/dto/pagination.dto';
 import { LocationsQueryDto } from './dto/locations-query.dto';
 import { TenantClient } from '../common/decorators/tenant-client.decorator';
 import { PrismaClient } from '@prisma/client';
+import { PermissionsGuard } from '../users/guards/permissions.guard';
+import { RequirePermission } from '../users/decorators/permissions.decorator';
 
 @ApiTags('Locations')
 @Controller('locations')
-@UseGuards(JwtAuthGuard)
+@UseGuards(JwtAuthGuard, PermissionsGuard)
 @ApiBearerAuth()
 export class LocationsController {
   constructor(private readonly locationsService: LocationsService) {}
 
   @Post()
+  @RequirePermission('locations.create')
   @ApiOperation({ summary: 'Create a new location' })
   @ApiResponse({ status: 201, description: 'Location created successfully' })
   @ApiResponse({ status: 400, description: 'Bad request' })
@@ -26,6 +29,7 @@ export class LocationsController {
   }
 
   @Get()
+  @RequirePermission('locations.read')
   @ApiOperation({ summary: 'Get all locations' })
   @ApiResponse({ status: 200, description: 'Locations retrieved successfully' })
   findAll(@TenantClient() tenantClient: PrismaClient, @Query() queryDto: LocationsQueryDto) {
@@ -35,6 +39,7 @@ export class LocationsController {
   }
 
   @Get('pos')
+  @RequirePermission('locations.read')
   @ApiOperation({ summary: 'Get locations optimized for POS' })
   @ApiResponse({ status: 200, description: 'Locations retrieved successfully for POS' })
   findAllForPOS(@TenantClient() tenantClient: PrismaClient) {
@@ -42,6 +47,7 @@ export class LocationsController {
   }
 
   @Get('types')
+  @RequirePermission('locations.read')
   @ApiOperation({ summary: 'Get all location types' })
   @ApiResponse({ status: 200, description: 'Types retrieved successfully' })
   getTypes() {
@@ -49,6 +55,7 @@ export class LocationsController {
   }
 
   @Get(':id')
+  @RequirePermission('locations.read')
   @ApiOperation({ summary: 'Get location by ID' })
   @ApiResponse({ status: 200, description: 'Location retrieved successfully' })
   @ApiResponse({ status: 404, description: 'Location not found' })
@@ -57,6 +64,7 @@ export class LocationsController {
   }
 
   @Patch(':id')
+  @RequirePermission('locations.update')
   @ApiOperation({ summary: 'Update location' })
   @ApiResponse({ status: 200, description: 'Location updated successfully' })
   @ApiResponse({ status: 404, description: 'Location not found' })
@@ -70,6 +78,7 @@ export class LocationsController {
   }
 
   @Delete(':id')
+  @RequirePermission('locations.delete')
   @ApiOperation({ summary: 'Delete location' })
   @ApiResponse({ status: 200, description: 'Location deleted successfully' })
   @ApiResponse({ status: 404, description: 'Location not found' })
@@ -79,6 +88,7 @@ export class LocationsController {
   }
 
   @Delete('bulk')
+  @RequirePermission('locations.delete')
   @ApiOperation({ summary: 'Bulk delete locations' })
   @ApiResponse({ status: 200, description: 'Locations deleted successfully' })
   @ApiResponse({ status: 400, description: 'Bad request' })

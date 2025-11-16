@@ -8,15 +8,18 @@ import { PaginationDto } from '../common/dto/pagination.dto';
 import { SuppliersQueryDto } from './dto/suppliers-query.dto';
 import { TenantClient } from '../common/decorators/tenant-client.decorator';
 import { PrismaClient } from '@prisma/client';
+import { PermissionsGuard } from '../users/guards/permissions.guard';
+import { RequirePermission } from '../users/decorators/permissions.decorator';
 
 @ApiTags('Suppliers')
 @Controller('suppliers')
-@UseGuards(JwtAuthGuard)
+@UseGuards(JwtAuthGuard, PermissionsGuard)
 @ApiBearerAuth()
 export class SuppliersController {
   constructor(private readonly suppliersService: SuppliersService) {}
 
   @Post()
+  @RequirePermission('suppliers.create')
   @ApiOperation({ summary: 'Create a new supplier' })
   @ApiResponse({ status: 201, description: 'Supplier created successfully' })
   @ApiResponse({ status: 400, description: 'Bad request' })
@@ -26,6 +29,7 @@ export class SuppliersController {
   }
 
   @Get()
+  @RequirePermission('suppliers.read')
   @ApiOperation({ summary: 'Get all suppliers' })
   @ApiResponse({ status: 200, description: 'Suppliers retrieved successfully' })
   findAll(@TenantClient() tenantClient: PrismaClient, @Query() queryDto: SuppliersQueryDto) {
@@ -35,6 +39,7 @@ export class SuppliersController {
   }
 
   @Get(':id')
+  @RequirePermission('suppliers.read')
   @ApiOperation({ summary: 'Get supplier by ID' })
   @ApiResponse({ status: 200, description: 'Supplier retrieved successfully' })
   @ApiResponse({ status: 404, description: 'Supplier not found' })
@@ -43,6 +48,7 @@ export class SuppliersController {
   }
 
   @Patch(':id')
+  @RequirePermission('suppliers.update')
   @ApiOperation({ summary: 'Update supplier' })
   @ApiResponse({ status: 200, description: 'Supplier updated successfully' })
   @ApiResponse({ status: 404, description: 'Supplier not found' })
@@ -56,6 +62,7 @@ export class SuppliersController {
   }
 
   @Delete(':id')
+  @RequirePermission('suppliers.delete')
   @ApiOperation({ summary: 'Delete supplier' })
   @ApiResponse({ status: 200, description: 'Supplier deleted successfully' })
   @ApiResponse({ status: 404, description: 'Supplier not found' })
@@ -65,6 +72,7 @@ export class SuppliersController {
   }
 
   @Patch(':id/toggle-active')
+  @RequirePermission('suppliers.update')
   @ApiOperation({ summary: 'Toggle supplier active status' })
   @ApiResponse({ status: 200, description: 'Supplier status toggled successfully' })
   @ApiResponse({ status: 404, description: 'Supplier not found' })
@@ -73,6 +81,7 @@ export class SuppliersController {
   }
 
   @Delete('bulk')
+  @RequirePermission('suppliers.delete')
   @ApiOperation({ summary: 'Bulk delete suppliers' })
   @ApiResponse({ status: 200, description: 'Suppliers deleted successfully' })
   @ApiResponse({ status: 400, description: 'Bad request' })

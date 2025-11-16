@@ -6,15 +6,18 @@ import { JwtAuthGuard } from '../auth/guards/jwt-auth.guard';
 import { PaginationDto } from '../common/dto/pagination.dto';
 import { TenantClient } from '../common/decorators/tenant-client.decorator';
 import { PrismaClient } from '@prisma/client';
+import { PermissionsGuard } from '../users/guards/permissions.guard';
+import { RequirePermission } from '../users/decorators/permissions.decorator';
 
 @ApiTags('Stocktake')
 @Controller('stocktake')
-@UseGuards(JwtAuthGuard)
+@UseGuards(JwtAuthGuard, PermissionsGuard)
 @ApiBearerAuth()
 export class StocktakeController {
   constructor(private readonly stocktakeService: StocktakeService) {}
 
   @Post()
+  @RequirePermission('stock.stocktake')
   @ApiOperation({ summary: 'Create a new stocktake' })
   @ApiResponse({ status: 201, description: 'Stocktake created successfully' })
   @ApiResponse({ status: 400, description: 'Bad request' })
@@ -28,6 +31,7 @@ export class StocktakeController {
   }
 
   @Get()
+  @RequirePermission('stock.read')
   @ApiOperation({ summary: 'Get all stocktakes' })
   @ApiResponse({ status: 200, description: 'Stocktakes retrieved successfully' })
   @ApiQuery({ name: 'productId', required: false, description: 'Filter by product ID' })
@@ -42,6 +46,7 @@ export class StocktakeController {
   }
 
   @Get('summary')
+  @RequirePermission('stock.read')
   @ApiOperation({ summary: 'Get stocktake summary' })
   @ApiResponse({ status: 200, description: 'Summary retrieved successfully' })
   @ApiQuery({ name: 'locationId', required: false, description: 'Filter by location ID' })
@@ -50,6 +55,7 @@ export class StocktakeController {
   }
 
   @Get(':id')
+  @RequirePermission('stock.read')
   @ApiOperation({ summary: 'Get stocktake by ID' })
   @ApiResponse({ status: 200, description: 'Stocktake retrieved successfully' })
   @ApiResponse({ status: 404, description: 'Stocktake not found' })

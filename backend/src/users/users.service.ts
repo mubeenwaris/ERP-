@@ -1,61 +1,141 @@
-import { Injectable, NotFoundException, BadRequestException } from '@nestjs/common';
-import { PrismaClient } from '@prisma/client';
+import {
+  Injectable,
+  NotFoundException,
+  BadRequestException,
+  ConflictException,
+  Logger,
+} from '@nestjs/common';
+import { PrismaClient, UserRole, UserStatus } from '@prisma/client';
+import * as bcrypt from 'bcrypt';
 import { CreateUserDto } from './dto/create-user.dto';
 import { UpdateUserDto } from './dto/update-user.dto';
-import { PaginationDto } from '../common/dto/pagination.dto';
+import { UserFiltersDto } from './dto/user-filters.dto';
+import { ChangeUserStatusDto } from './dto/change-user-status.dto';
+import { ResetPasswordDto } from './dto/reset-password.dto';
+import { ChangeUserRoleDto } from './dto/change-user-role.dto';
 import { createPaginatedResponse, getPaginationParams } from '../common/utils/pagination.helper';
+import { PermissionsService } from './permissions/permissions.service';
 
 @Injectable()
 export class UsersService {
-  // No PrismaService injection - tenant client is passed as parameter from controller
+  private readonly logger = new Logger(UsersService.name);
+
+  constructor(private readonly permissionsService: PermissionsService) {}
 
   /**
    * Create a new user in tenant database
+   * @param tenantClient - Tenant Prisma client
    * @param createUserDto - User creation data
-   * @param tenantClient - Tenant Prisma client (required)
+   * @param createdBy - ID of user creating this user
    */
-  async create(createUserDto: CreateUserDto, tenantClient: PrismaClient) {
+  async create(
+    tenantClient: PrismaClient,
+    createUserDto: CreateUserDto,
+    createdBy: string,
+  ) {
     if (!tenantClient) {
       throw new BadRequestException('Tenant client is required');
+    }
+
+    // Check if email already exists
+    const existingUser = await tenantClient.user.findUnique({
+      where: { email: createUserDto.email },
+    });
+
+    if (existingUser) {
+      throw new ConflictException('User with this email already exists');
     }
 
     const { password, ...userData } = createUserDto;
-    return tenantClient.user.create({
+    const passwordHash = await bcrypt.hash(password, 10);
+
+    const user = await tenantClient.user.create({
       data: {
         ...userData,
-        passwordHash: password,
+        passwordHash,
+        role: userData.role || UserRole.STAFF,
+        status: userData.status || UserStatus.ACTIVE,
+        createdBy,
+        emailVerified: true,
+      },
+      select: {
+        id: true,
+        name: true,
+        email: true,
+        role: true,
+        status: true,
+        phone: true,
+        avatar: true,
+        createdAt: true,
+        updatedAt: true,
+        createdBy: true,
       },
     });
+
+    this.logger.log(`User created: ${user.email} by user ${createdBy}`);
+    return user;
   }
 
   /**
-   * Get all users from tenant database
-   * @param paginationDto - Pagination parameters
-   * @param tenantClient - Tenant Prisma client (required)
+   * Get all users from tenant database with filters
+   * @param tenantClient - Tenant Prisma client
+   * @param filters - Filter and pagination parameters
    */
-  async findAll(paginationDto: PaginationDto, tenantClient: PrismaClient) {
+  async findAll(tenantClient: PrismaClient, filters: UserFiltersDto) {
     if (!tenantClient) {
       throw new BadRequestException('Tenant client is required');
     }
 
-    const { page = 1, limit = 10 } = paginationDto;
+    const { page = 1, limit = 10, role, status, search } = filters;
     const { skip, take } = getPaginationParams(page, limit);
-    
+
+    // Build where clause
+    const where: any = {};
+
+    if (role) {
+      where.role = role;
+    }
+
+    if (status) {
+      where.status = status;
+    }
+
+    if (search) {
+      where.OR = [
+        { name: { contains: search, mode: 'insensitive' } },
+        { email: { contains: search, mode: 'insensitive' } },
+      ];
+    }
+
     const [users, total] = await Promise.all([
       tenantClient.user.findMany({
+        where,
         select: {
           id: true,
           name: true,
           email: true,
           role: true,
+          status: true,
+          phone: true,
+          avatar: true,
+          lastLoginAt: true,
+          lastActivityAt: true,
           createdAt: true,
           updatedAt: true,
+          createdBy: true,
+          createdByUser: {
+            select: {
+              id: true,
+              name: true,
+              email: true,
+            },
+          },
         },
         orderBy: { createdAt: 'desc' },
         skip,
         take,
       }),
-      tenantClient.user.count(),
+      tenantClient.user.count({ where }),
     ]);
 
     return createPaginatedResponse(users, total, page, limit);
@@ -63,10 +143,10 @@ export class UsersService {
 
   /**
    * Get user by ID from tenant database
+   * @param tenantClient - Tenant Prisma client
    * @param id - User ID
-   * @param tenantClient - Tenant Prisma client (required)
    */
-  async findOne(id: string, tenantClient: PrismaClient) {
+  async findOne(tenantClient: PrismaClient, id: string) {
     if (!tenantClient) {
       throw new BadRequestException('Tenant client is required');
     }
@@ -78,8 +158,22 @@ export class UsersService {
         name: true,
         email: true,
         role: true,
+        status: true,
+        phone: true,
+        avatar: true,
+        lastLoginAt: true,
+        lastActivityAt: true,
+        emailVerified: true,
         createdAt: true,
         updatedAt: true,
+        createdBy: true,
+        createdByUser: {
+          select: {
+            id: true,
+            name: true,
+            email: true,
+          },
+        },
       },
     });
 
@@ -92,10 +186,10 @@ export class UsersService {
 
   /**
    * Find user by email from tenant database
+   * @param tenantClient - Tenant Prisma client
    * @param email - User email
-   * @param tenantClient - Tenant Prisma client (required)
    */
-  async findByEmail(email: string, tenantClient: PrismaClient) {
+  async findByEmail(tenantClient: PrismaClient, email: string) {
     if (!tenantClient) {
       throw new BadRequestException('Tenant client is required');
     }
@@ -106,25 +200,65 @@ export class UsersService {
   }
 
   /**
+   * Get current user profile
+   * @param tenantClient - Tenant Prisma client
+   * @param userId - User ID
+   */
+  async getCurrentUser(tenantClient: PrismaClient, userId: string) {
+    return this.findOne(tenantClient, userId);
+  }
+
+  /**
    * Update user in tenant database
+   * @param tenantClient - Tenant Prisma client
    * @param id - User ID
    * @param updateUserDto - Update data
-   * @param tenantClient - Tenant Prisma client (required)
+   * @param updatedBy - ID of user making the update
    */
-  async update(id: string, updateUserDto: UpdateUserDto, tenantClient: PrismaClient) {
+  async update(
+    tenantClient: PrismaClient,
+    id: string,
+    updateUserDto: UpdateUserDto,
+    updatedBy: string,
+  ) {
     if (!tenantClient) {
       throw new BadRequestException('Tenant client is required');
     }
 
-    const { password, ...userData } = updateUserDto;
-    
-    const updateData: any = { ...userData };
-    if (password) {
-      const bcrypt = require('bcrypt');
-      updateData.passwordHash = await bcrypt.hash(password, 10);
+    // Check if user exists
+    const existingUser = await tenantClient.user.findUnique({
+      where: { id },
+    });
+
+    if (!existingUser) {
+      throw new NotFoundException('User not found');
     }
 
-    return tenantClient.user.update({
+    const { password, email, ...userData } = updateUserDto;
+
+    // If email is being updated, check for conflicts
+    if (email && email !== existingUser.email) {
+      const emailExists = await tenantClient.user.findUnique({
+        where: { email },
+      });
+
+      if (emailExists) {
+        throw new ConflictException('User with this email already exists');
+      }
+    }
+
+    const updateData: any = { ...userData };
+    
+    if (email) {
+      updateData.email = email;
+    }
+
+    if (password) {
+      updateData.passwordHash = await bcrypt.hash(password, 10);
+      updateData.passwordChangedAt = new Date();
+    }
+
+    const user = await tenantClient.user.update({
       where: { id },
       data: updateData,
       select: {
@@ -132,25 +266,236 @@ export class UsersService {
         name: true,
         email: true,
         role: true,
+        status: true,
+        phone: true,
+        avatar: true,
         createdAt: true,
         updatedAt: true,
       },
     });
+
+    this.logger.log(`User updated: ${user.email} by user ${updatedBy}`);
+    return user;
   }
 
   /**
-   * Delete user from tenant database
+   * Delete/Deactivate user from tenant database
+   * @param tenantClient - Tenant Prisma client
    * @param id - User ID
-   * @param tenantClient - Tenant Prisma client (required)
+   * @param deletedBy - ID of user performing the deletion
    */
-  async remove(id: string, tenantClient: PrismaClient) {
+  async remove(tenantClient: PrismaClient, id: string, deletedBy: string) {
     if (!tenantClient) {
       throw new BadRequestException('Tenant client is required');
     }
 
-    await tenantClient.user.delete({
+    // Check if user exists
+    const user = await tenantClient.user.findUnique({
       where: { id },
     });
-    return { message: 'User deleted successfully' };
+
+    if (!user) {
+      throw new NotFoundException('User not found');
+    }
+
+    // Prevent self-deletion
+    if (id === deletedBy) {
+      throw new BadRequestException('You cannot delete your own account');
+    }
+
+    // Soft delete by setting status to INACTIVE instead of hard delete
+    await tenantClient.user.update({
+      where: { id },
+      data: {
+        status: UserStatus.INACTIVE,
+      },
+    });
+
+    this.logger.log(`User deactivated: ${user.email} by user ${deletedBy}`);
+    return { message: 'User deactivated successfully' };
+  }
+
+  /**
+   * Change user status
+   * @param tenantClient - Tenant Prisma client
+   * @param id - User ID
+   * @param statusDto - Status change data
+   * @param changedBy - ID of user making the change
+   */
+  async changeStatus(
+    tenantClient: PrismaClient,
+    id: string,
+    statusDto: ChangeUserStatusDto,
+    changedBy: string,
+  ) {
+    if (!tenantClient) {
+      throw new BadRequestException('Tenant client is required');
+    }
+
+    const user = await tenantClient.user.findUnique({
+      where: { id },
+    });
+
+    if (!user) {
+      throw new NotFoundException('User not found');
+    }
+
+    // Prevent self-suspension/deactivation
+    if (id === changedBy && statusDto.status !== UserStatus.ACTIVE) {
+      throw new BadRequestException('You cannot change your own status');
+    }
+
+    const updatedUser = await tenantClient.user.update({
+      where: { id },
+      data: {
+        status: statusDto.status,
+      },
+      select: {
+        id: true,
+        name: true,
+        email: true,
+        role: true,
+        status: true,
+        updatedAt: true,
+      },
+    });
+
+    this.logger.log(
+      `User status changed: ${updatedUser.email} to ${statusDto.status} by user ${changedBy}`,
+    );
+    return updatedUser;
+  }
+
+  /**
+   * Reset user password (admin only)
+   * @param tenantClient - Tenant Prisma client
+   * @param id - User ID
+   * @param passwordDto - New password data
+   * @param resetBy - ID of user resetting the password
+   */
+  async resetPassword(
+    tenantClient: PrismaClient,
+    id: string,
+    passwordDto: ResetPasswordDto,
+    resetBy: string,
+  ) {
+    if (!tenantClient) {
+      throw new BadRequestException('Tenant client is required');
+    }
+
+    const user = await tenantClient.user.findUnique({
+      where: { id },
+    });
+
+    if (!user) {
+      throw new NotFoundException('User not found');
+    }
+
+    const passwordHash = await bcrypt.hash(passwordDto.newPassword, 10);
+
+    await tenantClient.user.update({
+      where: { id },
+      data: {
+        passwordHash,
+        passwordChangedAt: new Date(),
+      },
+    });
+
+    this.logger.log(`Password reset for user: ${user.email} by user ${resetBy}`);
+    return { message: 'Password reset successfully' };
+  }
+
+  /**
+   * Change user role
+   * @param tenantClient - Tenant Prisma client
+   * @param id - User ID
+   * @param roleDto - New role data
+   * @param changedBy - ID of user making the change
+   */
+  async changeRole(
+    tenantClient: PrismaClient,
+    id: string,
+    roleDto: ChangeUserRoleDto,
+    changedBy: string,
+  ) {
+    if (!tenantClient) {
+      throw new BadRequestException('Tenant client is required');
+    }
+
+    const user = await tenantClient.user.findUnique({
+      where: { id },
+    });
+
+    if (!user) {
+      throw new NotFoundException('User not found');
+    }
+
+    // Prevent changing own role
+    if (id === changedBy) {
+      throw new BadRequestException('You cannot change your own role');
+    }
+
+    const updatedUser = await tenantClient.user.update({
+      where: { id },
+      data: {
+        role: roleDto.role,
+      },
+      select: {
+        id: true,
+        name: true,
+        email: true,
+        role: true,
+        updatedAt: true,
+      },
+    });
+
+    this.logger.log(
+      `User role changed: ${updatedUser.email} to ${roleDto.role} by user ${changedBy}`,
+    );
+    return updatedUser;
+  }
+
+  /**
+   * Get user permissions (role + direct permissions)
+   * @param tenantClient - Tenant Prisma client
+   * @param id - User ID
+   */
+  async getUserPermissions(tenantClient: PrismaClient, id: string) {
+    if (!tenantClient) {
+      throw new BadRequestException('Tenant client is required');
+    }
+
+    const user = await tenantClient.user.findUnique({
+      where: { id },
+    });
+
+    if (!user) {
+      throw new NotFoundException('User not found');
+    }
+
+    const permissions = await this.permissionsService.getUserEffectivePermissions(
+      tenantClient,
+      id,
+    );
+
+    return {
+      userId: id,
+      role: user.role,
+      permissions,
+    };
+  }
+
+  /**
+   * Check if user has permission
+   * @param tenantClient - Tenant Prisma client
+   * @param userId - User ID
+   * @param permissionName - Permission name to check
+   */
+  async hasPermission(
+    tenantClient: PrismaClient,
+    userId: string,
+    permissionName: string,
+  ): Promise<boolean> {
+    return this.permissionsService.hasPermission(tenantClient, userId, permissionName);
   }
 }

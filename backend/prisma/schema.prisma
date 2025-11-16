@@ -14,8 +14,15 @@ model User {
   email                     String             @unique
   passwordHash              String             @map("password_hash")
   role                      UserRole           @default(STAFF)
+  status                    UserStatus         @default(ACTIVE)
+  phone                     String?
+  avatar                    String?
+  lastLoginAt               DateTime?          @map("last_login_at")
+  lastActivityAt            DateTime?         @map("last_activity_at")
+  emailVerified             Boolean            @default(true) @map("email_verified")
   createdAt                 DateTime           @default(now()) @map("created_at")
   updatedAt                 DateTime           @updatedAt @map("updated_at")
+  createdBy                 String?            @map("created_by")
   passwordChangedAt         DateTime?          @map("password_changed_at")
   auditLogs                 AuditLog[]
   bulkImportRecords         BulkImportRecord[]
@@ -29,15 +36,23 @@ model User {
   createdPurchases          PurchaseOrder[]    @relation("PurchaseCreator")
   processedPurchasePayments PurchasePayment[]  @relation("PurchasePaymentProcessor")
   createdReturns            PurchaseReturn[]   @relation("ReturnCreator")
-  generatedReceipts         Receipt[]
+  generatedReceipts       Receipt[]
   approvedRefunds           SaleRefund[]       @relation("RefundApprover")
   processedRefunds          SaleRefund[]       @relation("RefundProcessor")
   cancelledSales            Sale[]             @relation("SaleCanceller")
   createdSales              Sale[]             @relation("SaleCreator")
   createdTransactions       StockTransaction[]
   performedStocktakes       Stocktake[]
+  createdByUser             User?              @relation("UserCreator", fields: [createdBy], references: [id])
+  createdUsers              User[]             @relation("UserCreator")
+  userPermissions           UserPermission[]
+  createdCustomRoles        CustomRole[]       @relation("CustomRoleCreator")
 
   @@map("users")
+  @@index([email])
+  @@index([role])
+  @@index([status])
+  @@index([createdBy])
 }
 
 model Category {
@@ -590,7 +605,20 @@ model HeldInvoice {
 
 enum UserRole {
   ADMIN
+  MANAGER
+  SALES_PERSON
+  CASHIER
+  WAREHOUSE_STAFF
+  ACCOUNTANT
+  VIEWER
   STAFF
+}
+
+enum UserStatus {
+  ACTIVE
+  INACTIVE
+  SUSPENDED
+  PENDING
 }
 
 enum LocationType {
@@ -702,4 +730,80 @@ enum ReturnStatus {
   APPROVED
   REJECTED
   COMPLETED
+}
+
+model Permission {
+  id          String   @id @default(uuid())
+  name        String   @unique
+  description String?
+  module      String
+  action      String
+  createdAt   DateTime @default(now()) @map("created_at")
+  
+  rolePermissions RolePermission[]
+  userPermissions UserPermission[]
+  customRolePermissions CustomRolePermission[]
+  
+  @@map("permissions")
+  @@index([module])
+  @@index([name])
+}
+
+model RolePermission {
+  id           String     @id @default(uuid())
+  role         UserRole
+  permissionId String     @map("permission_id")
+  createdAt    DateTime   @default(now()) @map("created_at")
+  
+  permission   Permission @relation(fields: [permissionId], references: [id], onDelete: Cascade)
+  
+  @@unique([role, permissionId])
+  @@map("role_permissions")
+  @@index([role])
+}
+
+model UserPermission {
+  id           String     @id @default(uuid())
+  userId       String     @map("user_id")
+  permissionId String     @map("permission_id")
+  grantedBy    String?    @map("granted_by")
+  createdAt    DateTime   @default(now()) @map("created_at")
+  
+  user         User       @relation(fields: [userId], references: [id], onDelete: Cascade)
+  permission   Permission @relation(fields: [permissionId], references: [id], onDelete: Cascade)
+  
+  @@unique([userId, permissionId])
+  @@map("user_permissions")
+  @@index([userId])
+}
+
+model CustomRole {
+  id          String   @id @default(uuid())
+  name        String   @unique
+  description String?
+  isActive    Boolean  @default(true) @map("is_active")
+  createdAt   DateTime @default(now()) @map("created_at")
+  updatedAt   DateTime @updatedAt @map("updated_at")
+  createdBy   String?  @map("created_by")
+  
+  createdByUser User?  @relation("CustomRoleCreator", fields: [createdBy], references: [id], onDelete: SetNull)
+  rolePermissions CustomRolePermission[]
+  
+  @@map("custom_roles")
+  @@index([name])
+  @@index([isActive])
+}
+
+model CustomRolePermission {
+  id           String     @id @default(uuid())
+  customRoleId String     @map("custom_role_id")
+  permissionId String     @map("permission_id")
+  createdAt    DateTime   @default(now()) @map("created_at")
+  
+  customRole   CustomRole @relation(fields: [customRoleId], references: [id], onDelete: Cascade)
+  permission   Permission @relation(fields: [permissionId], references: [id], onDelete: Cascade)
+  
+  @@unique([customRoleId, permissionId])
+  @@map("custom_role_permissions")
+  @@index([customRoleId])
 }

@@ -6,15 +6,18 @@ import { JwtAuthGuard } from '../auth/guards/jwt-auth.guard';
 import { ReportsQueryDto } from './dto/reports-query.dto';
 import { TenantClient } from '../common/decorators/tenant-client.decorator';
 import { PrismaClient } from '@prisma/client';
+import { PermissionsGuard } from '../users/guards/permissions.guard';
+import { RequirePermission } from '../users/decorators/permissions.decorator';
 
 @ApiTags('Purchase Reports')
 @Controller('purchases/reports')
-@UseGuards(JwtAuthGuard)
+@UseGuards(JwtAuthGuard, PermissionsGuard)
 @ApiBearerAuth()
 export class PurchaseReportsController {
   constructor(private readonly reportsService: PurchaseReportsService) {}
 
   @Get()
+  @RequirePermission('reports.view_all')
   @ApiOperation({ summary: 'Get comprehensive purchase reports' })
   @ApiResponse({ status: 200, description: 'Purchase reports retrieved successfully' })
   getReports(@TenantClient() tenantClient: PrismaClient, @Query() queryDto: ReportsQueryDto) {
@@ -22,6 +25,7 @@ export class PurchaseReportsController {
   }
 
   @Get('export/csv')
+  @RequirePermission('reports.export')
   @ApiOperation({ summary: 'Export purchase reports to CSV' })
   @ApiResponse({ status: 200, description: 'CSV export generated successfully' })
   async exportCsv(@TenantClient() tenantClient: PrismaClient, @Query() queryDto: ReportsQueryDto, @Res() res: Response) {
@@ -33,6 +37,7 @@ export class PurchaseReportsController {
   }
 
   @Get('export/pdf')
+  @RequirePermission('reports.export')
   @ApiOperation({ summary: 'Export purchase reports to PDF' })
   @ApiResponse({ status: 200, description: 'PDF export generated successfully' })
   async exportPdf(@TenantClient() tenantClient: PrismaClient, @Query() queryDto: ReportsQueryDto, @Res() res: Response) {
@@ -44,6 +49,7 @@ export class PurchaseReportsController {
   }
 
   @Get('monthly-comparison')
+  @RequirePermission('reports.view_all')
   @ApiOperation({ summary: 'Get monthly purchase vs return comparison' })
   @ApiResponse({ status: 200, description: 'Monthly comparison retrieved successfully' })
   getMonthlyComparison(@TenantClient() tenantClient: PrismaClient, @Query() queryDto: ReportsQueryDto) {
@@ -51,6 +57,7 @@ export class PurchaseReportsController {
   }
 
   @Get('product-analysis')
+  @RequirePermission('reports.view_all')
   @ApiOperation({ summary: 'Get top purchased products analysis' })
   @ApiResponse({ status: 200, description: 'Product analysis retrieved successfully' })
   getProductAnalysis(@TenantClient() tenantClient: PrismaClient, @Query() queryDto: ReportsQueryDto) {
