@@ -1,8 +1,9 @@
 'use client';
 
 import { useState, useEffect } from 'react';
+import { DateRange } from 'react-day-picker';
 import { toast } from 'react-hot-toast';
-import { Calendar, Download, RefreshCw, TrendingUp, Users, ShoppingCart, DollarSign, CreditCard, BarChart3, PieChart, Clock } from 'lucide-react';
+import { Calendar, Download, RefreshCw, TrendingUp, Users, ShoppingCart, DollarSign, CreditCard, BarChart3, PieChart, Clock, RotateCcw } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
 import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs';
@@ -14,20 +15,42 @@ import { ScrollArea } from '@/components/ui/scroll-area';
 import { cn } from '@/lib/utils';
 import { apiClient } from '@/lib/api-client';
 
+interface ReturnSummary {
+  totalReturns: number;
+  processedReturns: number;
+  pendingReturns: number;
+  cancelledReturns: number;
+  processedAmount: number;
+  pendingAmount: number;
+  netSales: number;
+  netTransactions: number;
+  refundsByMethod: Array<{
+    method: string;
+    amount: number;
+    count: number;
+  }>;
+}
+
+interface PaymentMethodBreakdown {
+  method: string;
+  totalAmount: number;
+  count: number;
+  refundAmount?: number;
+  netAmount?: number;
+}
+
 interface DailySummary {
   date: string;
   totalSales: number;
+  grossSales?: number;
   transactionCount: number;
+  grossTransactionCount?: number;
   averageTransactionValue: number;
   uniqueCustomers: number;
   grossProfit: number;
   grossProfitMargin: number;
   netProfit: number;
-  paymentMethods: Array<{
-    method: string;
-    totalAmount: number;
-    count: number;
-  }>;
+  paymentMethods: PaymentMethodBreakdown[];
   topProducts: Array<{
     name: string;
     quantity: number;
@@ -40,6 +63,7 @@ interface DailySummary {
     transactionCount: number;
     averageValue: number;
   }>;
+  returnSummary?: ReturnSummary;
 }
 
 interface SalesByUserReport {
@@ -72,6 +96,9 @@ interface PaymentMethodReport {
   totalAmount: number;
   count: number;
   percentage: number;
+  refundAmount?: number;
+  netAmount?: number;
+  grossAmount?: number;
 }
 
 export default function POSReportsPage() {
@@ -80,7 +107,7 @@ export default function POSReportsPage() {
   today.setHours(0, 0, 0, 0);
   
   const [selectedDate, setSelectedDate] = useState<Date>(today);
-  const [dateRange, setDateRange] = useState<{ from: Date; to: Date } | undefined>();
+  const [dateRange, setDateRange] = useState<DateRange | undefined>();
   const [selectedLocation, setSelectedLocation] = useState<string>('all');
   const [locations, setLocations] = useState<Array<{ id: string; name: string }>>([]);
   const [isLoading, setIsLoading] = useState(false);
@@ -171,15 +198,27 @@ export default function POSReportsPage() {
         setDailySummary({
           ...summaryData,
           totalSales: Number(summaryData.totalSales || 0),
+          grossSales: Number(summaryData.grossSales ?? summaryData.totalSales ?? 0),
           transactionCount: Number(summaryData.transactionCount || 0),
+          grossTransactionCount: Number(summaryData.grossTransactionCount ?? summaryData.transactionCount ?? 0),
           averageTransactionValue: Number(summaryData.averageTransactionValue || 0),
           uniqueCustomers: Number(summaryData.uniqueCustomers || 0),
           grossProfit: Number(summaryData.grossProfit || 0),
           grossProfitMargin: Number(summaryData.grossProfitMargin || 0),
           netProfit: Number(summaryData.netProfit || 0),
-          paymentMethods: summaryData.paymentMethods || [],
+          paymentMethods: (summaryData.paymentMethods || []).map((method: any) => ({
+            method: method.method,
+            totalAmount: Number(method.totalAmount || 0),
+            count: Number(method.count || 0),
+            refundAmount: Number(method.refundAmount || 0),
+            netAmount:
+              method.netAmount !== undefined
+                ? Number(method.netAmount || 0)
+                : Number(method.totalAmount || 0) - Number(method.refundAmount || 0),
+          })),
           topProducts: summaryData.topProducts || [],
           salesByUser: summaryData.salesByUser || [],
+          returnSummary: summaryData.returnSummary,
         });
       } else {
         console.warn('No summary data received');
@@ -217,7 +256,7 @@ export default function POSReportsPage() {
     try {
       const params = new URLSearchParams();
       
-      if (dateRange) {
+      if (dateRange?.from && dateRange?.to) {
         params.append('startDate', dateRange.from.toISOString().split('T')[0]);
         params.append('endDate', dateRange.to.toISOString().split('T')[0]);
       } else {
@@ -260,7 +299,7 @@ export default function POSReportsPage() {
     try {
       const params = new URLSearchParams();
       
-      if (dateRange) {
+      if (dateRange?.from && dateRange?.to) {
         params.append('startDate', dateRange.from.toISOString().split('T')[0]);
         params.append('endDate', dateRange.to.toISOString().split('T')[0]);
       } else {
@@ -305,7 +344,7 @@ export default function POSReportsPage() {
 
   const loadHourlySalesReport = async () => {
     try {
-      const dateStr = dateRange 
+      const dateStr = dateRange?.from
         ? dateRange.from.toISOString().split('T')[0]
         : selectedDate.toISOString().split('T')[0];
       
@@ -344,22 +383,44 @@ export default function POSReportsPage() {
       // Payment methods are included in daily summary, but we can also calculate from date range
       if (dateRange && dailySummary) {
         // Use payment methods from daily summary if available
-        const total = dailySummary.paymentMethods.reduce((sum, pm) => sum + pm.totalAmount, 0);
-        const methods: PaymentMethodReport[] = dailySummary.paymentMethods.map(pm => ({
-          method: pm.method,
-          totalAmount: pm.totalAmount,
-          count: pm.count,
-          percentage: total > 0 ? (pm.totalAmount / total) * 100 : 0,
-        }));
+        const totalNet = dailySummary.paymentMethods.reduce(
+          (sum, pm) => sum + Number((pm.netAmount ?? pm.totalAmount) ?? 0),
+          0,
+        );
+        const methods: PaymentMethodReport[] = dailySummary.paymentMethods.map((pm) => {
+          const netAmount = Number((pm.netAmount ?? pm.totalAmount) ?? 0);
+          const grossAmount = Number(pm.totalAmount || 0);
+          const refundAmount = Number(pm.refundAmount || 0);
+          return {
+            method: pm.method,
+            totalAmount: netAmount,
+            netAmount,
+            grossAmount,
+            refundAmount,
+            count: Number(pm.count || 0),
+            percentage: totalNet > 0 ? (netAmount / totalNet) * 100 : 0,
+          };
+        });
         setPaymentMethods(methods);
       } else if (dailySummary?.paymentMethods) {
-        const total = dailySummary.paymentMethods.reduce((sum, pm) => sum + pm.totalAmount, 0);
-        const methods: PaymentMethodReport[] = dailySummary.paymentMethods.map(pm => ({
-          method: pm.method,
-          totalAmount: pm.totalAmount,
-          count: pm.count,
-          percentage: total > 0 ? (pm.totalAmount / total) * 100 : 0,
-        }));
+        const totalNet = dailySummary.paymentMethods.reduce(
+          (sum, pm) => sum + Number((pm.netAmount ?? pm.totalAmount) ?? 0),
+          0,
+        );
+        const methods: PaymentMethodReport[] = dailySummary.paymentMethods.map((pm) => {
+          const netAmount = Number((pm.netAmount ?? pm.totalAmount) ?? 0);
+          const grossAmount = Number(pm.totalAmount || 0);
+          const refundAmount = Number(pm.refundAmount || 0);
+          return {
+            method: pm.method,
+            totalAmount: netAmount,
+            netAmount,
+            grossAmount,
+            refundAmount,
+            count: Number(pm.count || 0),
+            percentage: totalNet > 0 ? (netAmount / totalNet) * 100 : 0,
+          };
+        });
         setPaymentMethods(methods);
       } else {
         setPaymentMethods([]);
@@ -530,8 +591,7 @@ export default function POSReportsPage() {
               <DatePickerWithRange
                 date={dateRange}
                 onDateChange={(range) => {
-                  if (range) {
-                    // Ensure dates are set to start of day to avoid timezone issues
+                  if (range?.from && range?.to) {
                     const from = new Date(range.from);
                     from.setHours(0, 0, 0, 0);
                     const to = new Date(range.to);
@@ -588,15 +648,18 @@ export default function POSReportsPage() {
       </Card>
 
       {/* Daily Summary Cards */}
-      <div className="grid grid-cols-1 md:grid-cols-4 gap-4">
+      <div className="grid grid-cols-1 md:grid-cols-2 xl:grid-cols-5 gap-4">
         <Card>
           <CardContent className="p-4">
-            <div className="flex items-center space-x-2">
-              <DollarSign className="h-5 w-5 text-green-600" />
+            <div className="flex items-center space-x-3">
+              <DollarSign className="h-6 w-6 text-green-500" />
               <div>
-                <p className="text-sm font-medium text-gray-300">Total Sales</p>
+                <p className="text-sm font-medium text-gray-300">Net Sales</p>
                 <p className="text-2xl font-bold text-white">
                   {summaryData ? formatCurrency(summaryData.totalSales) : '$0.00'}
+                </p>
+                <p className="text-xs text-gray-400">
+                  Gross {summaryData ? formatCurrency(summaryData.grossSales ?? summaryData.totalSales) : '$0.00'}
                 </p>
               </div>
             </div>
@@ -605,13 +668,34 @@ export default function POSReportsPage() {
         
         <Card>
           <CardContent className="p-4">
-            <div className="flex items-center space-x-2">
-              <ShoppingCart className="h-5 w-5 text-blue-600" />
+            <div className="flex items-center space-x-3">
+              <TrendingUp className="h-6 w-6 text-rose-500" />
+              <div>
+                <p className="text-sm font-medium text-gray-300">Sale Returns</p>
+                <p className="text-2xl font-bold text-white">
+                  {summaryData ? formatCurrency(summaryData.returnSummary?.processedAmount || 0) : '$0.00'}
+                </p>
+                <p className="text-xs text-gray-400">
+                  {summaryData?.returnSummary?.processedReturns ?? 0} processed /{' '}
+                  {summaryData?.returnSummary?.pendingReturns ?? 0} pending
+                </p>
+              </div>
+            </div>
+          </CardContent>
+        </Card>
+        
+        <Card>
+          <CardContent className="p-4">
+            <div className="flex items-center space-x-3">
+              <ShoppingCart className="h-6 w-6 text-blue-500" />
               <div>
                 <p className="text-sm font-medium text-gray-300">Transactions</p>
                 <p className="text-2xl font-bold text-white">
                   {summaryData ? summaryData.transactionCount : 0}
                 </p>
+                <p className="text-xs text-gray-400">
+                  Gross {summaryData?.grossTransactionCount ?? summaryData?.transactionCount ?? 0}
+                </p>
               </div>
             </div>
           </CardContent>
@@ -619,8 +703,8 @@ export default function POSReportsPage() {
         
         <Card>
           <CardContent className="p-4">
-            <div className="flex items-center space-x-2">
-              <TrendingUp className="h-5 w-5 text-purple-600" />
+            <div className="flex items-center space-x-3">
+              <TrendingUp className="h-6 w-6 text-purple-500" />
               <div>
                 <p className="text-sm font-medium text-gray-300">Average Value</p>
                 <p className="text-2xl font-bold text-white">
@@ -633,8 +717,8 @@ export default function POSReportsPage() {
         
         <Card>
           <CardContent className="p-4">
-            <div className="flex items-center space-x-2">
-              <Users className="h-5 w-5 text-orange-600" />
+            <div className="flex items-center space-x-3">
+              <Users className="h-6 w-6 text-orange-500" />
               <div>
                 <p className="text-sm font-medium text-gray-300">Top Performer</p>
                 <p className="text-lg font-bold text-white">
@@ -716,8 +800,13 @@ export default function POSReportsPage() {
                           </span>
                         </div>
                         <div className="text-right">
-                          <div className="font-medium">{formatCurrency(method.totalAmount)}</div>
-                          <div className="text-sm text-gray-500">{method.count} transactions</div>
+                          <div className="font-medium">
+                            {formatCurrency(method.netAmount ?? method.totalAmount)}
+                          </div>
+                          <div className="text-xs text-gray-500">
+                            Gross {formatCurrency(method.totalAmount)} · Refunds {formatCurrency(method.refundAmount ?? 0)}
+                          </div>
+                          <div className="text-xs text-gray-500">{method.count} transactions</div>
                         </div>
                       </div>
                     ))}
@@ -727,6 +816,39 @@ export default function POSReportsPage() {
             </Card>
 
             {/* Top Products */}
+            {summaryData?.returnSummary && (
+              <Card>
+                <CardHeader>
+                  <CardTitle className="flex items-center space-x-2">
+                    <RotateCcw className="h-5 w-5" />
+                    <span>Return Overview</span>
+                  </CardTitle>
+                </CardHeader>
+                <CardContent>
+                  <div className="grid grid-cols-2 gap-4">
+                    <div className="p-4 bg-gray-900/40 rounded-lg text-center">
+                      <p className="text-sm text-gray-400">Processed</p>
+                      <p className="text-xl font-semibold text-white">
+                        {summaryData.returnSummary.processedReturns}
+                      </p>
+                      <p className="text-xs text-emerald-400">
+                        {formatCurrency(summaryData.returnSummary.processedAmount)}
+                      </p>
+                    </div>
+                    <div className="p-4 bg-gray-900/40 rounded-lg text-center">
+                      <p className="text-sm text-gray-400">Pending</p>
+                      <p className="text-xl font-semibold text-white">
+                        {summaryData.returnSummary.pendingReturns}
+                      </p>
+                      <p className="text-xs text-yellow-400">
+                        {formatCurrency(summaryData.returnSummary.pendingAmount)}
+                      </p>
+                    </div>
+                  </div>
+                </CardContent>
+              </Card>
+            )}
+
             <Card>
               <CardHeader>
                 <CardTitle className="flex items-center space-x-2">
@@ -893,9 +1015,12 @@ export default function POSReportsPage() {
                         </div>
                       </div>
                       <div className="text-right">
-                        <div className="font-bold text-lg">{formatCurrency(method.totalAmount)}</div>
+                        <div className="font-bold text-lg">{formatCurrency(method.netAmount ?? method.totalAmount)}</div>
                         <div className="text-sm text-gray-500">
-                          {method.percentage.toFixed(1)}% of total
+                          {method.percentage.toFixed(1)}% of net volume
+                        </div>
+                        <div className="text-xs text-gray-500">
+                          Gross {formatCurrency(method.grossAmount ?? method.totalAmount)} · Refunds {formatCurrency(method.refundAmount ?? 0)}
                         </div>
                       </div>
                     </div>

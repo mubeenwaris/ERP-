@@ -57,6 +57,8 @@ const navigation = [
       { name: 'Daily Reports', href: '/dashboard/pos/daily-reports', icon: BarChart3 },
       { name: 'Reports', href: '/dashboard/pos/reports', icon: BarChart3 },
       { name: 'Cash in Hand', href: '/dashboard/cash-in-hand', icon: Wallet },
+      { name: 'Sale Returns', href: '/dashboard/pos/returns', icon: RotateCcw },
+      { name: 'Create Sale Return', href: '/dashboard/pos/returns/create', icon: Plus },
     ]
   },
   { 

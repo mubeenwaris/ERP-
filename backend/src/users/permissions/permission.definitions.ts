@@ -93,6 +93,21 @@ export const PERMISSIONS = {
     action: 'view_all_sales',
     description: 'View all sales (not just own)',
   },
+  'pos.create_return': {
+    module: 'pos',
+    action: 'create_return',
+    description: 'Create sale returns',
+  },
+  'pos.view_returns': {
+    module: 'pos',
+    action: 'view_returns',
+    description: 'View sale returns',
+  },
+  'pos.process_return': {
+    module: 'pos',
+    action: 'process_return',
+    description: 'Approve or process sale returns',
+  },
 
   // Purchases
   'purchases.create': {

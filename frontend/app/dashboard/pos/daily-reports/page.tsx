@@ -13,20 +13,42 @@ import { cn } from '@/lib/utils';
 import { apiClient } from '@/lib/api-client';
 import { format } from 'date-fns';
 
+interface ReturnSummary {
+  totalReturns: number;
+  processedReturns: number;
+  pendingReturns: number;
+  cancelledReturns: number;
+  processedAmount: number;
+  pendingAmount: number;
+  netSales: number;
+  netTransactions: number;
+  refundsByMethod: Array<{
+    method: string;
+    amount: number;
+    count: number;
+  }>;
+}
+
+interface PaymentMethodBreakdown {
+  method: string;
+  totalAmount: number;
+  count: number;
+  refundAmount?: number;
+  netAmount?: number;
+}
+
 interface DailySummary {
   date: string;
   totalSales: number;
+  grossSales?: number;
   transactionCount: number;
+  grossTransactionCount?: number;
   averageTransactionValue: number;
   uniqueCustomers?: number;
   grossProfit?: number;
   grossProfitMargin?: number;
   netProfit?: number;
-  paymentMethods: Array<{
-    method: string;
-    totalAmount: number;
-    count: number;
-  }>;
+  paymentMethods: PaymentMethodBreakdown[];
   topProducts: Array<{
     name: string;
     quantity: number;
@@ -39,6 +61,7 @@ interface DailySummary {
     transactionCount: number;
     averageValue: number;
   }>;
+  returnSummary?: ReturnSummary;
 }
 
 interface HourlySalesReport {
@@ -87,7 +110,36 @@ export default function DailyReportsPage() {
         apiClient.get(`/pos/reports/hourly-sales?${params}`),
       ]);
 
-      setDailySummary(summaryResponse.data);
+      const summaryPayload = summaryResponse.data?.data || summaryResponse.data;
+      if (summaryPayload) {
+        setDailySummary({
+          ...summaryPayload,
+          totalSales: Number(summaryPayload.totalSales || 0),
+          grossSales: Number(summaryPayload.grossSales ?? summaryPayload.totalSales ?? 0),
+          transactionCount: Number(summaryPayload.transactionCount || 0),
+          grossTransactionCount: Number(summaryPayload.grossTransactionCount ?? summaryPayload.transactionCount ?? 0),
+          averageTransactionValue: Number(summaryPayload.averageTransactionValue || 0),
+          uniqueCustomers: Number(summaryPayload.uniqueCustomers || 0),
+          grossProfit: Number(summaryPayload.grossProfit || 0),
+          grossProfitMargin: Number(summaryPayload.grossProfitMargin || 0),
+          netProfit: Number(summaryPayload.netProfit || 0),
+          paymentMethods: (summaryPayload.paymentMethods || []).map((method: any) => ({
+            method: method.method,
+            totalAmount: Number(method.totalAmount || 0),
+            count: Number(method.count || 0),
+            refundAmount: Number(method.refundAmount || 0),
+            netAmount:
+              method.netAmount !== undefined
+                ? Number(method.netAmount || 0)
+                : Number(method.totalAmount || 0) - Number(method.refundAmount || 0),
+          })),
+          topProducts: summaryPayload.topProducts || [],
+          salesByUser: summaryPayload.salesByUser || [],
+          returnSummary: summaryPayload.returnSummary,
+        });
+      } else {
+        setDailySummary(null);
+      }
       setHourlySales(hourlyResponse.data);
     } catch (error: any) {
       toast.error('Error loading reports');
@@ -213,17 +265,32 @@ export default function DailyReportsPage() {
       ) : dailySummary ? (
         <>
           {/* Summary Cards */}
-          <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-4 gap-4">
+          <div className="grid grid-cols-1 md:grid-cols-2 xl:grid-cols-5 gap-4">
             <Card className="bg-gradient-to-br from-blue-600 to-blue-700 border-blue-500">
               <CardHeader className="pb-3">
-                <CardTitle className="text-sm font-medium text-blue-100">Total Sales</CardTitle>
+                <CardTitle className="text-sm font-medium text-blue-100">Net Sales</CardTitle>
               </CardHeader>
               <CardContent>
                 <div className="text-3xl font-bold text-white">
                   ${dailySummary.totalSales.toFixed(2)}
                 </div>
                 <p className="text-xs text-blue-100 mt-1">
-                  {dailySummary.transactionCount} transactions
+                  Gross: ${(dailySummary.grossSales ?? dailySummary.totalSales).toFixed(2)}
+                </p>
+              </CardContent>
+            </Card>
+
+            <Card className="bg-gradient-to-br from-rose-600 to-rose-700 border-pink-500">
+              <CardHeader className="pb-3">
+                <CardTitle className="text-sm font-medium text-pink-100">Sale Returns</CardTitle>
+              </CardHeader>
+              <CardContent>
+                <div className="text-3xl font-bold text-white">
+                  ${Number(dailySummary.returnSummary?.processedAmount || 0).toFixed(2)}
+                </div>
+                <p className="text-xs text-pink-100 mt-1">
+                  {dailySummary.returnSummary?.processedReturns ?? 0} processed •{' '}
+                  {dailySummary.returnSummary?.pendingReturns ?? 0} pending
                 </p>
               </CardContent>
             </Card>
@@ -265,7 +332,7 @@ export default function DailyReportsPage() {
                   ${dailySummary.averageTransactionValue.toFixed(2)}
                 </div>
                 <p className="text-xs text-orange-100 mt-1">
-                  {dailySummary.uniqueCustomers || 0} unique customers
+                  {dailySummary.transactionCount} net transactions
                 </p>
               </CardContent>
             </Card>
@@ -282,7 +349,7 @@ export default function DailyReportsPage() {
                 {dailySummary.paymentMethods.map((method) => (
                   <div key={method.method} className="text-center p-4 bg-gray-900/50 rounded-lg">
                     <div className="text-2xl font-bold text-white">
-                      ${method.totalAmount.toFixed(2)}
+                      ${(method.netAmount ?? method.totalAmount).toFixed(2)}
                     </div>
                     <div className="text-sm text-gray-400 mt-1">
                       {method.method}
@@ -290,11 +357,63 @@ export default function DailyReportsPage() {
                     <div className="text-xs text-gray-500 mt-1">
                       {method.count} transactions
                     </div>
+                    <div className="text-[11px] text-gray-500 mt-1">
+                      Gross ${method.totalAmount.toFixed(2)} · Refunds ${(method.refundAmount ?? 0).toFixed(2)}
+                    </div>
                   </div>
                 ))}
               </div>
             </CardContent>
           </Card>
+
+          {dailySummary.returnSummary && (
+            <Card className="bg-gray-800/50 border-gray-700">
+              <CardHeader>
+                <CardTitle className="text-white">Return Overview</CardTitle>
+                <CardDescription>Impact of sale returns on today&apos;s performance</CardDescription>
+              </CardHeader>
+              <CardContent>
+                <div className="grid grid-cols-2 md:grid-cols-4 gap-4 text-center">
+                  <div className="p-4 bg-gray-900/40 rounded-lg">
+                    <p className="text-sm text-gray-400">Processed Returns</p>
+                    <p className="text-2xl font-semibold text-white">
+                      {dailySummary.returnSummary.processedReturns}
+                    </p>
+                    <p className="text-xs text-emerald-400">
+                      ${dailySummary.returnSummary.processedAmount.toFixed(2)}
+                    </p>
+                  </div>
+                  <div className="p-4 bg-gray-900/40 rounded-lg">
+                    <p className="text-sm text-gray-400">Pending Returns</p>
+                    <p className="text-2xl font-semibold text-white">
+                      {dailySummary.returnSummary.pendingReturns}
+                    </p>
+                    <p className="text-xs text-yellow-400">
+                      ${dailySummary.returnSummary.pendingAmount.toFixed(2)}
+                    </p>
+                  </div>
+                  <div className="p-4 bg-gray-900/40 rounded-lg">
+                    <p className="text-sm text-gray-400">Net Sales Impact</p>
+                    <p className="text-2xl font-semibold text-white">
+                      ${dailySummary.totalSales.toFixed(2)}
+                    </p>
+                    <p className="text-xs text-gray-400">
+                      Gross ${(dailySummary.grossSales ?? dailySummary.totalSales).toFixed(2)}
+                    </p>
+                  </div>
+                  <div className="p-4 bg-gray-900/40 rounded-lg">
+                    <p className="text-sm text-gray-400">Net Transactions</p>
+                    <p className="text-2xl font-semibold text-white">
+                      {dailySummary.transactionCount}
+                    </p>
+                    <p className="text-xs text-gray-400">
+                      Gross {dailySummary.grossTransactionCount ?? dailySummary.transactionCount}
+                    </p>
+                  </div>
+                </div>
+              </CardContent>
+            </Card>
+          )}
 
           {/* Hourly Sales */}
           <Card className="bg-gray-800/50 border-gray-700">

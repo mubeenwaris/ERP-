@@ -1,8 +1,11 @@
 'use client';
 
 import { useState, useEffect, useMemo } from 'react';
+import { DateRange } from 'react-day-picker';
+import Link from 'next/link';
+import { useRouter } from 'next/navigation';
 import { toast } from 'react-hot-toast';
-import { Search, Filter, Download, Eye, Receipt, RefreshCw, Calendar, User, MapPin, CreditCard, DollarSign, ShoppingCart } from 'lucide-react';
+import { Search, Filter, Download, Eye, Receipt, RefreshCw, Calendar, User, MapPin, CreditCard, DollarSign, ShoppingCart, Undo2, RotateCcw } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
@@ -150,6 +153,7 @@ interface User {
 }
 
 export default function SalesHistoryPage() {
+  const router = useRouter();
   const [sales, setSales] = useState<Sale[]>([]);
   const [selectedSale, setSelectedSale] = useState<SaleDetails | null>(null);
   const [showDetailsDialog, setShowDetailsDialog] = useState(false);
@@ -162,7 +166,7 @@ export default function SalesHistoryPage() {
   
   // Filters
   const [searchTerm, setSearchTerm] = useState('');
-  const [dateRange, setDateRange] = useState<{ from: Date; to: Date } | undefined>();
+  const [dateRange, setDateRange] = useState<DateRange | undefined>();
   const [locationFilter, setLocationFilter] = useState<string>('all');
   const [customerFilter, setCustomerFilter] = useState<string>('all');
   const [userFilter, setUserFilter] = useState<string>('all');
@@ -571,6 +575,15 @@ export default function SalesHistoryPage() {
           <p className="text-gray-300">View and manage all sales transactions</p>
         </div>
         <div className="flex items-center space-x-2">
+          <Link href="/dashboard/pos/returns">
+            <Button 
+              variant="outline" 
+              className="bg-indigo-600 text-white border-indigo-600 hover:bg-indigo-700"
+            >
+              <Undo2 className="h-4 w-4 mr-2" />
+              Sale Returns
+            </Button>
+          </Link>
           <Button 
             variant="outline" 
             onClick={() => window.open('/dashboard/pos/credit-sales', '_blank')}
@@ -884,11 +897,12 @@ export default function SalesHistoryPage() {
                         </div>
                       </TableCell>
                       <TableCell>
-                        <div className="flex items-center space-x-2">
+                        <div className="flex items-center justify-end gap-3 whitespace-nowrap">
                           <Button
                             variant="ghost"
                             size="sm"
                             onClick={() => loadSaleDetails(sale.id)}
+                            title="View details"
                           >
                             <Eye className="h-4 w-4" />
                           </Button>
@@ -896,23 +910,34 @@ export default function SalesHistoryPage() {
                             variant="ghost"
                             size="sm"
                             onClick={() => handlePrintReceipt(sale.id, 'PDF')}
+                            title="Download receipt"
                           >
                             <Receipt className="h-4 w-4" />
                           </Button>
-                          {(sale.status === 'COMPLETED' || sale.status === 'REFUNDED') && 
-                           sale.paymentStatus !== 'CANCELLED' && (
+                          {(sale.status === 'COMPLETED' || sale.status === 'REFUNDED') &&
+                            sale.paymentStatus !== 'CANCELLED' && (
+                              <Button
+                                variant="ghost"
+                                size="sm"
+                                onClick={() => handleRefund(sale)}
+                                className="text-red-600 hover:text-red-700"
+                                title={
+                                  sale.paymentStatus === 'REFUNDED'
+                                    ? 'This sale has been fully refunded'
+                                    : 'Process refund for this sale'
+                                }
+                              >
+                                {sale.paymentStatus === 'REFUNDED' ? 'Refunded' : 'Refund'}
+                              </Button>
+                            )}
+                          {(sale.status === 'COMPLETED' || sale.status === 'REFUNDED') && (
                             <Button
                               variant="ghost"
                               size="sm"
-                              onClick={() => handleRefund(sale)}
-                              className="text-red-600 hover:text-red-700"
-                              title={
-                                sale.paymentStatus === 'REFUNDED' 
-                                  ? 'This sale has been fully refunded' 
-                                  : 'Process refund for this sale'
-                              }
+                              onClick={() => router.push(`/dashboard/pos/returns/create?saleId=${sale.id}`)}
+                              title="Create sale return"
                             >
-                              {sale.paymentStatus === 'REFUNDED' ? 'Refunded' : 'Refund'}
+                              <RotateCcw className="h-4 w-4" />
                             </Button>
                           )}
                         </div>

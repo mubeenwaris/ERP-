@@ -47,4 +47,10 @@ export class CreateStockTransactionDto {
   @IsString()
   @IsUUID()
   saleId?: string;
+
+  @ApiProperty({ example: 'uuid-of-sale-return', description: 'Sale return ID for POS transactions', required: false })
+  @IsOptional()
+  @IsString()
+  @IsUUID()
+  saleReturnId?: string;
 }

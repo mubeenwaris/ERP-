@@ -1,11 +1,14 @@
 /**
- * This script helps debug the tenant database connection issue
- * It verifies which database the tenant is actually connecting to
+ * Verifies the tenant database URL, disconnects stale Prisma sessions,
+ * and confirms sale-return schema columns exist.
  */
 
 import { PrismaClient } from '@prisma/client';
 import { PrismaClient as MasterPrismaClient } from '../prisma/generated/master-client';
 import * as crypto from 'crypto';
+
+const TARGET_EMAIL = 'admin@malindtech.com';
+const TARGET_CODE = '1130';
 
 class SimpleEncryption {
   private readonly algorithm = 'aes-256-gcm';
@@ -19,7 +22,9 @@ class SimpleEncryption {
 
   constructor() {
     const key = process.env.ENCRYPTION_KEY;
-    if (!key) throw new Error('ENCRYPTION_KEY not set');
+    if (!key) {
+      throw new Error('ENCRYPTION_KEY not set');
+    }
     this.encryptionKey = crypto.pbkdf2Sync(key, 'inventory-multi-tenant-salt', 100000, this.keyLength, 'sha512');
   }
 
@@ -33,158 +38,140 @@ class SimpleEncryption {
       const encrypted = combined.slice(this.encryptedPosition);
       const decipher = crypto.createDecipheriv(this.algorithm, this.encryptionKey, iv);
       decipher.setAuthTag(tag);
-      let decrypted = decipher.update(encrypted, null, 'utf8');
+      let decrypted = decipher.update(encrypted, undefined, 'utf8');
       decrypted += decipher.final('utf8');
       return decrypted;
     } catch (error: any) {
+      console.warn(`Failed to decrypt database_url (${error.message}); returning original value`);
       return ciphertext;
     }
   }
 }
 
-async function verifyConnection() {
-  const masterPrisma = new MasterPrismaClient();
+async function main() {
+  console.log('==============================================');
+  console.log('🔧 Clear Tenant Cache & Verify Schema');
+  console.log(`Target tenant: ${TARGET_EMAIL} (code ${TARGET_CODE})`);
+  console.log('==============================================\n');
+
+  const masterClient = new MasterPrismaClient();
   const encryption = new SimpleEncryption();
 
   try {
-    console.log('🔍 Verifying Tenant Database Connection');
-    console.log('==========================================\n');
-
-    const tenant = await masterPrisma.$queryRawUnsafe<Array<{
-      id: string;
-      name: string;
-      database_url: string;
-      database_name: string;
-    }>>(`
-      SELECT t.id, t.name, t.database_url, t.database_name
-      FROM tenants t
-      WHERE (t.email = 'admin@malindtech.com' OR t.short_tenant_id = '1130')
-        AND t.is_active = true
+    const tenants = await masterClient.$queryRawUnsafe<
+      Array<{ id: string; name: string; database_url: string; database_name: string | null }>
+    >(`
+      SELECT id, name, database_url, database_name
+      FROM tenants
+      WHERE (email = '${TARGET_EMAIL}' OR short_tenant_id = '${TARGET_CODE}')
+        AND is_active = true
       LIMIT 1;
     `);
 
-    if (!tenant || tenant.length === 0) {
-      console.error('❌ Tenant not found');
+    if (!tenants.length) {
+      console.error('❌ Tenant not found or inactive.');
       process.exit(1);
     }
 
-    const targetTenant = tenant[0];
-    console.log(`✅ Found tenant: ${targetTenant.name}`);
-    console.log(`   Database Name: ${targetTenant.database_name}`);
-    console.log(`   Tenant ID: ${targetTenant.id}\n`);
+    const tenant = tenants[0];
+    console.log(`✅ Found tenant: ${tenant.name} (${tenant.id})`);
+    console.log(`   Master DB name entry: ${tenant.database_name ?? 'N/A'}`);
 
-    const databaseUrl = encryption.decrypt(targetTenant.database_url);
-    console.log(`🔐 Decrypted Database URL:`);
-    console.log(`   ${databaseUrl.replace(/:[^:@]+@/, ':****@')}\n`); // Hide password
+    const decryptedUrl = encryption.decrypt(tenant.database_url);
+    console.log(`🔐 Decrypted DB URL (password hidden): ${decryptedUrl.replace(/:[^:@]+@/, ':****@')}`);
 
-    // Extract database name from URL
-    const dbNameMatch = databaseUrl.match(/\/([^?]+)/);
-    const dbNameFromUrl = dbNameMatch ? dbNameMatch[1] : 'unknown';
-    console.log(`📊 Database name from URL: ${dbNameFromUrl}\n`);
+    const dbNameMatch = decryptedUrl.match(/\/([^/?]+)/);
+    console.log(`📊 Database from URL: ${dbNameMatch?.[1] ?? 'Unknown'}\n`);
 
-    const originalDatabaseUrl = process.env.DATABASE_URL;
-    process.env.DATABASE_URL = databaseUrl;
     const tenantClient = new PrismaClient({
-      datasources: { db: { url: databaseUrl } },
+      datasources: { db: { url: decryptedUrl } },
     });
-    if (originalDatabaseUrl) {
-      process.env.DATABASE_URL = originalDatabaseUrl;
-    } else {
-      delete process.env.DATABASE_URL;
-    }
 
-    try {
-      await tenantClient.$connect();
-      console.log('✅ Connected to tenant database\n');
+    await tenantClient.$connect();
+    console.log('✅ Connected to tenant database');
 
-      // Get current database name
-      const currentDb = await tenantClient.$queryRawUnsafe<Array<{ current_database: string }>>(
-        `SELECT current_database() as current_database;`
-      );
-      console.log(`📊 Current database: ${currentDb[0]?.current_database}\n`);
+    const [{ current_database }] = await tenantClient.$queryRawUnsafe<Array<{ current_database: string }>>(
+      `SELECT current_database()`
+    );
+    console.log(`📍 Current database reported by PostgreSQL: ${current_database}\n`);
 
-      // Check if status column exists
-      const columnCheck = await tenantClient.$queryRawUnsafe<Array<{ column_name: string; data_type: string }>>(`
-        SELECT column_name, data_type 
-        FROM information_schema.columns 
-        WHERE table_schema = 'public' 
-          AND table_name = 'users' 
-          AND column_name = 'status';
+    // List active Prisma sessions
+    const sessions = await tenantClient.$queryRawUnsafe<
+      Array<{ pid: number; application_name: string; state: string; backend_start: Date }>
+    >(`
+      SELECT pid, application_name, state, backend_start
+      FROM pg_stat_activity
+      WHERE datname = current_database()
+        AND application_name ILIKE 'prisma%'
+        AND pid <> pg_backend_pid();
+    `);
+
+    if (sessions.length) {
+      console.log('🔍 Active Prisma sessions before cleanup:');
+      console.table(sessions);
+
+      await tenantClient.$executeRawUnsafe(`
+        SELECT pg_terminate_backend(pid)
+        FROM pg_stat_activity
+        WHERE datname = current_database()
+          AND application_name ILIKE 'prisma%'
+          AND pid <> pg_backend_pid();
       `);
-
-      if (columnCheck.length === 0) {
-        console.error('❌ status column DOES NOT EXIST in this database!');
-        console.error('   This is the problem - the column needs to be added.\n');
-        
-        // Try to add it
-        console.log('🔧 Attempting to add status column...');
-        try {
-          // First ensure enum exists
-          await tenantClient.$executeRawUnsafe(`
-            DO $$
-            BEGIN
-              IF NOT EXISTS (SELECT 1 FROM pg_type WHERE typname = 'UserStatus') THEN
-                CREATE TYPE "UserStatus" AS ENUM ('ACTIVE', 'INACTIVE', 'SUSPENDED', 'PENDING');
-              END IF;
-            END;
-            $$;
-          `);
-          
-          await tenantClient.$executeRawUnsafe(`
-            ALTER TABLE "users" ADD COLUMN IF NOT EXISTS "status" "UserStatus" DEFAULT 'ACTIVE';
-          `);
-          
-          console.log('   ✅ status column added successfully!\n');
-          
-          // Update null statuses
-          await tenantClient.$executeRawUnsafe(`
-            UPDATE "users" SET "status" = 'ACTIVE' WHERE "status" IS NULL;
-          `);
-          console.log('   ✅ Updated null statuses\n');
-        } catch (error: any) {
-          console.error(`   ❌ Failed to add column: ${error.message}\n`);
-        }
-      } else {
-        console.log(`✅ status column EXISTS (type: ${columnCheck[0].data_type})\n`);
-      }
-
-      // Test Prisma query
-      console.log('🔍 Testing Prisma query with status field...');
-      try {
-        const user = await tenantClient.user.findFirst({
-          select: { id: true, email: true, status: true },
-        });
-        if (user) {
-          console.log(`   ✅ Prisma query successful: ${user.email} - status: ${user.status || 'NULL'}`);
-        } else {
-          console.log('   ⚠️  No users found');
-        }
-      } catch (error: any) {
-        console.error(`   ❌ Prisma query failed: ${error.message}`);
-      }
-
-    } finally {
-      await tenantClient.$disconnect();
+      console.log('🧹 Terminated other Prisma sessions.');
+    } else {
+      console.log('✅ No other Prisma sessions detected.');
     }
-  } catch (error) {
-    console.error('❌ Error:', error);
+
+    await tenantClient.$executeRawUnsafe(`DISCARD ALL;`);
+    console.log('🧼 Cleared session state with DISCARD ALL.\n');
+
+    // Verify sale_return_id column
+    const columns = await tenantClient.$queryRawUnsafe<Array<{ column_name: string }>>(`
+      SELECT column_name
+      FROM information_schema.columns
+      WHERE table_schema = 'public'
+        AND table_name = 'stock_transactions'
+    `);
+
+    const columnNames = columns.map((c) => c.column_name);
+    if (columnNames.includes('sale_return_id')) {
+      console.log('✅ Column sale_return_id EXISTS in stock_transactions.\n');
+    } else {
+      console.warn('❌ Column sale_return_id missing. Adding it now...');
+      await tenantClient.$executeRawUnsafe(`
+        ALTER TABLE "stock_transactions" ADD COLUMN IF NOT EXISTS "sale_return_id" TEXT;
+      `);
+      await tenantClient.$executeRawUnsafe(`
+        CREATE INDEX IF NOT EXISTS "stock_transactions_sale_return_idx"
+        ON "stock_transactions"("sale_return_id");
+      `);
+      await tenantClient.$executeRawUnsafe(`
+        DO $$
+        BEGIN
+          IF NOT EXISTS (
+            SELECT 1 FROM pg_constraint WHERE conname = 'stock_transactions_sale_return_id_fkey'
+          ) THEN
+            ALTER TABLE "stock_transactions"
+            ADD CONSTRAINT "stock_transactions_sale_return_id_fkey"
+            FOREIGN KEY ("sale_return_id") REFERENCES "sale_returns"("id")
+            ON DELETE SET NULL ON UPDATE CASCADE;
+          END IF;
+        END;
+        $$;
+      `);
+      console.log('   ✅ Column added.');
+    }
+
+    console.log('\n📋 Current stock_transactions columns:');
+    console.table(columns);
+
+    console.log('\n✅ Verification complete. Restart the backend server now so Prisma reconnects with the fresh schema.');
+  } catch (error: any) {
+    console.error('❌ Script failed:', error);
     process.exit(1);
   } finally {
-    await masterPrisma.$disconnect();
+    await masterClient.$disconnect();
   }
 }
 
-verifyConnection()
-  .then(() => {
-    console.log('\n==========================================');
-    console.log('✅ Verification completed!');
-    console.log('==========================================\n');
-    console.log('💡 If the status column was missing and was just added,');
-    console.log('   you need to RESTART the backend server to clear the cached Prisma client.\n');
-    process.exit(0);
-  })
-  .catch((error) => {
-    console.error('\n❌ Script failed:', error);
-    process.exit(1);
-  });
-
+main();

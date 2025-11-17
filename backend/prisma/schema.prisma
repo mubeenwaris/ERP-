@@ -47,6 +47,8 @@ model User {
   createdUsers              User[]             @relation("UserCreator")
   userPermissions           UserPermission[]
   createdCustomRoles        CustomRole[]       @relation("CustomRoleCreator")
+  processedSaleReturns      SaleReturn[]       @relation("ReturnProcessor")
+  approvedSaleReturns       SaleReturn[]       @relation("ReturnApprover")
 
   @@map("users")
   @@index([email])
@@ -109,6 +111,7 @@ model Product {
   purchaseItems     PurchaseItem[]
   returnItems       PurchaseReturnItem[]
   saleItems         SaleItem[]
+  saleReturnItems   SaleReturnItem[]
   stockBalances     StockBalance[]
   stockTransactions StockTransaction[]
   stocktakes        Stocktake[]
@@ -126,6 +129,7 @@ model Location {
   cashInHandRecords CashInHand[]
   heldInvoices      HeldInvoice[]
   sales             Sale[]
+  saleReturns       SaleReturn[]
   stockBalances     StockBalance[]
   fromTransactions  StockTransaction[] @relation("FromLocation")
   toTransactions    StockTransaction[] @relation("ToLocation")
@@ -160,11 +164,13 @@ model StockTransaction {
   createdAt       DateTime        @default(now()) @map("created_at")
   saleId          String?         @map("sale_id")
   purchaseOrderId String?         @map("purchase_order_id")
+  saleReturnId    String?         @map("sale_return_id")
   creator         User            @relation(fields: [createdBy], references: [id])
   fromLocation    Location?       @relation("FromLocation", fields: [fromLocationId], references: [id])
   product         Product         @relation(fields: [productId], references: [id], onDelete: Cascade)
   purchaseOrder   PurchaseOrder?  @relation(fields: [purchaseOrderId], references: [id])
   sale            Sale?           @relation(fields: [saleId], references: [id])
+  saleReturn      SaleReturn?     @relation(fields: [saleReturnId], references: [id])
   toLocation      Location?       @relation("ToLocation", fields: [toLocationId], references: [id])
 
   @@map("stock_transactions")
@@ -320,6 +326,7 @@ model Sale {
   receipts           Receipt[]
   saleItems          SaleItem[]
   refunds            SaleRefund[]       @relation("OriginalSale")
+  returns            SaleReturn[]        @relation("SaleReturns")
   canceller          User?              @relation("SaleCanceller", fields: [cancelledBy], references: [id])
   creator            User               @relation("SaleCreator", fields: [createdBy], references: [id])
   customer           Customer?          @relation(fields: [customerId], references: [id])
@@ -352,6 +359,7 @@ model SaleItem {
   createdAt          DateTime      @default(now()) @map("created_at")
   product            Product?      @relation(fields: [productId], references: [id])
   sale               Sale          @relation(fields: [saleId], references: [id], onDelete: Cascade)
+  returnItems        SaleReturnItem[]
 
   @@map("sale_items")
 }
@@ -732,6 +740,20 @@ enum ReturnStatus {
   COMPLETED
 }
 
+enum SaleReturnStatus {
+  PENDING      // Return created, awaiting approval
+  APPROVED     // Approved, ready to process
+  PROCESSED    // Stock restored, refund processed
+  REJECTED     // Return rejected
+  CANCELLED    // Return cancelled
+}
+
+enum RefundStatus {
+  PENDING      // Refund not yet processed
+  PROCESSED    // Refund completed
+  FAILED       // Refund failed
+}
+
 model Permission {
   id          String   @id @default(uuid())
   name        String   @unique
@@ -806,4 +828,80 @@ model CustomRolePermission {
   @@unique([customRoleId, permissionId])
   @@map("custom_role_permissions")
   @@index([customRoleId])
+}
+
+model SaleReturn {
+  id              String          @id @default(uuid())
+  returnNumber    String          @unique @map("return_number")
+  originalSaleId String          @map("original_sale_id")
+  locationId      String          @map("location_id")
+  returnDate      DateTime        @default(now()) @map("return_date")
+  
+  // Financial calculations
+  subtotal        Decimal         @db.Decimal(10, 2)  // Sum of returned items
+  taxAmount       Decimal         @map("tax_amount") @db.Decimal(10, 2)
+  discountAmount  Decimal         @default(0) @map("discount_amount") @db.Decimal(10, 2)
+  totalAmount     Decimal         @map("total_amount") @db.Decimal(10, 2)  // Refund amount
+  
+  // Refund details
+  refundMethod    PaymentMethod   @map("refund_method")
+  refundStatus    RefundStatus    @default(PENDING) @map("refund_status")
+  refundedAt      DateTime?       @map("refunded_at")
+  
+  // Metadata
+  reason          String
+  notes           String?
+  processedBy     String          @map("processed_by")
+  approvedBy      String?         @map("approved_by")
+  status          SaleReturnStatus @default(PENDING)
+  createdAt       DateTime        @default(now()) @map("created_at")
+  updatedAt       DateTime        @updatedAt @map("updated_at")
+  
+  // Relations
+  originalSale    Sale            @relation("SaleReturns", fields: [originalSaleId], references: [id])
+  location        Location        @relation(fields: [locationId], references: [id])
+  processor       User            @relation("ReturnProcessor", fields: [processedBy], references: [id])
+  approver        User?           @relation("ReturnApprover", fields: [approvedBy], references: [id])
+  returnItems     SaleReturnItem[]
+  stockTransactions StockTransaction[]
+  
+  @@map("sale_returns")
+  @@index([originalSaleId])
+  @@index([returnNumber])
+  @@index([status])
+  @@index([returnDate])
+}
+
+model SaleReturnItem {
+  id              String        @id @default(uuid())
+  returnId        String        @map("return_id")
+  originalSaleItemId String      @map("original_sale_item_id")
+  productId       String?       @map("product_id")
+  itemType        ItemType      @map("item_type")
+  itemName        String        @map("item_name")
+  sku             String?
+  
+  // Return quantities
+  quantityReturned Decimal      @map("quantity_returned") @db.Decimal(10, 3)
+  originalQuantity Decimal      @map("original_quantity") @db.Decimal(10, 3)
+  
+  // Pricing (from original sale)
+  unitPrice       Decimal       @map("unit_price") @db.Decimal(10, 2)
+  lineSubtotal    Decimal       @map("line_subtotal") @db.Decimal(10, 2)
+  itemTaxAmount   Decimal       @map("item_tax_amount") @db.Decimal(10, 2)
+  itemDiscountAmount Decimal    @default(0) @map("item_discount_amount") @db.Decimal(10, 2)
+  lineTotal       Decimal       @map("line_total") @db.Decimal(10, 2)
+  
+  notes           String?
+  createdAt       DateTime      @default(now()) @map("created_at")
+  
+  // Relations
+  saleReturn      SaleReturn    @relation(fields: [returnId], references: [id], onDelete: Cascade)
+  originalSaleItem SaleItem     @relation(fields: [originalSaleItemId], references: [id])
+  product         Product?      @relation(fields: [productId], references: [id])
+  
+  @@map("sale_return_items")
+  @@index([returnId])
+  @@index([originalSaleItemId])
+  @@index([productId])
 }

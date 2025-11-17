@@ -1,4 +1,4 @@
-import { Controller, Get, Post, Body, Patch, Param, Delete, Query, UseGuards, Request, Res } from '@nestjs/common';
+import { Controller, Get, Post, Body, Patch, Param, Delete, Query, UseGuards, Request, Res, Put } from '@nestjs/common';
 import { ApiTags, ApiOperation, ApiResponse, ApiBearerAuth, ApiQuery } from '@nestjs/swagger';
 import { Response } from 'express';
 import { PosService } from './pos.service';
@@ -8,6 +8,12 @@ import { RefundSaleDto } from './dto/refund-sale.dto';
 import { SaleFiltersDto } from './dto/sale-filters.dto';
 import { UpdateSaleStatusDto } from './dto/update-sale-status.dto';
 import { HoldInvoiceDto, RestoreHeldInvoiceDto } from './dto/hold-invoice.dto';
+import {
+  CreateSaleReturnDto,
+  SaleReturnFiltersDto,
+  ProcessSaleReturnDto,
+  CancelSaleReturnDto,
+} from './dto/create-sale-return.dto';
 import { JwtAuthGuard } from '../auth/guards/jwt-auth.guard';
 import { TenantClient } from '../common/decorators/tenant-client.decorator';
 import { PrismaClient } from '@prisma/client';
@@ -171,6 +177,83 @@ export class PosController {
       console.error('Refund DTO:', JSON.stringify(refundSaleDto, null, 2));
       throw error;
     }
+  }
+
+  @Post('sales/:id/returns')
+  @RequirePermission('pos.create_return')
+  @ApiOperation({ summary: 'Create a sale return for a sale' })
+  @ApiResponse({ status: 201, description: 'Sale return created successfully' })
+  @ApiResponse({ status: 400, description: 'Invalid return request' })
+  createSaleReturn(
+    @TenantClient() tenantClient: PrismaClient,
+    @Param('id') saleId: string,
+    @Body() createSaleReturnDto: CreateSaleReturnDto,
+    @Request() req,
+  ) {
+    return this.posService.createSaleReturn(tenantClient, saleId, createSaleReturnDto, req.user.id);
+  }
+
+  @Get('sales/:id/returnable-items')
+  @RequirePermission('pos.create_return')
+  @ApiOperation({ summary: 'Get returnable items for a sale' })
+  @ApiResponse({ status: 200, description: 'Returnable items retrieved successfully' })
+  getReturnableItems(@TenantClient() tenantClient: PrismaClient, @Param('id') saleId: string) {
+    return this.posService.getReturnableItems(tenantClient, saleId);
+  }
+
+  @Get('returns')
+  @RequirePermission('pos.view_returns')
+  @ApiOperation({ summary: 'List sale returns with filters' })
+  @ApiResponse({ status: 200, description: 'Sale returns retrieved successfully' })
+  getSaleReturns(@TenantClient() tenantClient: PrismaClient, @Query() filters: SaleReturnFiltersDto) {
+    return this.posService.getSaleReturns(tenantClient, filters);
+  }
+
+  @Get('returns/:id')
+  @RequirePermission('pos.view_returns')
+  @ApiOperation({ summary: 'Get sale return details' })
+  @ApiResponse({ status: 200, description: 'Sale return details retrieved successfully' })
+  @ApiResponse({ status: 404, description: 'Sale return not found' })
+  getSaleReturnById(@TenantClient() tenantClient: PrismaClient, @Param('id') id: string) {
+    return this.posService.getSaleReturnById(tenantClient, id);
+  }
+
+  @Put('returns/:id/approve')
+  @RequirePermission('pos.process_return')
+  @ApiOperation({ summary: 'Approve a sale return' })
+  @ApiResponse({ status: 200, description: 'Sale return approved successfully' })
+  approveSaleReturn(
+    @TenantClient() tenantClient: PrismaClient,
+    @Param('id') id: string,
+    @Request() req,
+  ) {
+    return this.posService.approveSaleReturn(tenantClient, id, req.user.id);
+  }
+
+  @Put('returns/:id/process')
+  @RequirePermission('pos.process_return')
+  @ApiOperation({ summary: 'Process a sale return (restore stock and refund)' })
+  @ApiResponse({ status: 200, description: 'Sale return processed successfully' })
+  processSaleReturn(
+    @TenantClient() tenantClient: PrismaClient,
+    @Param('id') id: string,
+    @Body() processSaleReturnDto: ProcessSaleReturnDto,
+    @Request() req,
+  ) {
+    return this.posService.processSaleReturn(tenantClient, id, processSaleReturnDto, req.user.id);
+  }
+
+  @Delete('returns/:id')
+  @RequirePermission('pos.process_return')
+  @ApiOperation({ summary: 'Cancel a sale return' })
+  @ApiResponse({ status: 200, description: 'Sale return cancelled successfully' })
+  cancelSaleReturn(
+    @TenantClient() tenantClient: PrismaClient,
+    @Param('id') id: string,
+    @Body() cancelSaleReturnDto: CancelSaleReturnDto,
+    @Request() req,
+  ) {
+    return this.posService.cancelSaleReturn(tenantClient, id, cancelSaleReturnDto, req.user.id);
   }
 
   @Get('parked')

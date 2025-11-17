@@ -30,7 +30,17 @@ export class StockTransactionsService {
     txOverride?: Prisma.TransactionClient,
   ) {
     const prisma = this.getPrisma(tenantClient);
-    const { productId, fromLocationId, toLocationId, type, quantity, referenceNo, remarks, saleId } = createStockTransactionDto;
+    const {
+      productId,
+      fromLocationId,
+      toLocationId,
+      type,
+      quantity,
+      referenceNo,
+      remarks,
+      saleId,
+      saleReturnId,
+    } = createStockTransactionDto;
 
     // Validate product exists
     const product = await prisma.product.findUnique({
@@ -95,6 +105,7 @@ export class StockTransactionsService {
           remarks,
           saleId,
           createdBy: userId,
+          saleReturnId,
         },
       });
 
@@ -137,6 +148,7 @@ export class StockTransactionsService {
           remarks,
           saleId,
           createdBy: userId,
+          saleReturnId,
         },
       });
 

@@ -1,5 +1,5 @@
 import { Injectable, NotFoundException, BadRequestException, ForbiddenException } from '@nestjs/common';
-import { Prisma, PrismaClient } from '@prisma/client';
+import { Prisma, PrismaClient, SaleReturnStatus, RefundStatus } from '@prisma/client';
 import { StockTransactionsService } from '../stock-transactions/stock-transactions.service';
 import { AuditService } from '../audit/audit.service';
 import { CashInHandService } from '../cash-in-hand/cash-in-hand.service';
@@ -12,6 +12,14 @@ import { HoldInvoiceDto } from './dto/hold-invoice.dto';
 import { createPaginatedResponse } from '../common/utils/pagination.helper';
 import { SaleStatus, PaymentStatus, SaleType, ItemType, DiscountType, PaymentMethod } from '@prisma/client';
 import PDFDocument from 'pdfkit';
+import {
+  CreateSaleReturnDto,
+  SaleReturnFiltersDto,
+  ProcessSaleReturnDto,
+  CancelSaleReturnDto,
+} from './dto/create-sale-return.dto';
+
+const DEFAULT_TRANSACTION_TIMEOUT_MS = 20000;
 
 @Injectable()
 export class PosService {
@@ -53,6 +61,27 @@ export class PosService {
 
     // Validate products and stock for PRODUCT items
     await this.validateStock(prisma, items, saleData.locationId);
+
+    // Build cost map for products to ensure sale items capture cost price
+    const productCostMap = new Map<string, number>();
+    const productIds = Array.from(
+      new Set(
+        items
+          .map((item) => item.productId)
+          .filter((productId): productId is string => typeof productId === 'string' && productId.length > 0),
+      ),
+    );
+
+    if (productIds.length > 0) {
+      const productCosts = await prisma.product.findMany({
+        where: { id: { in: productIds } },
+        select: { id: true, costPrice: true },
+      });
+
+      productCosts.forEach((product) => {
+        productCostMap.set(product.id, Number(product.costPrice || 0));
+      });
+    }
 
     // Use the tax rate from frontend (default to 0 if not provided)
     const taxRate = saleData.taxRate !== undefined ? Number(saleData.taxRate) : 0;
@@ -170,11 +199,16 @@ export class PosService {
       const saleItems = await Promise.all(
         items.map(async (item) => {
           const itemCalculations = this.calculateItemTotals(item);
+          const inferredCost =
+            (typeof item.productId === 'string' && productCostMap.get(item.productId)) ||
+            Number((item as any).costPrice || 0) ||
+            0;
           return tx.saleItem.create({
             data: {
               ...item,
               ...itemCalculations,
               saleId: sale.id,
+              costPrice: inferredCost,
             },
           });
         }),
@@ -886,6 +920,631 @@ export class PosService {
     });
   }
 
+  async createSaleReturn(
+    tenantClient: PrismaClient,
+    saleId: string,
+    createSaleReturnDto: CreateSaleReturnDto,
+    userId: string,
+  ) {
+    const prisma = this.getPrisma(tenantClient);
+    const { items, refundMethod } = createSaleReturnDto;
+
+    if (!items || items.length === 0) {
+      throw new BadRequestException('At least one item must be selected for return');
+    }
+
+    const trimmedReason = createSaleReturnDto.reason?.trim();
+    if (!trimmedReason) {
+      throw new BadRequestException('Reason for return is required');
+    }
+
+    const sale = await prisma.sale.findUnique({
+      where: { id: saleId },
+      include: {
+        saleItems: true,
+        customer: true,
+      },
+    });
+
+    if (!sale) {
+      throw new NotFoundException('Sale not found');
+    }
+
+    const allowedSaleStatuses: SaleStatus[] = [SaleStatus.COMPLETED, SaleStatus.PARTIAL, SaleStatus.REFUNDED];
+    if (!allowedSaleStatuses.includes(sale.status)) {
+      throw new BadRequestException('Only completed sales can be returned');
+    }
+
+    const locationId = createSaleReturnDto.locationId || sale.locationId;
+    if (locationId !== sale.locationId) {
+      throw new BadRequestException('Sale returns must be processed at the original sale location');
+    }
+
+    const location = await prisma.location.findUnique({
+      where: { id: locationId },
+    });
+
+    if (!location) {
+      throw new NotFoundException('Location not found');
+    }
+
+    const saleItemsMap = new Map(sale.saleItems.map((item) => [item.id, item]));
+    const duplicateGuard = new Set<string>();
+
+    for (const item of items) {
+      if (duplicateGuard.has(item.originalSaleItemId)) {
+        throw new BadRequestException('Duplicate sale items are not allowed in a single return');
+      }
+      duplicateGuard.add(item.originalSaleItemId);
+    }
+
+    const returnableMap = await this.getReturnableQuantityMap(prisma, saleId, sale.saleItems);
+
+    const returnItemsData: Prisma.SaleReturnItemUncheckedCreateWithoutSaleReturnInput[] = [];
+    const totals = {
+      subtotal: 0,
+      taxAmount: 0,
+      discountAmount: 0,
+      totalAmount: 0,
+    };
+
+    for (const item of items) {
+      const saleItem = saleItemsMap.get(item.originalSaleItemId);
+      if (!saleItem) {
+        throw new BadRequestException('Sale item not found for return');
+      }
+
+      if (item.quantityReturned <= 0) {
+        throw new BadRequestException('Return quantity must be greater than 0');
+      }
+
+      const returnableInfo = returnableMap.get(item.originalSaleItemId);
+      const availableQuantity = returnableInfo ? returnableInfo.remainingQuantity : Number(saleItem.quantity);
+
+      if (availableQuantity <= 0) {
+        throw new BadRequestException(`Item "${saleItem.itemName}" has already been fully returned`);
+      }
+
+      if (item.quantityReturned > availableQuantity + 1e-6) {
+        throw new BadRequestException(
+          `Cannot return more than remaining quantity for item "${saleItem.itemName}". Remaining: ${availableQuantity}`,
+        );
+      }
+
+      const calculations = this.calculateReturnItemBreakdown(saleItem, item.quantityReturned);
+
+      totals.subtotal += calculations.lineSubtotal;
+      totals.taxAmount += calculations.itemTaxAmount;
+      totals.discountAmount += calculations.itemDiscountAmount;
+      totals.totalAmount += calculations.lineTotal;
+
+      returnItemsData.push({
+        originalSaleItemId: saleItem.id,
+        productId: saleItem.productId,
+        itemType: saleItem.itemType,
+        itemName: saleItem.itemName,
+        sku: saleItem.sku,
+        quantityReturned: item.quantityReturned,
+        originalQuantity: Number(saleItem.quantity),
+        unitPrice: Number(saleItem.unitPrice),
+        lineSubtotal: calculations.lineSubtotal,
+        itemTaxAmount: calculations.itemTaxAmount,
+        itemDiscountAmount: calculations.itemDiscountAmount,
+        lineTotal: calculations.lineTotal,
+      });
+    }
+
+    if (totals.totalAmount <= 0) {
+      throw new BadRequestException('Calculated refund amount must be greater than 0');
+    }
+
+    const trimmedNotes = createSaleReturnDto.notes?.trim();
+
+    let lastError: any;
+    for (let attempt = 0; attempt < 3; attempt++) {
+      const returnNumber = await this.generateSaleReturnNumber(prisma);
+      try {
+        const saleReturn = await tenantClient.$transaction(
+          async (tx) => {
+          const createdReturn = await tx.saleReturn.create({
+            data: {
+              returnNumber,
+              originalSaleId: saleId,
+              locationId,
+              subtotal: totals.subtotal,
+              taxAmount: totals.taxAmount,
+              discountAmount: totals.discountAmount,
+              totalAmount: totals.totalAmount,
+              refundMethod,
+              refundStatus: RefundStatus.PENDING,
+              reason: trimmedReason,
+              notes: trimmedNotes,
+              processedBy: userId,
+              status: SaleReturnStatus.PENDING,
+              returnItems: {
+                create: returnItemsData,
+              },
+            },
+            include: {
+              returnItems: true,
+            },
+          });
+
+          await this.auditService.log(
+            tx,
+            userId,
+            'SaleReturn',
+            createdReturn.id,
+            'CREATE',
+            null,
+            {
+              saleId,
+              returnNumber,
+              totalAmount: createdReturn.totalAmount,
+            },
+          );
+
+            return createdReturn;
+          },
+          { timeout: DEFAULT_TRANSACTION_TIMEOUT_MS, maxWait: DEFAULT_TRANSACTION_TIMEOUT_MS },
+        );
+
+        return saleReturn;
+      } catch (error) {
+        if (error instanceof Prisma.PrismaClientKnownRequestError && error.code === 'P2002') {
+          lastError = error;
+          continue;
+        }
+        throw error;
+      }
+    }
+
+    throw lastError || new BadRequestException('Failed to create sale return');
+  }
+
+  async getSaleReturns(tenantClient: PrismaClient, filters: SaleReturnFiltersDto) {
+    const prisma = this.getPrisma(tenantClient);
+    const {
+      page = 1,
+      limit = 10,
+      status,
+      search,
+      locationId,
+      startDate,
+      endDate,
+    } = filters;
+    const pageNumber = Number(page) || 1;
+    const limitNumber = Number(limit) || 10;
+    const skip = (pageNumber - 1) * limitNumber;
+
+    const whereClauses: Prisma.SaleReturnWhereInput[] = [];
+
+    if (status) {
+      whereClauses.push({ status });
+    }
+
+    if (locationId) {
+      whereClauses.push({ locationId });
+    }
+
+    if (startDate || endDate) {
+      const dateFilter: Prisma.DateTimeFilter = {};
+      if (startDate) {
+        dateFilter.gte = new Date(startDate);
+      }
+      if (endDate) {
+        dateFilter.lte = new Date(endDate);
+      }
+      whereClauses.push({ returnDate: dateFilter });
+    }
+
+    if (search) {
+      whereClauses.push({
+        OR: [
+          { returnNumber: { contains: search, mode: 'insensitive' } },
+          { originalSale: { saleNumber: { contains: search, mode: 'insensitive' } } },
+        ],
+      });
+    }
+
+    const where: Prisma.SaleReturnWhereInput = whereClauses.length > 0 ? { AND: whereClauses } : {};
+
+    const [saleReturns, total] = await tenantClient.$transaction([
+      tenantClient.saleReturn.findMany({
+        where,
+        skip,
+        take: limitNumber,
+        orderBy: { returnDate: 'desc' },
+        include: {
+          originalSale: {
+            select: {
+              id: true,
+              saleNumber: true,
+              totalAmount: true,
+              customer: {
+                select: {
+                  id: true,
+                  name: true,
+                },
+              },
+            },
+          },
+          location: {
+            select: {
+              id: true,
+              name: true,
+            },
+          },
+          processor: {
+            select: {
+              id: true,
+              name: true,
+            },
+          },
+          approver: {
+            select: {
+              id: true,
+              name: true,
+            },
+          },
+        },
+      }),
+      tenantClient.saleReturn.count({ where }),
+    ]);
+
+    return createPaginatedResponse(saleReturns, total, pageNumber, limitNumber);
+  }
+
+  async getSaleReturnById(tenantClient: PrismaClient, id: string) {
+    const prisma = this.getPrisma(tenantClient);
+
+    const saleReturn = await tenantClient.saleReturn.findUnique({
+      where: { id },
+      include: {
+        originalSale: {
+          include: {
+            customer: {
+              select: {
+                id: true,
+                name: true,
+                email: true,
+              },
+            },
+            location: {
+              select: {
+                id: true,
+                name: true,
+              },
+            },
+          },
+        },
+        returnItems: {
+          include: {
+            originalSaleItem: true,
+            product: {
+              select: {
+                id: true,
+                name: true,
+                sku: true,
+              },
+            },
+          },
+        },
+        processor: {
+          select: {
+            id: true,
+            name: true,
+            email: true,
+          },
+        },
+        approver: {
+          select: {
+            id: true,
+            name: true,
+            email: true,
+          },
+        },
+      },
+    });
+
+    if (!saleReturn) {
+      throw new NotFoundException('Sale return not found');
+    }
+
+    return saleReturn;
+  }
+
+  async approveSaleReturn(tenantClient: PrismaClient, id: string, userId: string) {
+    const prisma = this.getPrisma(tenantClient);
+
+    const saleReturn = await tenantClient.saleReturn.findUnique({
+      where: { id },
+    });
+
+    if (!saleReturn) {
+      throw new NotFoundException('Sale return not found');
+    }
+
+    if (saleReturn.status !== SaleReturnStatus.PENDING) {
+      throw new BadRequestException('Only pending sale returns can be approved');
+    }
+
+    const updatedReturn = await tenantClient.saleReturn.update({
+      where: { id },
+      data: {
+        status: SaleReturnStatus.APPROVED,
+        approvedBy: userId,
+      },
+    });
+
+    await this.auditService.log(
+      prisma,
+      userId,
+      'SaleReturn',
+      updatedReturn.id,
+      'UPDATE',
+      { status: saleReturn.status },
+      { status: updatedReturn.status },
+    );
+
+    return updatedReturn;
+  }
+
+  async processSaleReturn(
+    tenantClient: PrismaClient,
+    id: string,
+    processSaleReturnDto: ProcessSaleReturnDto,
+    userId: string,
+  ) {
+    const prisma = this.getPrisma(tenantClient);
+
+    const saleReturn = await tenantClient.saleReturn.findUnique({
+      where: { id },
+      include: {
+        returnItems: true,
+        originalSale: true,
+      },
+    });
+
+    if (!saleReturn) {
+      throw new NotFoundException('Sale return not found');
+    }
+
+    const nonProcessableStatuses: SaleReturnStatus[] = [SaleReturnStatus.CANCELLED, SaleReturnStatus.REJECTED];
+    if (nonProcessableStatuses.includes(saleReturn.status)) {
+      throw new BadRequestException('Cancelled or rejected sale returns cannot be processed');
+    }
+
+    if (saleReturn.status === SaleReturnStatus.PROCESSED) {
+      throw new BadRequestException('Sale return has already been processed');
+    }
+
+    const finalRefundMethod = processSaleReturnDto.refundMethod || saleReturn.refundMethod;
+    const refundAmount = Number(saleReturn.totalAmount);
+    if (refundAmount <= 0) {
+      throw new BadRequestException('Refund amount must be greater than 0');
+    }
+
+    const sale = saleReturn.originalSale;
+    if (!sale) {
+      throw new NotFoundException('Original sale not found');
+    }
+
+    const updatedReturn = await tenantClient.$transaction(
+      async (tx) => {
+        for (const item of saleReturn.returnItems) {
+          if (item.productId) {
+            await this.stockTransactionsService.create(
+              tenantClient,
+              {
+                productId: item.productId,
+                toLocationId: saleReturn.locationId,
+                type: 'RECEIPT',
+                quantity: Number(item.quantityReturned),
+                referenceNo: `RET-${saleReturn.returnNumber}`,
+                remarks: `Sale return ${saleReturn.returnNumber} for sale ${sale.saleNumber}`,
+                saleId: sale.id,
+                saleReturnId: saleReturn.id,
+              },
+              userId,
+              tx,
+            );
+          }
+        }
+
+        const saleReturnUpdate = await tx.saleReturn.update({
+          where: { id },
+          data: {
+            status: SaleReturnStatus.PROCESSED,
+            refundStatus: RefundStatus.PROCESSED,
+            refundMethod: finalRefundMethod,
+            refundedAt: new Date(),
+            notes: processSaleReturnDto.notes
+              ? [saleReturn.notes, processSaleReturnDto.notes].filter(Boolean).join('\n')
+              : saleReturn.notes,
+          },
+          include: {
+            returnItems: true,
+          },
+        });
+
+        await tx.payment.create({
+          data: {
+            saleId: sale.id,
+            paymentMethod: finalRefundMethod,
+            amount: -refundAmount,
+            referenceNumber: saleReturn.returnNumber,
+            processedBy: userId,
+            notes: `Sale return refund - ${saleReturn.returnNumber}`,
+          },
+        });
+
+        const processedAggregate = await tx.saleReturn.aggregate({
+          _sum: { totalAmount: true },
+          where: {
+            originalSaleId: sale.id,
+            status: SaleReturnStatus.PROCESSED,
+          },
+        });
+
+        const totalRefunded = Number(processedAggregate._sum.totalAmount || 0);
+        const isFullyRefunded = totalRefunded >= Number(sale.totalAmount) - 0.01;
+        const newAmountPaid = Math.max(0, Number(sale.amountPaid) - refundAmount);
+
+        await tx.sale.update({
+          where: { id: sale.id },
+          data: {
+            amountPaid: newAmountPaid,
+            paymentStatus: isFullyRefunded ? PaymentStatus.REFUNDED : PaymentStatus.PARTIAL,
+            status: isFullyRefunded ? SaleStatus.REFUNDED : sale.status,
+          },
+        });
+
+        if (sale.customerId) {
+          await tx.customer.update({
+            where: { id: sale.customerId },
+            data: {
+              balance: {
+                decrement: refundAmount,
+              },
+            },
+          });
+        }
+
+        await this.auditService.log(
+          tx,
+          userId,
+          'SaleReturn',
+          saleReturnUpdate.id,
+          'UPDATE',
+          { status: saleReturn.status },
+          { status: saleReturnUpdate.status },
+        );
+
+        return saleReturnUpdate;
+      },
+      { timeout: DEFAULT_TRANSACTION_TIMEOUT_MS, maxWait: DEFAULT_TRANSACTION_TIMEOUT_MS },
+    );
+
+    if (finalRefundMethod === PaymentMethod.CASH) {
+      try {
+        await this.cashInHandService.createTransaction(
+          tenantClient,
+          {
+            locationId: saleReturn.locationId,
+            type: 'REFUND',
+            amount: refundAmount,
+            description: `Cash sale return refund - ${sale.saleNumber}`,
+            reference: saleReturn.returnNumber,
+            referenceType: 'SALE_RETURN',
+            transactionDate: new Date().toISOString(),
+          },
+          userId,
+        );
+      } catch (cashError) {
+        console.error('Error creating cash transaction for sale return:', cashError);
+      }
+    }
+
+    return updatedReturn;
+  }
+
+  async cancelSaleReturn(
+    tenantClient: PrismaClient,
+    id: string,
+    cancelSaleReturnDto: CancelSaleReturnDto,
+    userId: string,
+  ) {
+    const prisma = this.getPrisma(tenantClient);
+
+    const saleReturn = await prisma.saleReturn.findUnique({
+      where: { id },
+    });
+
+    if (!saleReturn) {
+      throw new NotFoundException('Sale return not found');
+    }
+
+    if (saleReturn.status === SaleReturnStatus.PROCESSED) {
+      throw new BadRequestException('Processed sale returns cannot be cancelled');
+    }
+
+    if (saleReturn.status === SaleReturnStatus.CANCELLED) {
+      return saleReturn;
+    }
+
+    const reason = cancelSaleReturnDto.reason?.trim();
+
+    const updatedReturn = await prisma.saleReturn.update({
+      where: { id },
+      data: {
+        status: SaleReturnStatus.CANCELLED,
+        refundStatus: RefundStatus.FAILED,
+        notes: reason ? [saleReturn.notes, `Cancelled: ${reason}`].filter(Boolean).join('\n') : saleReturn.notes,
+      },
+    });
+
+    await this.auditService.log(
+      prisma,
+      userId,
+      'SaleReturn',
+      updatedReturn.id,
+      'UPDATE',
+      { status: saleReturn.status },
+      { status: updatedReturn.status },
+    );
+
+    return updatedReturn;
+  }
+
+  async getReturnableItems(tenantClient: PrismaClient, saleId: string) {
+    const prisma = this.getPrisma(tenantClient);
+
+    const sale = await prisma.sale.findUnique({
+      where: { id: saleId },
+      include: {
+        saleItems: {
+          include: {
+            product: {
+              select: {
+                id: true,
+                name: true,
+                sku: true,
+              },
+            },
+          },
+        },
+      },
+    });
+
+    if (!sale) {
+      throw new NotFoundException('Sale not found');
+    }
+
+    const allowedStatuses: SaleStatus[] = [SaleStatus.COMPLETED, SaleStatus.PARTIAL, SaleStatus.REFUNDED];
+    if (!allowedStatuses.includes(sale.status)) {
+      throw new BadRequestException('Only completed sales can be returned');
+    }
+
+    const returnableMap = await this.getReturnableQuantityMap(prisma, saleId, sale.saleItems);
+
+    return sale.saleItems
+      .map((item) => {
+        const info = returnableMap.get(item.id);
+        return {
+          saleItemId: item.id,
+          itemName: item.itemName,
+          itemType: item.itemType,
+          productId: item.productId,
+          sku: item.sku,
+          originalQuantity: Number(item.quantity),
+          returnableQuantity: info ? info.remainingQuantity : Number(item.quantity),
+          returnedQuantity: info ? info.returnedQuantity : 0,
+        };
+      })
+      .filter((item) => item.returnableQuantity > 0);
+  }
+
   async getDailySummary(tenantClient: PrismaClient, locationId?: string, date?: string) {
     const prisma = this.getPrisma(tenantClient);
     const targetDate = date ? new Date(date) : new Date();
@@ -903,6 +1562,15 @@ export class PosService {
       where.locationId = locationId;
     }
 
+    const saleReturnWhere: Prisma.SaleReturnWhereInput = {
+      returnDate: { gte: startOfDay, lte: endOfDay },
+      status: { not: SaleReturnStatus.CANCELLED },
+    };
+
+    if (locationId) {
+      saleReturnWhere.locationId = locationId;
+    }
+
     const [
       totalSales,
       transactionCount,
@@ -911,6 +1579,10 @@ export class PosService {
       salesByUser,
       uniqueCustomers,
       grossProfitData,
+      saleReturns,
+      refundMethodGroups,
+      processedReturnSums,
+      processedReturnCostItems,
     ] = await Promise.all([
       prisma.sale.aggregate({
         where,
@@ -954,6 +1626,54 @@ export class PosService {
           quantity: true,
         },
       }),
+      prisma.saleReturn.findMany({
+        where: saleReturnWhere,
+        select: {
+          id: true,
+          status: true,
+          totalAmount: true,
+        },
+      }),
+      prisma.saleReturn.groupBy({
+        by: ['refundMethod'],
+        where: {
+          returnDate: { gte: startOfDay, lte: endOfDay },
+          status: SaleReturnStatus.PROCESSED,
+          ...(locationId ? { locationId } : {}),
+        },
+        _sum: { totalAmount: true },
+        _count: { id: true },
+      }),
+      prisma.saleReturnItem.aggregate({
+        _sum: {
+          lineTotal: true,
+          lineSubtotal: true,
+        },
+        where: {
+          saleReturn: {
+            returnDate: { gte: startOfDay, lte: endOfDay },
+            status: SaleReturnStatus.PROCESSED,
+            ...(locationId ? { locationId } : {}),
+          },
+        },
+      }),
+      prisma.saleReturnItem.findMany({
+        where: {
+          saleReturn: {
+            returnDate: { gte: startOfDay, lte: endOfDay },
+            status: SaleReturnStatus.PROCESSED,
+            ...(locationId ? { locationId } : {}),
+          },
+        },
+        select: {
+          quantityReturned: true,
+          originalSaleItem: {
+            select: {
+              costPrice: true,
+            },
+          },
+        },
+      }),
     ]);
 
     // Calculate gross profit
@@ -964,27 +1684,64 @@ export class PosService {
       return sum + (Number(item.quantity || 0) * Number(item.costPrice || 0));
     }, 0);
     
-    const grossProfit = totalRevenue - totalCost;
-    const grossProfitMargin = totalRevenue > 0 ? (grossProfit / totalRevenue) * 100 : 0;
+    const processedReturnAmount = Number(processedReturnSums._sum.lineTotal || 0);
+    const processedReturnSubtotal = Number(processedReturnSums._sum.lineSubtotal || 0);
+    const grossSalesAmount = Number(totalSales._sum.totalAmount || 0);
 
-    // Calculate net profit (revenue - costs - taxes)
-    const totalTax = Number(totalSales._sum.totalAmount || 0) - totalRevenue;
-    const netProfit = grossProfit - totalTax;
+    const netSalesAmount = Math.max(0, grossSalesAmount - processedReturnAmount);
+    const netRevenue = Math.max(0, totalRevenue - processedReturnSubtotal);
+
+    const processedReturns = saleReturns.filter((r) => r.status === SaleReturnStatus.PROCESSED);
+    const pendingStatuses: SaleReturnStatus[] = [SaleReturnStatus.PENDING, SaleReturnStatus.APPROVED];
+    const pendingReturns = saleReturns.filter((r) => pendingStatuses.includes(r.status));
+    const cancelledReturns = saleReturns.filter((r) => r.status === SaleReturnStatus.CANCELLED);
+
+    const pendingReturnAmount = pendingReturns.reduce((sum, ret) => sum + Number(ret.totalAmount || 0), 0);
+
+    const processedReturnCost = processedReturnCostItems.reduce((sum, item) => {
+      const unitCost = Number(item.originalSaleItem?.costPrice || 0);
+      return sum + Number(item.quantityReturned || 0) * unitCost;
+    }, 0);
+
+    const netCost = Math.max(0, totalCost - processedReturnCost);
+
+    const grossProfit = netRevenue - netCost;
+    const grossProfitMargin = netRevenue > 0 ? (grossProfit / netRevenue) * 100 : 0;
+
+    const netProfit = parseFloat((netRevenue - netCost).toFixed(2));
+
+    const refundMethodAmountMap = new Map<string, number>();
+    const refundMethodCountMap = new Map<string, number>();
+    refundMethodGroups.forEach((group) => {
+      refundMethodAmountMap.set(group.refundMethod, Number(group._sum.totalAmount || 0));
+      refundMethodCountMap.set(group.refundMethod, group._count.id);
+    });
 
     return {
       date: targetDate.toISOString().split('T')[0],
-      totalSales: Number(totalSales._sum.totalAmount || 0),
-      transactionCount,
-      averageTransactionValue: Number(totalSales._avg.totalAmount || 0),
+      grossSales: grossSalesAmount,
+      totalSales: netSalesAmount,
+      transactionCount: Math.max(0, transactionCount - processedReturns.length),
+      grossTransactionCount: transactionCount,
+      averageTransactionValue:
+        Math.max(0, transactionCount - processedReturns.length) > 0
+          ? netSalesAmount / Math.max(0, transactionCount - processedReturns.length)
+          : 0,
       uniqueCustomers: uniqueCustomers.length,
       grossProfit,
       grossProfitMargin: parseFloat(grossProfitMargin.toFixed(2)),
       netProfit: parseFloat(netProfit.toFixed(2)),
-      paymentMethods: paymentMethods.map(method => ({
-        method: method.paymentMethod,
-        totalAmount: Number(method._sum.amount || 0),
-        count: method._count.id,
-      })),
+      paymentMethods: paymentMethods.map((method) => {
+        const grossAmount = Number(method._sum.amount || 0);
+        const refundAmount = refundMethodAmountMap.get(method.paymentMethod) || 0;
+        return {
+          method: method.paymentMethod,
+          totalAmount: grossAmount,
+          refundAmount,
+          netAmount: Math.max(0, grossAmount - refundAmount),
+          count: method._count.id,
+        };
+      }),
       topProducts: topProducts.map(product => ({
         name: product.itemName,
         quantity: Number(product._sum.quantity || 0),
@@ -997,6 +1754,22 @@ export class PosService {
         transactionCount: user._count.id,
         averageValue: Number(user._avg.totalAmount || 0),
       })),
+      returnSummary: {
+        totalReturns: saleReturns.length,
+        processedReturns: processedReturns.length,
+        pendingReturns: pendingReturns.length,
+        cancelledReturns: cancelledReturns.length,
+        processedAmount: processedReturnAmount,
+        pendingAmount: pendingReturnAmount,
+        netSales: netSalesAmount,
+        netTransactions: Math.max(0, transactionCount - processedReturns.length),
+        netCost,
+        refundsByMethod: refundMethodGroups.map((group) => ({
+          method: group.refundMethod,
+          amount: Number(group._sum.totalAmount || 0),
+          count: group._count.id,
+        })),
+      },
     };
   }
 
@@ -1437,6 +2210,107 @@ export class PosService {
     return `POS-${dateStr}-${sequence.toString().padStart(4, '0')}`;
   }
 
+  private async generateSaleReturnNumber(prisma: PrismaClient | Prisma.TransactionClient): Promise<string> {
+    const today = new Date();
+    const dateStr = today.toISOString().slice(0, 10).replace(/-/g, '');
+
+    const lastReturn = await prisma.saleReturn.findFirst({
+      where: {
+        returnNumber: {
+          startsWith: `SR-${dateStr}`,
+        },
+      },
+      orderBy: { returnNumber: 'desc' },
+    });
+
+    let sequence = 1;
+    if (lastReturn) {
+      const lastSequence = parseInt(lastReturn.returnNumber.split('-')[2]);
+      sequence = lastSequence + 1;
+    }
+
+    return `SR-${dateStr}-${sequence.toString().padStart(4, '0')}`;
+  }
+
+  private async getReturnableQuantityMap(
+    prisma: PrismaClient | Prisma.TransactionClient,
+    saleId: string,
+    saleItemsInput?: { id: string; quantity: Prisma.Decimal }[],
+  ) {
+    const saleItems =
+      saleItemsInput ??
+      (await prisma.saleItem.findMany({
+        where: { saleId },
+        select: {
+          id: true,
+          quantity: true,
+        },
+      }));
+
+    const map = new Map<
+      string,
+      { originalQuantity: number; returnedQuantity: number; remainingQuantity: number }
+    >();
+
+    saleItems.forEach((item) => {
+      const quantity = Number(item.quantity);
+      map.set(item.id, {
+        originalQuantity: quantity,
+        returnedQuantity: 0,
+        remainingQuantity: quantity,
+      });
+    });
+
+    const returnItems = await prisma.saleReturnItem.groupBy({
+      by: ['originalSaleItemId'],
+      where: {
+        originalSaleItem: {
+          saleId,
+        },
+        saleReturn: {
+          status: {
+            notIn: [SaleReturnStatus.CANCELLED, SaleReturnStatus.REJECTED],
+          },
+        },
+      },
+      _sum: {
+        quantityReturned: true,
+      },
+    });
+
+    returnItems.forEach((item) => {
+      const entry = map.get(item.originalSaleItemId);
+      if (entry) {
+        const returned = Number(item._sum.quantityReturned || 0);
+        entry.returnedQuantity = returned;
+        entry.remainingQuantity = Math.max(entry.originalQuantity - returned, 0);
+      }
+    });
+
+    return map;
+  }
+
+  private calculateReturnItemBreakdown(saleItem: any, quantityReturned: number) {
+    const originalQuantity = Number(saleItem.quantity);
+    if (originalQuantity <= 0) {
+      throw new BadRequestException('Invalid sale item quantity');
+    }
+
+    const ratio = quantityReturned / originalQuantity;
+
+    const lineSubtotal = Number(saleItem.lineSubtotal) * ratio;
+    const itemTaxAmount = Number(saleItem.itemTaxAmount) * ratio;
+    const itemDiscountAmount = Number(saleItem.itemDiscountAmount) * ratio;
+    const lineTotal = Number(saleItem.lineTotal) * ratio;
+
+    return {
+      lineSubtotal,
+      itemTaxAmount,
+      itemDiscountAmount,
+      lineTotal,
+    };
+  }
+
   private async generateHeldInvoiceReferenceNumber(prisma: PrismaClient | Prisma.TransactionClient): Promise<string> {
     const today = new Date();
     const dateStr = today.toISOString().slice(0, 10).replace(/-/g, '');
@@ -1742,7 +2616,9 @@ export class PosService {
     // Summary Section
     csv += 'SUMMARY\n';
     csv += 'Metric,Value\n';
-    csv += `Total Sales,${summary.totalSales.toFixed(2)}\n`;
+    csv += `Gross Sales,${(summary.grossSales ?? summary.totalSales).toFixed(2)}\n`;
+    csv += `Processed Returns,${(summary.returnSummary?.processedAmount ?? 0).toFixed(2)}\n`;
+    csv += `Net Sales,${summary.totalSales.toFixed(2)}\n`;
     csv += `Transaction Count,${summary.transactionCount}\n`;
     csv += `Average Transaction Value,${summary.averageTransactionValue.toFixed(2)}\n`;
     csv += `Unique Customers,${summary.uniqueCustomers}\n`;
@@ -1753,10 +2629,20 @@ export class PosService {
     
     // Payment Methods Section
     csv += 'PAYMENT METHODS\n';
-    csv += 'Method,Total Amount,Count\n';
+    csv += 'Method,Gross Amount,Refunds,Net Amount,Count\n';
     summary.paymentMethods.forEach(pm => {
-      csv += `"${pm.method}",${pm.totalAmount.toFixed(2)},${pm.count}\n`;
+      csv += `"${pm.method}",${pm.totalAmount.toFixed(2)},${(pm.refundAmount ?? 0).toFixed(2)},${(pm.netAmount ?? pm.totalAmount).toFixed(2)},${pm.count}\n`;
     });
+    csv += '\n';
+
+    // Returns Section
+    csv += 'SALE RETURNS\n';
+    csv += 'Metric,Value\n';
+    csv += `Processed Returns,${summary.returnSummary?.processedReturns ?? 0}\n`;
+    csv += `Processed Amount,${(summary.returnSummary?.processedAmount ?? 0).toFixed(2)}\n`;
+    csv += `Pending Returns,${summary.returnSummary?.pendingReturns ?? 0}\n`;
+    csv += `Pending Amount,${(summary.returnSummary?.pendingAmount ?? 0).toFixed(2)}\n`;
+    csv += `Cancelled Returns,${summary.returnSummary?.cancelledReturns ?? 0}\n`;
     csv += '\n';
     
     // Hourly Sales Section
@@ -1860,7 +2746,7 @@ export class PosService {
 
     currentY += 25;
 
-    const summaryBoxHeight = 180;
+    const summaryBoxHeight = 230;
     doc.rect(margin, currentY, contentWidth, summaryBoxHeight)
       .stroke('#e5e7eb')
       .fill('#f9fafb');
@@ -1872,53 +2758,74 @@ export class PosService {
     doc.fontSize(10)
       .font('Helvetica')
       .fillColor('#6b7280')
-      .text('Total Sales:', margin + 10, summaryY)
+      .text('Gross Sales:', margin + 10, summaryY)
       .font('Helvetica-Bold')
       .fillColor('#1f2937')
-      .text(`$${summary.totalSales.toFixed(2)}`, margin + 10, summaryY + 15);
+      .text(`$${(summary.grossSales ?? summary.totalSales).toFixed(2)}`, margin + 10, summaryY + 15);
 
     doc.font('Helvetica')
       .fillColor('#6b7280')
-      .text('Transaction Count:', margin + 10, summaryY + 40)
+      .text('Net Sales:', margin + 10, summaryY + 40)
       .font('Helvetica-Bold')
       .fillColor('#1f2937')
-      .text(summary.transactionCount.toString(), margin + 10, summaryY + 55);
+      .text(`$${summary.totalSales.toFixed(2)}`, margin + 10, summaryY + 55);
 
     doc.font('Helvetica')
       .fillColor('#6b7280')
-      .text('Avg Transaction:', margin + 10, summaryY + 80)
+      .text('Processed Returns:', margin + 10, summaryY + 80)
       .font('Helvetica-Bold')
       .fillColor('#1f2937')
-      .text(`$${summary.averageTransactionValue.toFixed(2)}`, margin + 10, summaryY + 95);
+      .text(`$${(summary.returnSummary?.processedAmount ?? 0).toFixed(2)}`, margin + 10, summaryY + 95);
 
     doc.font('Helvetica')
       .fillColor('#6b7280')
-      .text('Unique Customers:', margin + 10, summaryY + 120)
+      .text('Pending Returns:', margin + 10, summaryY + 120)
       .font('Helvetica-Bold')
       .fillColor('#1f2937')
-      .text(summary.uniqueCustomers.toString(), margin + 10, summaryY + 135);
+      .text(`$${(summary.returnSummary?.pendingAmount ?? 0).toFixed(2)}`, margin + 10, summaryY + 135);
+
+    doc.font('Helvetica')
+      .fillColor('#6b7280')
+      .text('Unique Customers:', margin + 10, summaryY + 160)
+      .font('Helvetica-Bold')
+      .fillColor('#1f2937')
+      .text(summary.uniqueCustomers.toString(), margin + 10, summaryY + 175);
 
     // Right column
     doc.font('Helvetica')
       .fillColor('#6b7280')
-      .text('Gross Profit:', margin + colWidth + 30, summaryY)
+      .text('Net Transactions:', margin + colWidth + 30, summaryY)
       .font('Helvetica-Bold')
-      .fillColor('#059669')
-      .text(`$${summary.grossProfit.toFixed(2)}`, margin + colWidth + 30, summaryY + 15);
+      .fillColor('#1f2937')
+      .text(summary.transactionCount.toString(), margin + colWidth + 30, summaryY + 15);
 
     doc.font('Helvetica')
       .fillColor('#6b7280')
-      .text('Profit Margin:', margin + colWidth + 30, summaryY + 40)
+      .text('Avg Transaction:', margin + colWidth + 30, summaryY + 40)
       .font('Helvetica-Bold')
-      .fillColor('#059669')
-      .text(`${summary.grossProfitMargin.toFixed(2)}%`, margin + colWidth + 30, summaryY + 55);
+      .fillColor('#1f2937')
+      .text(`$${summary.averageTransactionValue.toFixed(2)}`, margin + colWidth + 30, summaryY + 55);
 
     doc.font('Helvetica')
       .fillColor('#6b7280')
-      .text('Net Profit:', margin + colWidth + 30, summaryY + 80)
+      .text('Gross Profit:', margin + colWidth + 30, summaryY + 80)
       .font('Helvetica-Bold')
       .fillColor('#059669')
-      .text(`$${summary.netProfit.toFixed(2)}`, margin + colWidth + 30, summaryY + 95);
+      .text(`$${summary.grossProfit.toFixed(2)}`, margin + colWidth + 30, summaryY + 95);
+
+    doc.font('Helvetica')
+      .fillColor('#6b7280')
+      .text('Profit Margin:', margin + colWidth + 30, summaryY + 120)
+      .font('Helvetica-Bold')
+      .fillColor('#059669')
+      .text(`${summary.grossProfitMargin.toFixed(2)}%`, margin + colWidth + 30, summaryY + 135);
+
+    doc.font('Helvetica')
+      .fillColor('#6b7280')
+      .text('Net Profit:', margin + colWidth + 30, summaryY + 160)
+      .font('Helvetica-Bold')
+      .fillColor('#059669')
+      .text(`$${summary.netProfit.toFixed(2)}`, margin + colWidth + 30, summaryY + 175);
 
     currentY += summaryBoxHeight + 20;
 
@@ -1942,8 +2849,10 @@ export class PosService {
         .fontSize(10)
         .font('Helvetica-Bold')
         .text('Method', margin + 10, currentY + 7)
-        .text('Amount', margin + contentWidth - 150, currentY + 7, { width: 70, align: 'right' })
-        .text('Count', margin + contentWidth - 70, currentY + 7, { width: 60, align: 'right' });
+        .text('Gross', margin + contentWidth - 220, currentY + 7, { width: 60, align: 'right' })
+        .text('Refunds', margin + contentWidth - 150, currentY + 7, { width: 60, align: 'right' })
+        .text('Net', margin + contentWidth - 90, currentY + 7, { width: 50, align: 'right' })
+        .text('Count', margin + contentWidth - 40, currentY + 7, { width: 30, align: 'right' });
 
       currentY += headerHeight;
 
@@ -1958,8 +2867,10 @@ export class PosService {
           .font('Helvetica')
           .fillColor('#1f2937')
           .text(pm.method, margin + 10, currentY + 5)
-          .text(`$${pm.totalAmount.toFixed(2)}`, margin + contentWidth - 150, currentY + 5, { width: 70, align: 'right' })
-          .text(pm.count.toString(), margin + contentWidth - 70, currentY + 5, { width: 60, align: 'right' });
+          .text(`$${pm.totalAmount.toFixed(2)}`, margin + contentWidth - 220, currentY + 5, { width: 60, align: 'right' })
+          .text(`$${(pm.refundAmount ?? 0).toFixed(2)}`, margin + contentWidth - 150, currentY + 5, { width: 60, align: 'right' })
+          .text(`$${(pm.netAmount ?? pm.totalAmount).toFixed(2)}`, margin + contentWidth - 90, currentY + 5, { width: 50, align: 'right' })
+          .text(pm.count.toString(), margin + contentWidth - 40, currentY + 5, { width: 30, align: 'right' });
 
         currentY += rowHeight;
       });
@@ -1971,6 +2882,47 @@ export class PosService {
         .stroke();
 
       currentY += 20;
+    }
+
+    if ((summary.returnSummary?.processedReturns ?? 0) > 0 || (summary.returnSummary?.pendingReturns ?? 0) > 0) {
+      if (currentY > pageHeight - 150) {
+        doc.addPage();
+        currentY = margin + 50;
+      }
+
+      doc.fontSize(14)
+        .font('Helvetica-Bold')
+        .fillColor('#1f2937')
+        .text('SALE RETURNS', margin, currentY);
+
+      currentY += 20;
+
+      doc.fontSize(10)
+        .font('Helvetica')
+        .fillColor('#6b7280')
+        .text('Processed Returns:', margin, currentY)
+        .font('Helvetica-Bold')
+        .fillColor('#1f2937')
+        .text(
+          `${summary.returnSummary?.processedReturns ?? 0} ($${(summary.returnSummary?.processedAmount ?? 0).toFixed(2)})`,
+          margin + 160,
+          currentY,
+        );
+
+      currentY += 18;
+
+      doc.font('Helvetica')
+        .fillColor('#6b7280')
+        .text('Pending Returns:', margin, currentY)
+        .font('Helvetica-Bold')
+        .fillColor('#1f2937')
+        .text(
+          `${summary.returnSummary?.pendingReturns ?? 0} ($${(summary.returnSummary?.pendingAmount ?? 0).toFixed(2)})`,
+          margin + 160,
+          currentY,
+        );
+
+      currentY += 25;
     }
 
     // Top Products Section

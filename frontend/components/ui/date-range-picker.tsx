@@ -1,6 +1,6 @@
 'use client';
 
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 import { CalendarIcon } from 'lucide-react';
 import { format } from 'date-fns';
 import { DateRange } from 'react-day-picker';
@@ -10,8 +10,8 @@ import { Calendar } from '@/components/ui/calendar';
 import { Popover, PopoverContent, PopoverTrigger } from '@/components/ui/popover';
 
 interface DatePickerWithRangeProps {
-  date?: { from: Date; to: Date };
-  onDateChange?: (date: { from: Date; to: Date } | undefined) => void;
+  date?: DateRange;
+  onDateChange?: (date: DateRange | undefined) => void;
   className?: string;
 }
 
@@ -20,14 +20,16 @@ export function DatePickerWithRange({
   onDateChange,
   className,
 }: DatePickerWithRangeProps) {
-  const [dateRange, setDateRange] = useState<DateRange | undefined>(
-    date ? { from: date.from, to: date.to } : undefined
-  );
+  const [dateRange, setDateRange] = useState<DateRange | undefined>(date);
+
+  useEffect(() => {
+    setDateRange(date);
+  }, [date]);
 
   const handleDateChange = (newDateRange: DateRange | undefined) => {
     setDateRange(newDateRange);
     if (onDateChange) {
-      onDateChange(newDateRange ? { from: newDateRange.from!, to: newDateRange.to! } : undefined);
+      onDateChange(newDateRange);
     }
   };
 
@@ -39,7 +41,7 @@ export function DatePickerWithRange({
             id="date"
             variant={'outline'}
             className={cn(
-              'w-[300px] justify-start text-left font-normal',
+              'w-full justify-start text-left font-normal',
               !dateRange && 'text-muted-foreground'
             )}
           >
