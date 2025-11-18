@@ -299,6 +299,7 @@ export const printInvoice = (invoiceData: InvoiceData, brandingName: string = 'M
         <div class="footer">
           <p>This is a DRAFT invoice and is not a final bill.</p>
           <p>Generated: ${new Date().toLocaleString()}</p>
+          <p style="margin-top: 10px; font-size: 9px; color: #9ca3af;">Developed by Malind Tech</p>
         </div>
       </body>
     </html>

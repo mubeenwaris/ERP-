@@ -6,6 +6,7 @@ import { formatCurrency, formatBalanceStatus } from '@/lib/currency';
 import { CartItem } from '@/hooks/pos/useCart';
 import { Customer } from '@/hooks/pos/useCustomers';
 import { Location } from '@/hooks/pos/useLocations';
+import { useBranding } from '@/hooks/useBranding';
 
 interface ReceiptPreviewModalProps {
   isOpen: boolean;
@@ -50,6 +51,9 @@ export default function ReceiptPreviewModal({
   onPrintReceipt,
   onGenerateReceipt
 }: ReceiptPreviewModalProps) {
+  const { data: branding } = useBranding();
+  const brandingName = branding?.name || 'Malind Tech';
+
   if (!isOpen) return null;
 
 
@@ -79,9 +83,8 @@ export default function ReceiptPreviewModal({
           <div className="space-y-6">
             {/* Company Header */}
             <div className="text-center border-b pb-4">
-              <h1 className="text-3xl font-bold text-gray-900">MALIND TECH</h1>
+              <h1 className="text-3xl font-bold text-gray-900">{brandingName.toUpperCase()}</h1>
               <p className="text-gray-600">Inventory Management System</p>
-              <p className="text-sm text-gray-500">123 Business Street, Tech City</p>
             </div>
 
             {/* Sale Info */}
@@ -236,6 +239,13 @@ export default function ReceiptPreviewModal({
                   Notes: {saleNotes}
                 </p>
               )}
+            </div>
+
+            {/* Developer Credit Footer */}
+            <div className="border-t pt-4 mt-4">
+              <p className="text-xs text-center text-gray-400">
+                Developed by Malind Tech
+              </p>
             </div>
           </div>
         </div>

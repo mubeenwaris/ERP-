@@ -5,7 +5,7 @@ import { EmailReceiptDto } from './dto/email-receipt.dto';
 import { JwtAuthGuard } from '../auth/guards/jwt-auth.guard';
 import { Response } from 'express';
 import { readFileSync } from 'fs';
-import { TenantClient } from '../common/decorators/tenant-client.decorator';
+import { TenantClient, TenantId } from '../common/decorators/tenant-client.decorator';
 import { PrismaClient } from '@prisma/client';
 
 @ApiTags('Receipts')
@@ -22,14 +22,15 @@ export class ReceiptsController {
   @ApiResponse({ status: 404, description: 'Sale not found' })
   async generateReceipt(
     @TenantClient() tenantClient: PrismaClient,
+    @TenantId() tenantId: string,
     @Param('saleId') saleId: string,
     @Query('format') format: 'PDF' | 'THERMAL' = 'PDF',
     @Request() req,
   ) {
     if (format === 'THERMAL') {
-      return this.receiptsService.generateThermal(tenantClient, saleId, req.user.id);
+      return this.receiptsService.generateThermal(tenantClient, tenantId, saleId, req.user.id);
     } else {
-      return this.receiptsService.generatePDF(tenantClient, saleId, req.user.id);
+      return this.receiptsService.generatePDF(tenantClient, tenantId, saleId, req.user.id);
     }
   }
 
@@ -63,11 +64,12 @@ export class ReceiptsController {
   @ApiResponse({ status: 404, description: 'Sale not found' })
   async emailReceipt(
     @TenantClient() tenantClient: PrismaClient,
+    @TenantId() tenantId: string,
     @Param('saleId') saleId: string,
     @Body() emailReceiptDto: EmailReceiptDto,
     @Request() req,
   ) {
-    return this.receiptsService.emailReceipt(tenantClient, saleId, emailReceiptDto, req.user.id);
+    return this.receiptsService.emailReceipt(tenantClient, tenantId, saleId, emailReceiptDto, req.user.id);
   }
 
   @Get('sale/:saleId')
@@ -88,8 +90,9 @@ export class ReceiptsController {
   @ApiResponse({ status: 400, description: 'Only thermal receipts can be retrieved as text' })
   async getThermalReceipt(
     @TenantClient() tenantClient: PrismaClient,
+    @TenantId() tenantId: string,
     @Param('receiptId') receiptId: string,
   ) {
-    return this.receiptsService.getThermalReceipt(tenantClient, receiptId);
+    return this.receiptsService.getThermalReceipt(tenantClient, tenantId, receiptId);
   }
 }

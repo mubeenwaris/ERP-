@@ -15,7 +15,7 @@ import {
   CancelSaleReturnDto,
 } from './dto/create-sale-return.dto';
 import { JwtAuthGuard } from '../auth/guards/jwt-auth.guard';
-import { TenantClient } from '../common/decorators/tenant-client.decorator';
+import { TenantClient, TenantId } from '../common/decorators/tenant-client.decorator';
 import { PrismaClient } from '@prisma/client';
 import { PermissionsGuard } from '../users/guards/permissions.guard';
 import { RequirePermission } from '../users/decorators/permissions.decorator';
@@ -102,11 +102,12 @@ export class PosController {
   @ApiResponse({ status: 200, description: 'PDF export generated successfully' })
   async exportDailySalesPdf(
     @TenantClient() tenantClient: PrismaClient,
+    @TenantId() tenantId: string,
     @Query('locationId') locationId?: string,
     @Query('date') date?: string,
     @Res() res?: Response,
   ) {
-    const pdfBuffer = await this.posService.exportDailySalesToPdf(tenantClient, date, locationId);
+    const pdfBuffer = await this.posService.exportDailySalesToPdf(tenantClient, tenantId, date, locationId);
     
     if (res) {
       res.setHeader('Content-Type', 'application/pdf');

@@ -6,9 +6,10 @@ import { AuditModule } from '../audit/audit.module';
 import { CustomersModule } from '../customers/customers.module';
 import { CashInHandModule } from '../cash-in-hand/cash-in-hand.module';
 import { UsersModule } from '../users/users.module';
+import { MasterPrismaModule } from '../master-prisma/master-prisma.module';
 
 @Module({
-  imports: [StockTransactionsModule, AuditModule, CustomersModule, CashInHandModule, UsersModule],
+  imports: [StockTransactionsModule, AuditModule, CustomersModule, CashInHandModule, UsersModule, MasterPrismaModule],
   controllers: [PosController],
   providers: [PosService],
   exports: [PosService],

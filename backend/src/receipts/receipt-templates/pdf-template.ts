@@ -16,14 +16,16 @@ export class PDFReceiptTemplate {
   private margin: number;
   private contentWidth: number;
   private currentY: number;
+  private brandingName: string;
 
-  constructor() {
+  constructor(brandingName: string = 'Malind Tech') {
+    this.brandingName = brandingName;
     this.doc = new PDFDocument({ 
       size: 'A4', 
       margin: 40,
       info: {
         Title: 'Sales Receipt',
-        Author: 'Malind Tech',
+        Author: brandingName,
         Subject: 'Sales Receipt',
       }
     });
@@ -58,7 +60,7 @@ export class PDFReceiptTemplate {
     this.doc
       .fontSize(28)
       .font('Helvetica-Bold')
-      .text('MALIND TECH', this.margin + 20, this.currentY + 15, {
+      .text(this.brandingName.toUpperCase(), this.margin + 20, this.currentY + 15, {
         width: this.contentWidth - 40,
         align: 'center',
       });
@@ -579,6 +581,18 @@ export class PDFReceiptTemplate {
         hour: '2-digit',
         minute: '2-digit',
       })}`, this.margin, this.currentY, {
+        width: this.contentWidth,
+        align: 'center',
+      });
+
+    this.currentY += 15;
+
+    // Developer credit
+    this.doc
+      .fontSize(8)
+      .font('Helvetica')
+      .fillColor('#9ca3af')
+      .text('Developed by Malind Tech', this.margin, this.currentY, {
         width: this.contentWidth,
         align: 'center',
       });

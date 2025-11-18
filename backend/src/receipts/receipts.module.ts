@@ -2,9 +2,10 @@ import { Module } from '@nestjs/common';
 import { ReceiptsService } from './receipts.service';
 import { ReceiptsController } from './receipts.controller';
 import { PosModule } from '../pos/pos.module';
+import { MasterPrismaModule } from '../master-prisma/master-prisma.module';
 
 @Module({
-  imports: [PosModule],
+  imports: [PosModule, MasterPrismaModule],
   controllers: [ReceiptsController],
   providers: [ReceiptsService],
   exports: [ReceiptsService],

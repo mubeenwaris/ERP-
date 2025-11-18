@@ -18,6 +18,7 @@ import {
   ProcessSaleReturnDto,
   CancelSaleReturnDto,
 } from './dto/create-sale-return.dto';
+import { MasterPrismaService } from '../master-prisma/master-prisma.service';
 
 const DEFAULT_TRANSACTION_TIMEOUT_MS = 20000;
 
@@ -27,7 +28,20 @@ export class PosService {
     private stockTransactionsService: StockTransactionsService,
     private auditService: AuditService,
     private cashInHandService: CashInHandService,
+    private masterPrisma: MasterPrismaService,
   ) {}
+
+  private async getBrandingName(tenantId: string): Promise<string> {
+    try {
+      const tenant = await this.masterPrisma.tenant.findUnique({
+        where: { id: tenantId },
+        select: { brandingName: true, name: true },
+      });
+      return tenant?.brandingName?.trim() || tenant?.name || 'Malind Tech';
+    } catch (error) {
+      return 'Malind Tech';
+    }
+  }
 
   private getPrisma(tenantClient?: PrismaClient | Prisma.TransactionClient): PrismaClient | Prisma.TransactionClient {
     if (!tenantClient) {
@@ -2674,12 +2688,13 @@ export class PosService {
     return csv;
   }
 
-  async exportDailySalesToPdf(tenantClient: PrismaClient, date?: string, locationId?: string): Promise<Buffer> {
+  async exportDailySalesToPdf(tenantClient: PrismaClient, tenantId: string, date?: string, locationId?: string): Promise<Buffer> {
     const prisma = this.getPrisma(tenantClient);
     const summary = await this.getDailySummary(tenantClient, locationId, date);
     const hourlyData = await this.getHourlySalesReport(tenantClient, date, locationId);
     const salesByUser = await this.getSalesByUserReport(tenantClient, date, date, locationId);
     const topProducts = await this.getTopProductsReport(tenantClient, date, date, 20);
+    const brandingName = await this.getBrandingName(tenantId);
     
     // Create PDF document
     const doc = new PDFDocument({ 
@@ -2687,7 +2702,7 @@ export class PosService {
       margin: 50,
       info: {
         Title: 'Daily Sales Report',
-        Author: 'Malind Tech',
+        Author: brandingName,
         Subject: 'Daily Sales Report',
       }
     });
@@ -2713,7 +2728,7 @@ export class PosService {
     doc.fontSize(12)
       .font('Helvetica')
       .fillColor('#e0e7ff')
-      .text('Malind Tech - Inventory Management System', margin + 20, currentY + 45, {
+      .text(`${brandingName} - Inventory Management System`, margin + 20, currentY + 45, {
         width: contentWidth - 40,
         align: 'center',
       });
@@ -3081,6 +3096,17 @@ export class PosService {
         hour: '2-digit',
         minute: '2-digit',
       })}`, margin, currentY, {
+        width: contentWidth,
+        align: 'center',
+      });
+
+    currentY += 15;
+
+    // Developer credit
+    doc.fontSize(8)
+      .font('Helvetica')
+      .fillColor('#9ca3af')
+      .text('Developed by Malind Tech', margin, currentY, {
         width: contentWidth,
         align: 'center',
       });

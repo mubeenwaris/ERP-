@@ -11,15 +11,12 @@ export class ThermalReceiptTemplate {
   private readonly lineWidth = 32; // 58mm thermal printer width
   private readonly separator = '-'.repeat(this.lineWidth);
 
-  generateReceipt(sale: SaleWithRelations): string {
+  generateReceipt(sale: SaleWithRelations, brandingName: string = 'Malind Tech'): string {
     const lines: string[] = [];
 
     // Header
-    lines.push(this.centerText('MALIND TECH'));
+    lines.push(this.centerText(brandingName.toUpperCase()));
     lines.push(this.centerText('Inventory Management'));
-    lines.push(this.centerText('123 Business Street'));
-    lines.push(this.centerText('Tech City, TC 12345'));
-    lines.push(this.centerText('Phone: +1 (555) 123-4567'));
     lines.push('');
     lines.push(this.separator);
 
@@ -108,6 +105,9 @@ export class ThermalReceiptTemplate {
     lines.push(this.centerText('This is a computer-generated receipt.'));
     lines.push('');
     lines.push(this.centerText(`Generated: ${new Date().toLocaleString()}`));
+    lines.push('');
+    lines.push(this.separator);
+    lines.push(this.centerText('Developed by Malind Tech'));
     lines.push('');
     lines.push(this.centerText('---'));
     lines.push(''); // Extra line for cutting

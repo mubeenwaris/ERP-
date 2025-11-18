@@ -330,12 +330,17 @@ export const generateInvoicePDF = (invoiceData: InvoiceData, brandingName: strin
     }
 
     // Footer
-    yPosition = pageHeight - 20;
+    yPosition = pageHeight - 30;
     pdf.setFontSize(8);
     pdf.setFont('helvetica', 'italic');
     pdf.setTextColor(100, 100, 100);
     pdf.text('This is a DRAFT invoice and is not a final bill.', 20, yPosition);
     pdf.text(`Generated: ${new Date().toLocaleString()}`, pageWidth - 20, yPosition, { align: 'right' });
+    yPosition += 10;
+    pdf.setFontSize(7);
+    pdf.setFont('helvetica', 'normal');
+    pdf.setTextColor(156, 163, 175);
+    pdf.text('Developed by Malind Tech', pageWidth / 2, yPosition, { align: 'center' });
 
     // Save PDF
     const fileName = `invoice-${invoiceData.invoiceNumber}-${Date.now()}.pdf`;
