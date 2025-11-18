@@ -218,9 +218,10 @@ export default function POSLayout({
   };
 
   const performSearch = async (searchTerm: string) => {
-    if (!selectedLocation || searchTerm.length < 2) {
+    if (!selectedLocation || searchTerm.trim().length < 2) {
       setSearchResults([]);
       setShowSearchDropdown(false);
+      setSelectedSearchIndex(-1);
       return;
     }
 
@@ -240,11 +241,18 @@ export default function POSLayout({
       });
       
       setSearchResults(productsWithStock);
-      setShowSearchDropdown(productsWithStock.length > 0);
+      if (productsWithStock.length > 0) {
+        setShowSearchDropdown(true);
+        setSelectedSearchIndex(0);
+      } else {
+        setShowSearchDropdown(false);
+        setSelectedSearchIndex(-1);
+      }
     } catch (error) {
       console.error('Error searching products:', error);
       setSearchResults([]);
       setShowSearchDropdown(false);
+      setSelectedSearchIndex(-1);
     } finally {
       setSearchLoading(false);
     }
@@ -288,9 +296,17 @@ export default function POSLayout({
         break;
       case 'Enter':
         e.preventDefault();
-        if (selectedSearchIndex >= 0 && selectedSearchIndex < searchResults.length) {
-          handleProductSelect(searchResults[selectedSearchIndex]);
+        if (searchResults.length === 0) {
+          return;
         }
+        let targetIndex = selectedSearchIndex;
+        if (targetIndex < 0) {
+          targetIndex = 0;
+        } else if (targetIndex >= searchResults.length) {
+          targetIndex = searchResults.length - 1;
+        }
+        setSelectedSearchIndex(targetIndex);
+        handleProductSelect(searchResults[targetIndex]);
         break;
       case 'Escape':
         setShowSearchDropdown(false);
