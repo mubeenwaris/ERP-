@@ -9,6 +9,7 @@ import { Textarea } from '@/components/ui/textarea';
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select';
 import { ScrollArea } from '@/components/ui/scroll-area';
 import { AlertCircle } from 'lucide-react';
+import { formatCurrency } from '@/lib/currency';
 
 interface RefundModalProps {
   isOpen: boolean;
@@ -69,13 +70,6 @@ export default function RefundModal({
       });
     }
   }, [refundType, sale.totalAmount]);
-
-  const formatCurrency = (amount: number) => {
-    return new Intl.NumberFormat('en-US', {
-      style: 'currency',
-      currency: 'USD',
-    }).format(amount);
-  };
 
   const roundToTwoDecimals = (value: number): number => {
     return Math.round(value * 100) / 100;

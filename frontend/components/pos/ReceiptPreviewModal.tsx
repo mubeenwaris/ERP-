@@ -2,6 +2,7 @@
 
 import { X, FileText } from 'lucide-react';
 import { Button } from '@/components/ui/button';
+import { formatCurrency, formatBalanceStatus } from '@/lib/currency';
 import { CartItem } from '@/hooks/pos/useCart';
 import { Customer } from '@/hooks/pos/useCustomers';
 import { Location } from '@/hooks/pos/useLocations';
@@ -51,25 +52,6 @@ export default function ReceiptPreviewModal({
 }: ReceiptPreviewModalProps) {
   if (!isOpen) return null;
 
-  const formatCurrency = (value: number | undefined | null) => {
-    if (value === undefined || value === null || isNaN(value)) {
-      return '$0.00';
-    }
-    return `$${value.toFixed(2)}`;
-  };
-
-  const formatBalanceStatus = (value: number | undefined | null) => {
-    if (value === undefined || value === null || isNaN(value)) {
-      return '$0.00';
-    }
-    if (value > 0) {
-      return `${formatCurrency(value)} (Owes)`;
-    }
-    if (value < 0) {
-      return `${formatCurrency(Math.abs(value))} (Credit)`;
-    }
-    return '$0.00 (Settled)';
-  };
 
   return (
     <div className="fixed inset-0 bg-black bg-opacity-50 flex items-center justify-center z-50 p-4">
@@ -175,8 +157,8 @@ export default function ReceiptPreviewModal({
                       <tr key={item.id} className="border-b">
                         <td className="py-2 text-gray-900">{item.itemName}</td>
                         <td className="text-center py-2 text-gray-900">{item.quantity}</td>
-                        <td className="text-right py-2 text-gray-900">${item.unitPrice.toFixed(2)}</td>
-                        <td className="text-right py-2 text-gray-900">${item.lineTotal.toFixed(2)}</td>
+                        <td className="text-right py-2 text-gray-900">Rs. {item.unitPrice.toFixed(2)}</td>
+                        <td className="text-right py-2 text-gray-900">Rs. {item.lineTotal.toFixed(2)}</td>
                       </tr>
                     )) : (
                       <tr>
@@ -194,30 +176,30 @@ export default function ReceiptPreviewModal({
             <div className="border-t pt-4">
               <div className="flex justify-between text-sm mb-1">
                 <span className="text-gray-900">Subtotal:</span>
-                <span className="text-gray-900">${receiptTotals?.subtotal?.toFixed(2) || '0.00'}</span>
+                <span className="text-gray-900">Rs. {receiptTotals?.subtotal?.toFixed(2) || '0.00'}</span>
               </div>
               {receiptTotals?.discount?.amount && receiptTotals.discount.amount > 0 && (
                 <div className="flex justify-between text-sm mb-1">
                   <span className="text-gray-900">Discount:</span>
-                  <span className="text-gray-900">-${receiptTotals.discount.amount.toFixed(2)}</span>
+                  <span className="text-gray-900">-Rs. {receiptTotals.discount.amount.toFixed(2)}</span>
                 </div>
               )}
               <div className="flex justify-between text-sm mb-1">
                 <span className="text-gray-900">Tax ({receiptTotals?.taxRate || 0}%):</span>
-                <span className="text-gray-900">${receiptTotals?.taxAmount?.toFixed(2) || '0.00'}</span>
+                <span className="text-gray-900">Rs. {receiptTotals?.taxAmount?.toFixed(2) || '0.00'}</span>
               </div>
               <div className="flex justify-between font-semibold text-lg border-t pt-2">
                 <span className="text-gray-900">Total:</span>
-                <span className="text-gray-900">${receiptTotals?.totalAmount?.toFixed(2) || '0.00'}</span>
+                <span className="text-gray-900">Rs. {receiptTotals?.totalAmount?.toFixed(2) || '0.00'}</span>
               </div>
               <div className="flex justify-between text-sm mt-2">
                 <span className="text-gray-900">Amount Paid:</span>
-                <span className="text-gray-900">${receiptTotals?.amountPaid?.toFixed(2) || '0.00'}</span>
+                <span className="text-gray-900">Rs. {receiptTotals?.amountPaid?.toFixed(2) || '0.00'}</span>
               </div>
               {receiptTotals?.changeGiven && receiptTotals.changeGiven > 0 && (
                 <div className="flex justify-between text-sm">
                   <span className="text-gray-900">Change:</span>
-                  <span className="text-gray-900">${receiptTotals.changeGiven.toFixed(2)}</span>
+                  <span className="text-gray-900">Rs. {receiptTotals.changeGiven.toFixed(2)}</span>
                 </div>
               )}
               {receiptTotals?.projectedCustomerBalance !== undefined && (

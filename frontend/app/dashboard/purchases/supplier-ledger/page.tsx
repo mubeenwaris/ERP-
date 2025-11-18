@@ -273,20 +273,20 @@ export default function SupplierLedgerPage() {
                   <div className="space-y-2 text-sm">
                     <div className="flex justify-between">
                       <span className="text-gray-400">Total Purchases:</span>
-                      <span className="text-white">${ledger.summary.totalPurchases.toFixed(2)}</span>
+                      <span className="text-white">Rs. {ledger.summary.totalPurchases.toFixed(2)}</span>
                     </div>
                     <div className="flex justify-between">
                       <span className="text-gray-400">Total Paid:</span>
-                      <span className="text-white">${ledger.summary.totalPaid.toFixed(2)}</span>
+                      <span className="text-white">Rs. {ledger.summary.totalPaid.toFixed(2)}</span>
                     </div>
                     <div className="flex justify-between">
                       <span className="text-gray-400">Total Returns:</span>
-                      <span className="text-white">${ledger.summary.totalReturns.toFixed(2)}</span>
+                      <span className="text-white">Rs. {ledger.summary.totalReturns.toFixed(2)}</span>
                     </div>
                     <div className="flex justify-between border-t pt-2">
                       <span className="text-gray-400 font-semibold">Current Balance:</span>
                       <span className={`font-semibold ${ledger.summary.currentBalance >= 0 ? 'text-red-400' : 'text-green-400'}`}>
-                        ${ledger.summary.currentBalance.toFixed(2)}
+                        Rs. {ledger.summary.currentBalance.toFixed(2)}
                       </span>
                     </div>
                   </div>
@@ -304,7 +304,7 @@ export default function SupplierLedgerPage() {
                   <div className="ml-4">
                     <p className="text-sm font-medium text-blue-100">Total Purchases</p>
                     <p className="text-2xl font-semibold text-white">
-                      ${ledger.summary.totalPurchases.toFixed(2)}
+                      Rs. {ledger.summary.totalPurchases.toFixed(2)}
                     </p>
                   </div>
                 </div>
@@ -318,7 +318,7 @@ export default function SupplierLedgerPage() {
                   <div className="ml-4">
                     <p className="text-sm font-medium text-green-100">Total Paid</p>
                     <p className="text-2xl font-semibold text-white">
-                      ${ledger.summary.totalPaid.toFixed(2)}
+                      Rs. {ledger.summary.totalPaid.toFixed(2)}
                     </p>
                   </div>
                 </div>
@@ -332,7 +332,7 @@ export default function SupplierLedgerPage() {
                   <div className="ml-4">
                     <p className="text-sm font-medium text-orange-100">Total Returns</p>
                     <p className="text-2xl font-semibold text-white">
-                      ${ledger.summary.totalReturns.toFixed(2)}
+                      Rs. {ledger.summary.totalReturns.toFixed(2)}
                     </p>
                   </div>
                 </div>
@@ -346,7 +346,7 @@ export default function SupplierLedgerPage() {
                   <div className="ml-4">
                     <p className="text-sm font-medium text-white/80">Current Balance</p>
                     <p className="text-2xl font-semibold text-white">
-                      ${ledger.summary.currentBalance.toFixed(2)}
+                      Rs. {ledger.summary.currentBalance.toFixed(2)}
                     </p>
                   </div>
                 </div>
@@ -399,7 +399,7 @@ export default function SupplierLedgerPage() {
                         <TableCell className="text-right">
                           {entry.debit > 0 ? (
                             <span className="text-red-400 font-semibold">
-                              ${entry.debit.toFixed(2)}
+                              Rs. {entry.debit.toFixed(2)}
                             </span>
                           ) : (
                             <span className="text-gray-500">-</span>
@@ -408,7 +408,7 @@ export default function SupplierLedgerPage() {
                         <TableCell className="text-right">
                           {entry.credit > 0 ? (
                             <span className="text-green-400 font-semibold">
-                              ${entry.credit.toFixed(2)}
+                              Rs. {entry.credit.toFixed(2)}
                             </span>
                           ) : (
                             <span className="text-gray-500">-</span>
@@ -416,7 +416,7 @@ export default function SupplierLedgerPage() {
                         </TableCell>
                         <TableCell className="text-right">
                           <span className={`font-semibold ${entry.balance >= 0 ? 'text-red-400' : 'text-green-400'}`}>
-                            ${entry.balance.toFixed(2)}
+                            Rs. {entry.balance.toFixed(2)}
                           </span>
                         </TableCell>
                       </TableRow>

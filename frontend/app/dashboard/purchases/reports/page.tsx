@@ -99,9 +99,9 @@ export default function PurchaseReportsPage() {
       (value: number | string | null | undefined) => {
         const numericValue = Number(value ?? 0)
         if (!Number.isFinite(numericValue)) {
-          return '$0.00'
+          return 'Rs. 0.00'
         }
-        return numericValue.toLocaleString('en-US', { style: 'currency', currency: 'USD' })
+        return `Rs. ${numericValue.toFixed(2)}`
       },
     []
   )

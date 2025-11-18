@@ -235,7 +235,7 @@ export class SupplierLedgerService {
   async exportToPdf(tenantClient: PrismaClient, supplierId: string, queryDto: LedgerQueryDto): Promise<Buffer> {
     // This is a placeholder - you would implement actual PDF generation here
     const ledger = await this.getSupplierLedger(tenantClient, supplierId, queryDto);
-    const content = `Supplier Ledger - ${ledger.supplier.name}\n\nTotal Purchases: $${ledger.summary.totalPurchases.toFixed(2)}\nTotal Paid: $${ledger.summary.totalPaid.toFixed(2)}\nCurrent Balance: $${ledger.summary.currentBalance.toFixed(2)}\n`;
+    const content = `Supplier Ledger - ${ledger.supplier.name}\n\nTotal Purchases: Rs. ${ledger.summary.totalPurchases.toFixed(2)}\nTotal Paid: Rs. ${ledger.summary.totalPaid.toFixed(2)}\nCurrent Balance: Rs. ${ledger.summary.currentBalance.toFixed(2)}\n`;
     return Buffer.from(content, 'utf-8');
   }
 }

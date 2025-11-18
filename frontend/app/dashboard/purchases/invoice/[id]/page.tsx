@@ -282,9 +282,9 @@ export default function PurchaseInvoicePage() {
                     <TableCell className="text-gray-700">
                       {item.quantity} {item.product.uom.symbol}
                     </TableCell>
-                    <TableCell className="text-gray-700">${Number(item.costPrice || 0).toFixed(2)}</TableCell>
-                    <TableCell className="text-gray-700">${Number(item.retailPrice || 0).toFixed(2)}</TableCell>
-                    <TableCell className="text-gray-700 font-semibold">${Number(item.totalPrice || 0).toFixed(2)}</TableCell>
+                    <TableCell className="text-gray-700">Rs. {Number(item.costPrice || 0).toFixed(2)}</TableCell>
+                    <TableCell className="text-gray-700">Rs. {Number(item.retailPrice || 0).toFixed(2)}</TableCell>
+                    <TableCell className="text-gray-700 font-semibold">Rs. {Number(item.totalPrice || 0).toFixed(2)}</TableCell>
                   </TableRow>
                 ))}
               </TableBody>
@@ -308,36 +308,36 @@ export default function PurchaseInvoicePage() {
               <div className="space-y-2">
                 <div className="flex justify-between">
                   <span className="text-gray-700">Subtotal:</span>
-                  <span className="text-gray-700">${Number(subtotal || 0).toFixed(2)}</span>
+                  <span className="text-gray-700">Rs. {Number(subtotal || 0).toFixed(2)}</span>
                 </div>
                 {tax > 0 && (
                   <div className="flex justify-between">
                     <span className="text-gray-700">Tax:</span>
-                    <span className="text-gray-700">${Number(tax || 0).toFixed(2)}</span>
+                    <span className="text-gray-700">Rs. {Number(tax || 0).toFixed(2)}</span>
                   </div>
                 )}
                 {discount > 0 && (
                   <div className="flex justify-between">
                     <span className="text-gray-700">Discount:</span>
-                    <span className="text-gray-700">-${Number(discount || 0).toFixed(2)}</span>
+                    <span className="text-gray-700">-Rs. {Number(discount || 0).toFixed(2)}</span>
                   </div>
                 )}
                 <div className="border-t pt-2">
                   <div className="flex justify-between">
                     <span className="text-lg font-semibold text-gray-800">Total:</span>
-                    <span className="text-lg font-semibold text-gray-800">${Number(total || 0).toFixed(2)}</span>
+                    <span className="text-lg font-semibold text-gray-800">Rs. {Number(total || 0).toFixed(2)}</span>
                   </div>
                 </div>
                 {purchase.amountPaid > 0 && (
                   <div className="flex justify-between">
                     <span className="text-gray-700">Amount Paid:</span>
-                    <span className="text-gray-700">${Number(purchase.amountPaid || 0).toFixed(2)}</span>
+                    <span className="text-gray-700">Rs. {Number(purchase.amountPaid || 0).toFixed(2)}</span>
                   </div>
                 )}
                 {purchase.amountPaid > 0 && (
                   <div className="flex justify-between">
                     <span className="text-gray-700">Balance Due:</span>
-                    <span className="text-gray-700">${Number((total - purchase.amountPaid) || 0).toFixed(2)}</span>
+                    <span className="text-gray-700">Rs. {Number((total - purchase.amountPaid) || 0).toFixed(2)}</span>
                   </div>
                 )}
               </div>

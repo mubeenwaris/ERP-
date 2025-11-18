@@ -17,6 +17,7 @@ import { Separator } from '@/components/ui/separator';
 import { ScrollArea } from '@/components/ui/scroll-area';
 import { cn } from '@/lib/utils';
 import { apiClient } from '@/lib/api-client';
+import { formatCurrency } from '@/lib/currency';
 import { useRouter } from 'next/navigation';
 
 interface Customer {
@@ -237,12 +238,6 @@ export default function CustomersPage() {
     await loadCustomerStats(customer.id);
   };
 
-  const formatCurrency = (amount: number) => {
-    return new Intl.NumberFormat('en-US', {
-      style: 'currency',
-      currency: 'USD',
-    }).format(amount);
-  };
 
   const formatDate = (dateString: string) => {
     return new Date(dateString).toLocaleDateString();

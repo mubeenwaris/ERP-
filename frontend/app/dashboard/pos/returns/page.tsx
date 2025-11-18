@@ -61,10 +61,7 @@ import {
   XCircle,
 } from 'lucide-react'
 
-const currency = new Intl.NumberFormat('en-US', {
-  style: 'currency',
-  currency: 'USD',
-})
+import { formatCurrency } from '@/lib/currency';
 
 const PAYMENT_METHODS: PaymentMethod[] = ['CASH', 'CARD', 'MOBILE_PAYMENT', 'BANK_TRANSFER', 'CHEQUE', 'OTHER', 'CREDIT']
 
@@ -240,7 +237,7 @@ export default function SaleReturnsPage() {
               <DollarSign className="h-8 w-8 text-white" />
               <div className="ml-4">
                 <p className="text-sm font-medium text-emerald-100">Refund Value</p>
-                <p className="text-2xl font-semibold text-white">{currency.format(summary.totalRefunded)}</p>
+                <p className="text-2xl font-semibold text-white">{formatCurrency(summary.totalRefunded)}</p>
               </div>
             </div>
           </CardContent>
@@ -410,7 +407,7 @@ export default function SaleReturnsPage() {
                         )}
                       </TableCell>
                       <TableCell className="font-semibold text-white">
-                        {currency.format(Number(saleReturn.totalAmount || 0))}
+                        {formatCurrency(Number(saleReturn.totalAmount || 0))}
                       </TableCell>
                       <TableCell>
                         <ReturnStatusBadge status={saleReturn.status} />

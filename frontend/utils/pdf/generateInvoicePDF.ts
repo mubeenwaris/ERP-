@@ -1,4 +1,5 @@
 import jsPDF from 'jspdf';
+import { formatCurrency, formatBalanceStatus } from '@/lib/currency';
 import { InvoiceData } from '@/types/pos';
 
 export const generateInvoicePDF = (invoiceData: InvoiceData, brandingName: string = 'Malind Tech') => {
@@ -45,11 +46,6 @@ export const generateInvoicePDF = (invoiceData: InvoiceData, brandingName: strin
       pdf.rect(x, y, width, height, 'FD');
     };
 
-    // Format currency
-    const formatCurrency = (amount: number) => {
-      return `$${amount.toFixed(2)}`;
-    };
-
     // Format date
     const formatDate = (date: Date) => {
       return date.toLocaleDateString('en-US', { 
@@ -62,13 +58,7 @@ export const generateInvoicePDF = (invoiceData: InvoiceData, brandingName: strin
     };
 
     const formatBalance = (value: number) => {
-      if (value > 0) {
-        return `${formatCurrency(value)} (Owes)`;
-      }
-      if (value < 0) {
-        return `${formatCurrency(Math.abs(value))} (Credit)`;
-      }
-      return '$0.00 (Settled)';
+      return formatBalanceStatus(value);
     };
 
     // Header with DRAFT watermark

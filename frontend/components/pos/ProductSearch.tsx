@@ -77,7 +77,7 @@ export default function ProductSearch({
                         </div>
                         <div className="text-right">
                           <div className="font-semibold text-green-600">
-                            ${Number(product.sellingPrice || 0).toFixed(2)}
+                            Rs. {Number(product.sellingPrice || 0).toFixed(2)}
                           </div>
                           <div className="text-sm text-gray-500">Stock: {stock}</div>
                         </div>

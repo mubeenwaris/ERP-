@@ -168,7 +168,7 @@ export default function SubscriptionsPage() {
                         </TableCell>
                         <TableCell>
                           <div className="font-medium text-white">
-                            ${Number(subscription.amount).toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}
+                            Rs. {Number(subscription.amount).toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}
                           </div>
                           <div className="text-sm text-gray-400">{subscription.currency}</div>
                         </TableCell>

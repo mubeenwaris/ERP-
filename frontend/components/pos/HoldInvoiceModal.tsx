@@ -98,7 +98,7 @@ export default function HoldInvoiceModal({
             </div>
             <div className="flex justify-between items-center pt-2 border-t border-gray-300 dark:border-gray-600">
               <span className="text-gray-700 dark:text-gray-300 font-semibold">Total Amount:</span>
-              <span className="font-bold text-lg text-green-600 dark:text-green-400">${displayTotal.toFixed(2)}</span>
+              <span className="font-bold text-lg text-green-600 dark:text-green-400">Rs. {displayTotal.toFixed(2)}</span>
             </div>
           </div>
         </div>

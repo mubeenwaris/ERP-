@@ -1141,7 +1141,7 @@ export default function POSPage(): JSX.Element {
                                     <div className="text-sm text-gray-500">SKU: {product.sku}</div>
                                   </div>
                                   <div className="text-right">
-                                    <div className="font-semibold text-green-600">${Number(product.sellingPrice || 0).toFixed(2)}</div>
+                                    <div className="font-semibold text-green-600">Rs. {Number(product.sellingPrice || 0).toFixed(2)}</div>
                                     <div className="text-sm text-gray-500">Stock: {stock}</div>
                                   </div>
                                 </div>
@@ -1233,7 +1233,7 @@ export default function POSPage(): JSX.Element {
                             {product.name}
                           </td>
                           <td className={`py-2 px-3 text-right text-xs border-r border-gray-200 ${isZeroStock ? 'text-red-600' : 'text-gray-900'}`}>
-                            ${Number(product.sellingPrice || 0).toFixed(2)}
+                            Rs. {Number(product.sellingPrice || 0).toFixed(2)}
                           </td>
                           <td className={`py-2 px-3 text-right text-xs font-semibold border-r border-gray-200 ${isZeroStock ? 'text-red-600' : 'text-gray-900'}`}>
                             {stockQuantity}
@@ -1485,10 +1485,10 @@ export default function POSPage(): JSX.Element {
                               </Button>
                             </div>
                           </td>
-                          <td className="py-2 px-2 text-right text-xs text-gray-900 border-r border-gray-200">${item.unitPrice.toFixed(2)}</td>
-                          <td className="py-2 px-2 text-right text-xs text-gray-900 border-r border-gray-200">${item.itemDiscountAmount.toFixed(2)}</td>
-                          <td className="py-2 px-2 text-right text-xs text-gray-900 border-r border-gray-200">${item.unitPrice.toFixed(2)}</td>
-                          <td className="py-2 px-2 text-right text-xs text-gray-900 border-r border-gray-200 font-semibold">${item.lineTotal.toFixed(2)}</td>
+                          <td className="py-2 px-2 text-right text-xs text-gray-900 border-r border-gray-200">Rs. {item.unitPrice.toFixed(2)}</td>
+                          <td className="py-2 px-2 text-right text-xs text-gray-900 border-r border-gray-200">Rs. {item.itemDiscountAmount.toFixed(2)}</td>
+                          <td className="py-2 px-2 text-right text-xs text-gray-900 border-r border-gray-200">Rs. {item.unitPrice.toFixed(2)}</td>
+                          <td className="py-2 px-2 text-right text-xs text-gray-900 border-r border-gray-200 font-semibold">Rs. {item.lineTotal.toFixed(2)}</td>
                           <td className="py-2 px-2 text-center">
                             <Button
                               size="sm"
@@ -1523,7 +1523,7 @@ export default function POSPage(): JSX.Element {
                 <div className="space-y-2">
                   <div className="flex justify-between">
                     <span className="text-xs text-gray-900">Order Total:</span>
-                    <span className="text-xs text-gray-900">${Number(subtotal || 0).toFixed(2)}</span>
+                    <span className="text-xs text-gray-900">Rs. {Number(subtotal || 0).toFixed(2)}</span>
                   </div>
                   <div className="flex justify-between">
                     <span className="text-xs text-gray-900">Discount:</span>
@@ -1562,23 +1562,23 @@ export default function POSPage(): JSX.Element {
                       />
                       <span className="text-gray-900">%age</span>
                     </label>
-                    <span className="text-gray-900">${Number(discount.amount || 0).toFixed(2)}</span>
+                    <span className="text-gray-900">Rs. {Number(discount.amount || 0).toFixed(2)}</span>
                   </div>
                   <div className="flex justify-between">
                     <span className="text-xs text-gray-900">Pre. Balance:</span>
-                    <span className="text-xs text-gray-900">$0.00</span>
+                    <span className="text-xs text-gray-900">Rs. 0.00</span>
                   </div>
                   <div className="flex justify-between text-blue-600 font-semibold">
                     <span className="text-xs">Net Payable:</span>
-                    <span className="text-xs">${Number(totalAmount || 0).toFixed(2)}</span>
+                    <span className="text-xs">Rs. {Number(totalAmount || 0).toFixed(2)}</span>
                   </div>
                   <div className="flex justify-between text-red-600">
                     <span className="text-xs">Paid:</span>
-                    <span className="text-xs">$0.00</span>
+                    <span className="text-xs">Rs. 0.00</span>
                   </div>
                   <div className="flex justify-between text-blue-600">
                     <span className="text-xs">Balance:</span>
-                    <span className="text-xs">$0.00</span>
+                    <span className="text-xs">Rs. 0.00</span>
                   </div>
                   <div>
                     <label className="block text-xs font-medium text-gray-900 mb-1">Note</label>
@@ -1609,7 +1609,7 @@ export default function POSPage(): JSX.Element {
             <div className="flex items-center justify-between p-6 border-b border-gray-200">
               <div>
                 <h2 className="text-xl font-semibold text-gray-900">Complete Payment</h2>
-                <p className="text-sm text-gray-600 mt-1">Total Amount: ${totalAmount.toFixed(2)}</p>
+                <p className="text-sm text-gray-600 mt-1">Total Amount: Rs. {totalAmount.toFixed(2)}</p>
               </div>
               <Button
                 variant="ghost"
@@ -1684,7 +1684,7 @@ export default function POSPage(): JSX.Element {
                 <div className="bg-green-50 border border-green-200 rounded-md p-3">
                   <div className="flex justify-between items-center">
                     <span className="text-sm font-medium text-green-800">Change Given:</span>
-                    <span className="text-lg font-bold text-green-900">${changeGiven.toFixed(2)}</span>
+                    <span className="text-lg font-bold text-green-900">Rs. {changeGiven.toFixed(2)}</span>
                   </div>
                 </div>
               )}
@@ -1803,8 +1803,8 @@ export default function POSPage(): JSX.Element {
                             <tr key={item.id} className="border-b">
                               <td className="py-2 text-gray-900">{item.itemName}</td>
                               <td className="text-center py-2 text-gray-900">{item.quantity}</td>
-                              <td className="text-right py-2 text-gray-900">${item.unitPrice.toFixed(2)}</td>
-                              <td className="text-right py-2 text-gray-900">${item.lineTotal.toFixed(2)}</td>
+                              <td className="text-right py-2 text-gray-900">Rs. {item.unitPrice.toFixed(2)}</td>
+                              <td className="text-right py-2 text-gray-900">Rs. {item.lineTotal.toFixed(2)}</td>
                             </tr>
                           )) : (
                             <tr>
@@ -1822,30 +1822,30 @@ export default function POSPage(): JSX.Element {
                   <div className="border-t pt-4">
                     <div className="flex justify-between text-sm mb-1">
                       <span className="text-gray-900">Subtotal:</span>
-                      <span className="text-gray-900">${receiptTotals?.subtotal?.toFixed(2) || '0.00'}</span>
+                      <span className="text-gray-900">Rs. {receiptTotals?.subtotal?.toFixed(2) || '0.00'}</span>
                     </div>
                     {receiptTotals?.discount?.amount > 0 && (
                       <div className="flex justify-between text-sm mb-1">
                         <span className="text-gray-900">Discount:</span>
-                        <span className="text-gray-900">-${receiptTotals.discount.amount.toFixed(2)}</span>
+                        <span className="text-gray-900">-Rs. {receiptTotals.discount.amount.toFixed(2)}</span>
                       </div>
                     )}
                     <div className="flex justify-between text-sm mb-1">
                       <span className="text-gray-900">Tax ({receiptTotals?.taxRate || 0}%):</span>
-                      <span className="text-gray-900">${receiptTotals?.taxAmount?.toFixed(2) || '0.00'}</span>
+                      <span className="text-gray-900">Rs. {receiptTotals?.taxAmount?.toFixed(2) || '0.00'}</span>
                     </div>
                     <div className="flex justify-between font-semibold text-lg border-t pt-2">
                       <span className="text-gray-900">Total:</span>
-                      <span className="text-gray-900">${receiptTotals?.totalAmount?.toFixed(2) || '0.00'}</span>
+                      <span className="text-gray-900">Rs. {receiptTotals?.totalAmount?.toFixed(2) || '0.00'}</span>
                     </div>
                     <div className="flex justify-between text-sm mt-2">
                       <span className="text-gray-900">Amount Paid:</span>
-                      <span className="text-gray-900">${receiptTotals?.amountPaid?.toFixed(2) || '0.00'}</span>
+                      <span className="text-gray-900">Rs. {receiptTotals?.amountPaid?.toFixed(2) || '0.00'}</span>
                     </div>
                     {receiptTotals?.changeGiven > 0 && (
                       <div className="flex justify-between text-sm">
                         <span className="text-gray-900">Change:</span>
-                        <span className="text-gray-900">${receiptTotals.changeGiven.toFixed(2)}</span>
+                        <span className="text-gray-900">Rs. {receiptTotals.changeGiven.toFixed(2)}</span>
                       </div>
                     )}
                   </div>
@@ -1918,8 +1918,8 @@ export default function POSPage(): JSX.Element {
                             <tr key={item.id} className="border-b">
                               <td className="py-2 text-gray-900">{item.itemName}</td>
                               <td className="text-center py-2 text-gray-900">{item.quantity}</td>
-                              <td className="text-right py-2 text-gray-900">${item.unitPrice.toFixed(2)}</td>
-                              <td className="text-right py-2 text-gray-900">${item.lineTotal.toFixed(2)}</td>
+                              <td className="text-right py-2 text-gray-900">Rs. {item.unitPrice.toFixed(2)}</td>
+                              <td className="text-right py-2 text-gray-900">Rs. {item.lineTotal.toFixed(2)}</td>
                             </tr>
                           )) : (
                             <tr>
@@ -1937,30 +1937,30 @@ export default function POSPage(): JSX.Element {
                   <div className="border-t pt-4">
                     <div className="flex justify-between text-sm mb-1">
                       <span className="text-gray-900">Subtotal:</span>
-                      <span className="text-gray-900">${receiptTotals?.subtotal?.toFixed(2) || '0.00'}</span>
+                      <span className="text-gray-900">Rs. {receiptTotals?.subtotal?.toFixed(2) || '0.00'}</span>
                     </div>
                     {receiptTotals?.discount?.amount > 0 && (
                       <div className="flex justify-between text-sm mb-1">
                         <span className="text-gray-900">Discount:</span>
-                        <span className="text-gray-900">-${receiptTotals.discount.amount.toFixed(2)}</span>
+                        <span className="text-gray-900">-Rs. {receiptTotals.discount.amount.toFixed(2)}</span>
                       </div>
                     )}
                     <div className="flex justify-between text-sm mb-1">
                       <span className="text-gray-900">Tax ({receiptTotals?.taxRate || 0}%):</span>
-                      <span className="text-gray-900">${receiptTotals?.taxAmount?.toFixed(2) || '0.00'}</span>
+                      <span className="text-gray-900">Rs. {receiptTotals?.taxAmount?.toFixed(2) || '0.00'}</span>
                     </div>
                     <div className="flex justify-between font-semibold text-lg border-t pt-2">
                       <span className="text-gray-900">Total:</span>
-                      <span className="text-gray-900">${receiptTotals?.totalAmount?.toFixed(2) || '0.00'}</span>
+                      <span className="text-gray-900">Rs. {receiptTotals?.totalAmount?.toFixed(2) || '0.00'}</span>
                     </div>
                     <div className="flex justify-between text-sm mt-2">
                       <span className="text-gray-900">Amount Paid:</span>
-                      <span className="text-gray-900">${receiptTotals?.amountPaid?.toFixed(2) || '0.00'}</span>
+                      <span className="text-gray-900">Rs. {receiptTotals?.amountPaid?.toFixed(2) || '0.00'}</span>
                     </div>
                     {receiptTotals?.changeGiven > 0 && (
                       <div className="flex justify-between text-sm">
                         <span className="text-gray-900">Change:</span>
-                        <span className="text-gray-900">${receiptTotals.changeGiven.toFixed(2)}</span>
+                        <span className="text-gray-900">Rs. {receiptTotals.changeGiven.toFixed(2)}</span>
                       </div>
                     )}
                   </div>

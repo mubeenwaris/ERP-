@@ -570,8 +570,8 @@ export default function BulkImportPage() {
                             </div>
                           )}
                         </TableCell>
-                        <TableCell className="min-w-[100px]">{product.costPrice ? `$${product.costPrice.toFixed(2)}` : 'N/A'}</TableCell>
-                        <TableCell className="min-w-[100px]">{product.sellingPrice ? `$${product.sellingPrice.toFixed(2)}` : 'N/A'}</TableCell>
+                        <TableCell className="min-w-[100px]">{product.costPrice ? `Rs. ${product.costPrice.toFixed(2)}` : 'N/A'}</TableCell>
+                        <TableCell className="min-w-[100px]">{product.sellingPrice ? `Rs. ${product.sellingPrice.toFixed(2)}` : 'N/A'}</TableCell>
                         <TableCell className="min-w-[100px]">{product.reorderLevel ?? 'N/A'}</TableCell>
                         <TableCell className="min-w-[100px]">{product.minStock ?? 'N/A'}</TableCell>
                         <TableCell className="min-w-[100px]">{product.maxStock ?? 'N/A'}</TableCell>

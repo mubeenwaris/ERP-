@@ -190,7 +190,7 @@ export default function SuperAdminDashboardPage() {
     },
     {
       name: 'Total Revenue',
-      value: `$${totalRevenue.toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`,
+      value: `Rs. ${totalRevenue.toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`,
       icon: DollarSign,
       color: 'text-green-400',
       bgColor: 'bg-green-500/20',
@@ -199,7 +199,7 @@ export default function SuperAdminDashboardPage() {
     },
     {
       name: 'Pending Revenue',
-      value: `$${pendingRevenue.toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`,
+      value: `Rs. ${pendingRevenue.toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`,
       icon: AlertTriangle,
       color: 'text-orange-400',
       bgColor: 'bg-orange-500/20',
@@ -434,7 +434,7 @@ export default function SuperAdminDashboardPage() {
                     <div key={payment.id} className="flex items-center justify-between p-3 rounded-lg bg-white/5">
                       <div>
                         <p className="font-medium text-white">
-                          ${Number(payment.amount).toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}
+                          Rs. {Number(payment.amount).toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}
                         </p>
                         <p className="text-sm text-gray-400">{payment.paymentMethod}</p>
                       </div>

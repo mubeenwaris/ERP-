@@ -124,15 +124,15 @@ export default function PaymentModal({ isOpen, onClose, purchaseOrder }: Payment
           <div className="bg-gray-700/50 rounded-lg p-4 space-y-2">
             <div className="flex justify-between text-sm">
               <span className="text-gray-400">Total Amount:</span>
-              <span className="text-white font-medium">${totalAmount.toFixed(2)}</span>
+              <span className="text-white font-medium">Rs. {totalAmount.toFixed(2)}</span>
             </div>
             <div className="flex justify-between text-sm">
               <span className="text-gray-400">Amount Paid:</span>
-              <span className="text-green-400">${amountPaid.toFixed(2)}</span>
+              <span className="text-green-400">Rs. {amountPaid.toFixed(2)}</span>
             </div>
             <div className="flex justify-between text-sm font-medium">
               <span className="text-gray-300">Remaining:</span>
-              <span className="text-yellow-400">${remainingAmount.toFixed(2)}</span>
+              <span className="text-yellow-400">Rs. {remainingAmount.toFixed(2)}</span>
             </div>
           </div>
 
@@ -156,7 +156,7 @@ export default function PaymentModal({ isOpen, onClose, purchaseOrder }: Payment
                 onClick={() => handleQuickPayment('full')}
                 className="flex-1 border-gray-600 text-gray-300 hover:bg-gray-700 text-xs sm:text-sm"
               >
-                Pay Full (${remainingAmount.toFixed(2)})
+                Pay Full (Rs. {remainingAmount.toFixed(2)})
               </Button>
             </div>
           </div>
@@ -237,7 +237,7 @@ export default function PaymentModal({ isOpen, onClose, purchaseOrder }: Payment
               <div className="flex items-center gap-2 p-3 bg-red-500/20 border border-red-500/30 rounded-lg">
                 <AlertCircle className="h-4 w-4 text-red-400" />
                 <span className="text-red-400 text-sm">
-                  Payment amount cannot exceed remaining amount of ${remainingAmount.toFixed(2)}
+                  Payment amount cannot exceed remaining amount of Rs. {remainingAmount.toFixed(2)}
                 </span>
               </div>
             )}

@@ -95,7 +95,7 @@ export default function PaymentModal({
         <div className="flex items-center justify-between p-6 border-b border-gray-200">
           <div>
             <h2 className="text-xl font-semibold text-gray-900">Complete Payment</h2>
-            <p className="text-sm text-gray-600 mt-1">Total Amount: ${totalAmount.toFixed(2)}</p>
+            <p className="text-sm text-gray-600 mt-1">Total Amount: Rs. {totalAmount.toFixed(2)}</p>
           </div>
           <Button
             variant="ghost"
@@ -185,7 +185,7 @@ export default function PaymentModal({
             </div>
             {isCreditSale && (
               <p className="text-xs text-gray-600 mt-1">
-                Customer will owe: ${(totalAmount - amountPaid).toFixed(2)}
+                Customer will owe: Rs. {(totalAmount - amountPaid).toFixed(2)}
               </p>
             )}
           </div>
@@ -195,7 +195,7 @@ export default function PaymentModal({
             <div className="bg-green-50 border border-green-200 rounded-md p-3">
               <div className="flex justify-between items-center">
                 <span className="text-sm font-medium text-green-800">Change Given:</span>
-                <span className="text-lg font-bold text-green-900">${changeGiven.toFixed(2)}</span>
+                <span className="text-lg font-bold text-green-900">Rs. {changeGiven.toFixed(2)}</span>
               </div>
             </div>
           )}

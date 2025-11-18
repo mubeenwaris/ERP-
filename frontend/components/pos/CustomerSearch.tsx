@@ -3,6 +3,7 @@
 import { Search } from 'lucide-react';
 import { Input } from '@/components/ui/input';
 import { Customer } from '@/hooks/pos/useCustomers';
+import { formatBalanceStatus } from '@/lib/currency';
 
 interface CustomerSearchProps {
   searchTerm: string;
@@ -29,18 +30,6 @@ export default function CustomerSearch({
   onSearchBlur,
   onSearchKeyDown
 }: CustomerSearchProps) {
-  const formatBalanceStatus = (value: number | undefined) => {
-    if (value === undefined || value === null || isNaN(value)) {
-      return 'Balance: $0.00 (Settled)';
-    }
-    if (value > 0) {
-      return `Balance: $${value.toFixed(2)} (Owes)`;
-    }
-    if (value < 0) {
-      return `Balance: $${Math.abs(value).toFixed(2)} (Credit)`;
-    }
-    return 'Balance: $0.00 (Settled)';
-  };
 
   return (
     <div className="flex-1 relative mb-3">

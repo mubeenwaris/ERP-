@@ -54,34 +54,34 @@ export class ThermalReceiptTemplate {
       if (item.itemDescription) {
         lines.push(`   ${item.itemDescription}`);
       }
-      lines.push(`   Qty: ${item.quantity} x $${Number(item.unitPrice).toFixed(2)}`);
+      lines.push(`   Qty: ${item.quantity} x Rs. ${Number(item.unitPrice).toFixed(2)}`);
       
       if (Number(item.itemDiscountAmount) > 0) {
-        lines.push(`   Discount: -$${Number(item.itemDiscountAmount).toFixed(2)}`);
+        lines.push(`   Discount: -Rs. ${Number(item.itemDiscountAmount).toFixed(2)}`);
       }
       
       if (Number(item.itemTaxAmount) > 0) {
-        lines.push(`   Tax: $${Number(item.itemTaxAmount).toFixed(2)}`);
+        lines.push(`   Tax: Rs. ${Number(item.itemTaxAmount).toFixed(2)}`);
       }
       
-      lines.push(`   Total: $${Number(item.lineTotal).toFixed(2)}`);
+      lines.push(`   Total: Rs. ${Number(item.lineTotal).toFixed(2)}`);
       lines.push('');
     });
 
     // Totals
     lines.push(this.separator);
     lines.push('TOTALS:');
-    lines.push(`Subtotal: $${Number(sale.subtotal).toFixed(2)}`);
+    lines.push(`Subtotal: Rs. ${Number(sale.subtotal).toFixed(2)}`);
     
     if (Number(sale.discountAmount) > 0) {
-      lines.push(`Discount: -$${Number(sale.discountAmount).toFixed(2)}`);
+      lines.push(`Discount: -Rs. ${Number(sale.discountAmount).toFixed(2)}`);
     }
     
     if (Number(sale.taxAmount) > 0) {
-      lines.push(`Tax (${sale.taxRate}%): $${Number(sale.taxAmount).toFixed(2)}`);
+      lines.push(`Tax (${sale.taxRate}%): Rs. ${Number(sale.taxAmount).toFixed(2)}`);
     }
     
-    lines.push(`TOTAL: $${Number(sale.totalAmount).toFixed(2)}`);
+    lines.push(`TOTAL: Rs. ${Number(sale.totalAmount).toFixed(2)}`);
     lines.push('');
 
     // Payments
@@ -89,15 +89,15 @@ export class ThermalReceiptTemplate {
       lines.push(this.separator);
       lines.push('PAYMENTS:');
       sale.payments.forEach((payment, index) => {
-        lines.push(`${index + 1}. ${payment.paymentMethod}: $${Number(payment.amount).toFixed(2)}`);
+        lines.push(`${index + 1}. ${payment.paymentMethod}: Rs. ${Number(payment.amount).toFixed(2)}`);
         if (payment.referenceNumber) {
           lines.push(`   Ref: ${payment.referenceNumber}`);
         }
       });
       lines.push('');
-      lines.push(`Amount Paid: $${Number(sale.amountPaid).toFixed(2)}`);
+      lines.push(`Amount Paid: Rs. ${Number(sale.amountPaid).toFixed(2)}`);
       if (Number(sale.changeGiven) > 0) {
-        lines.push(`Change Given: $${Number(sale.changeGiven).toFixed(2)}`);
+        lines.push(`Change Given: Rs. ${Number(sale.changeGiven).toFixed(2)}`);
       }
       lines.push('');
     }
@@ -129,7 +129,7 @@ export class ThermalReceiptTemplate {
   }
 
   private formatCurrency(amount: number): string {
-    return `$${amount.toFixed(2)}`;
+    return `Rs. ${amount.toFixed(2)}`;
   }
 
   private formatLine(left: string, right: string): string {

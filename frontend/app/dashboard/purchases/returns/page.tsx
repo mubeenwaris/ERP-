@@ -312,8 +312,8 @@ export default function PurchaseReturnsPage() {
                         <TableCell className="text-gray-300">
                           {item.quantity} {item.product.uom.symbol}
                         </TableCell>
-                        <TableCell className="text-gray-300">${Number(item.costPrice || 0).toFixed(2)}</TableCell>
-                        <TableCell className="text-white font-medium">${Number(item.totalPrice || 0).toFixed(2)}</TableCell>
+                        <TableCell className="text-gray-300">Rs. {Number(item.costPrice || 0).toFixed(2)}</TableCell>
+                        <TableCell className="text-white font-medium">Rs. {Number(item.totalPrice || 0).toFixed(2)}</TableCell>
                         <TableCell>
                           <Button
                             type="button"
@@ -388,7 +388,7 @@ export default function PurchaseReturnsPage() {
                               </div>
                             </div>
                           </TableCell>
-                          <TableCell className="text-gray-300">${Number(field.costPrice || 0).toFixed(2)}</TableCell>
+                          <TableCell className="text-gray-300">Rs. {Number(field.costPrice || 0).toFixed(2)}</TableCell>
                           <TableCell>
                             <Input
                               {...form.register(`items.${index}.reason`)}
@@ -398,7 +398,7 @@ export default function PurchaseReturnsPage() {
                             />
                           </TableCell>
                           <TableCell className="text-white font-medium">
-                            ${Number((watchedFields?.[index]?.totalPrice || field.totalPrice) || 0).toFixed(2)}
+                            Rs. {Number((watchedFields?.[index]?.totalPrice || field.totalPrice) || 0).toFixed(2)}
                           </TableCell>
                           <TableCell>
                             <Button
@@ -442,7 +442,7 @@ export default function PurchaseReturnsPage() {
                 <div className="border-t border-gray-700 pt-4">
                   <div className="flex justify-between items-center text-2xl font-bold">
                     <span className="text-white">Total Refund:</span>
-                    <span className="text-white">${Number(calculateTotal() || 0).toFixed(2)}</span>
+                    <span className="text-white">Rs. {Number(calculateTotal() || 0).toFixed(2)}</span>
                   </div>
                 </div>
               </div>

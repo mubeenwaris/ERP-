@@ -9,17 +9,13 @@ import {
 } from '@/components/ui/dialog'
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@/components/ui/table'
 import { SaleReturn } from '@/hooks/pos/useReturns'
+import { formatCurrency } from '@/lib/currency'
 
 interface ReturnDetailsDialogProps {
   open: boolean
   onOpenChange: (open: boolean) => void
   saleReturn?: SaleReturn | null
 }
-
-const currencyFormatter = new Intl.NumberFormat('en-US', {
-  style: 'currency',
-  currency: 'USD',
-})
 
 export function ReturnDetailsDialog({ open, onOpenChange, saleReturn }: ReturnDetailsDialogProps) {
   if (!saleReturn) {
@@ -43,22 +39,22 @@ export function ReturnDetailsDialog({ open, onOpenChange, saleReturn }: ReturnDe
             <div className="space-y-1 text-sm">
               <p>
                 <span className="text-muted-foreground">Subtotal:</span>{' '}
-                <span className="font-medium">{currencyFormatter.format(Number(saleReturn.subtotal || 0))}</span>
+                <span className="font-medium">{formatCurrency(Number(saleReturn.subtotal || 0))}</span>
               </p>
               <p>
                 <span className="text-muted-foreground">Tax:</span>{' '}
-                <span className="font-medium">{currencyFormatter.format(Number(saleReturn.taxAmount || 0))}</span>
+                <span className="font-medium">{formatCurrency(Number(saleReturn.taxAmount || 0))}</span>
               </p>
               <p>
                 <span className="text-muted-foreground">Discount:</span>{' '}
                 <span className="font-medium">
-                  {currencyFormatter.format(Number(saleReturn.discountAmount || 0))}
+                  {formatCurrency(Number(saleReturn.discountAmount || 0))}
                 </span>
               </p>
               <p>
                 <span className="text-muted-foreground">Refund Amount:</span>{' '}
                 <span className="font-semibold text-primary">
-                  {currencyFormatter.format(Number(saleReturn.totalAmount || 0))}
+                  {formatCurrency(Number(saleReturn.totalAmount || 0))}
                 </span>
               </p>
             </div>
@@ -116,7 +112,7 @@ export function ReturnDetailsDialog({ open, onOpenChange, saleReturn }: ReturnDe
                     <TableCell className="text-right font-medium">{Number(item.quantityReturned)}</TableCell>
                     <TableCell className="text-right text-muted-foreground">{Number(item.originalQuantity)}</TableCell>
                     <TableCell className="text-right font-semibold">
-                      {currencyFormatter.format(Number(item.lineTotal))}
+                      {formatCurrency(Number(item.lineTotal))}
                     </TableCell>
                   </TableRow>
                 ))}

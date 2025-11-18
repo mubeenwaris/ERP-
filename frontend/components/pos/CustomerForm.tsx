@@ -160,10 +160,10 @@ export default function CustomerForm({
                 : 'text-gray-600'
             }`}>
               {Number(selectedCustomer.balance) > 0 
-                ? `$${Number(selectedCustomer.balance).toFixed(2)} (Owes)` 
+                ? `Rs. ${Number(selectedCustomer.balance).toFixed(2)} (Owes)` 
                 : Number(selectedCustomer.balance) < 0 
-                ? `$${Math.abs(Number(selectedCustomer.balance)).toFixed(2)} (Credit)` 
-                : '$0.00 (Paid Up)'
+                ? `Rs. ${Math.abs(Number(selectedCustomer.balance)).toFixed(2)} (Credit)` 
+                : 'Rs. 0.00 (Paid Up)'
               }
             </span>
           </div>

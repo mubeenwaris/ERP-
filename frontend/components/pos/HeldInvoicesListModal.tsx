@@ -119,7 +119,7 @@ export default function HeldInvoicesListModal({
                             {formatDate(invoice.heldAt)}
                           </div>
                           <div className="text-sm font-semibold text-gray-900 mt-1">
-                            ${Number(invoice.totalAmount).toFixed(2)}
+                            Rs. {Number(invoice.totalAmount).toFixed(2)}
                           </div>
                           {invoice.restoredAt && (
                             <div className="mt-1 text-xs font-medium text-blue-600">
@@ -234,7 +234,7 @@ export default function HeldInvoicesListModal({
                           <div key={idx} className="flex justify-between text-xs">
                             <span className="truncate">{item.itemName}</span>
                             <span className="ml-2 font-medium">
-                              {item.quantity} × ${Number(item.unitPrice).toFixed(2)}
+                              {item.quantity} × Rs. {Number(item.unitPrice).toFixed(2)}
                             </span>
                           </div>
                         ))}
@@ -244,25 +244,25 @@ export default function HeldInvoicesListModal({
                     <div className="pt-2 border-t space-y-1">
                       <div className="flex justify-between">
                         <span className="text-gray-500">Subtotal</span>
-                        <span className="font-medium">${Number(selectedInvoice.subtotal).toFixed(2)}</span>
+                        <span className="font-medium">Rs. {Number(selectedInvoice.subtotal).toFixed(2)}</span>
                       </div>
                       {Number(selectedInvoice.discountAmount || 0) > 0 && (
                         <div className="flex justify-between">
                           <span className="text-gray-500">Discount</span>
                           <span className="font-medium text-red-600">
-                            -${Number(selectedInvoice.discountAmount).toFixed(2)}
+                            -Rs. {Number(selectedInvoice.discountAmount).toFixed(2)}
                           </span>
                         </div>
                       )}
                       {Number(selectedInvoice.taxAmount || 0) > 0 && (
                         <div className="flex justify-between">
                           <span className="text-gray-500">Tax ({Number(selectedInvoice.taxRate || 0)}%)</span>
-                          <span className="font-medium">${Number(selectedInvoice.taxAmount).toFixed(2)}</span>
+                          <span className="font-medium">Rs. {Number(selectedInvoice.taxAmount).toFixed(2)}</span>
                         </div>
                       )}
                       <div className="flex justify-between font-semibold text-base pt-1">
                         <span>Total</span>
-                        <span>${Number(selectedInvoice.totalAmount).toFixed(2)}</span>
+                        <span>Rs. {Number(selectedInvoice.totalAmount).toFixed(2)}</span>
                       </div>
                     </div>
 

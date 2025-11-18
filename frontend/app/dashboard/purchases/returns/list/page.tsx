@@ -372,7 +372,7 @@ export default function PurchaseReturnListPage() {
               <div className="ml-4">
                 <p className="text-sm font-medium text-purple-100">Total Value</p>
                 <p className="text-2xl font-semibold text-white">
-                  ${Array.isArray(returns?.data) ? returns.data.reduce((sum, r) => sum + Number(r.totalAmount || 0), 0).toFixed(2) : '0.00'}
+                  Rs. {Array.isArray(returns?.data) ? returns.data.reduce((sum, r) => sum + Number(r.totalAmount || 0), 0).toFixed(2) : '0.00'}
                 </p>
               </div>
             </div>
@@ -508,7 +508,7 @@ export default function PurchaseReturnListPage() {
                       {returnItem.reason}
                     </TableCell>
                     <TableCell className="text-white font-medium">
-                      ${Number(returnItem.totalAmount || 0).toFixed(2)}
+                      Rs. {Number(returnItem.totalAmount || 0).toFixed(2)}
                     </TableCell>
                     <TableCell>
                       <div className="flex items-center gap-2">
@@ -662,9 +662,9 @@ export default function PurchaseReturnListPage() {
                           <TableCell className="text-gray-300">
                             {item.quantity} {item.product?.uom?.symbol || ''}
                           </TableCell>
-                          <TableCell className="text-gray-300">${Number(item.costPrice || 0).toFixed(2)}</TableCell>
+                          <TableCell className="text-gray-300">Rs. {Number(item.costPrice || 0).toFixed(2)}</TableCell>
                           <TableCell className="text-gray-300">{item.reason || 'N/A'}</TableCell>
-                          <TableCell className="text-white font-medium">${Number(item.totalPrice || 0).toFixed(2)}</TableCell>
+                          <TableCell className="text-white font-medium">Rs. {Number(item.totalPrice || 0).toFixed(2)}</TableCell>
                         </TableRow>
                       ))}
                     </TableBody>
@@ -676,7 +676,7 @@ export default function PurchaseReturnListPage() {
               <div className="border-t border-gray-700 pt-4">
                 <div className="flex justify-between items-center">
                   <span className="text-lg font-semibold text-white">Total Amount:</span>
-                  <span className="text-2xl font-bold text-white">${Number(selectedReturn.totalAmount || 0).toFixed(2)}</span>
+                  <span className="text-2xl font-bold text-white">Rs. {Number(selectedReturn.totalAmount || 0).toFixed(2)}</span>
                 </div>
                 {selectedReturn.remarks && (
                   <div className="mt-2">

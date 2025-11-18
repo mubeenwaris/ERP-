@@ -103,7 +103,7 @@ export default function PaymentsPage() {
           </CardHeader>
           <CardContent>
             <div className="text-2xl font-bold text-green-400">
-              ${stats?.totalAmount?.toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 }) || '0.00'}
+              Rs. {stats?.totalAmount?.toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 }) || '0.00'}
             </div>
           </CardContent>
         </Card>
@@ -208,7 +208,7 @@ export default function PaymentsPage() {
                         </TableCell>
                         <TableCell>
                           <div className="font-medium text-white">
-                            ${Number(payment.amount).toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}
+                            Rs. {Number(payment.amount).toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}
                           </div>
                         </TableCell>
                         <TableCell>
@@ -291,7 +291,7 @@ export default function PaymentsPage() {
                 <SelectContent>
                   {subscriptions.map((sub: any) => (
                     <SelectItem key={sub.id} value={sub.id}>
-                      {sub.tenant?.name} - {sub.type} (${Number(sub.amount).toFixed(2)})
+                      {sub.tenant?.name} - {sub.type} (Rs. {Number(sub.amount).toFixed(2)})
                     </SelectItem>
                   ))}
                 </SelectContent>

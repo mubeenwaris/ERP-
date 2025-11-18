@@ -347,10 +347,10 @@ export default function CashInHandPage() {
                     />
                     <p className="text-xs text-gray-400">
                       {canReopenToday() && balance?.cashInHand?.closingBalance
-                        ? `Previous closing balance: $${Number(balance.cashInHand.closingBalance).toFixed(2)} (will be used if left empty)`
+                        ? `Previous closing balance: Rs. ${Number(balance.cashInHand.closingBalance).toFixed(2)} (will be used if left empty)`
                         : balance?.cashInHand && balance.cashInHand.closingBalance 
-                        ? `Previous closing balance: $${Number(balance.cashInHand.closingBalance).toFixed(2)}`
-                        : 'Leave empty to start with $0.00'}
+                        ? `Previous closing balance: Rs. ${Number(balance.cashInHand.closingBalance).toFixed(2)}`
+                        : 'Leave empty to start with Rs. 0.00'}
                     </p>
                   </div>
                   {canReopenToday() && (
@@ -449,7 +449,7 @@ export default function CashInHandPage() {
                         placeholder="0.00"
                       />
                       <p className="text-xs text-gray-400">
-                        Previous count: ${balance.cashInHand.actualCount ? Number(balance.cashInHand.actualCount).toFixed(2) : '0.00'}
+                        Previous count: Rs. {balance.cashInHand.actualCount ? Number(balance.cashInHand.actualCount).toFixed(2) : '0.00'}
                       </p>
                     </div>
                     <div className="space-y-2">
@@ -525,17 +525,17 @@ export default function CashInHandPage() {
                           <TableCell className="font-medium">
                             {format(new Date(record.date), 'MMM dd, yyyy')}
                           </TableCell>
-                          <TableCell>${Number(record.openingBalance).toFixed(2)}</TableCell>
+                          <TableCell>Rs. {Number(record.openingBalance).toFixed(2)}</TableCell>
                           <TableCell>
-                            {record.expectedClosing ? `$${Number(record.expectedClosing).toFixed(2)}` : '-'}
+                            {record.expectedClosing ? `Rs. ${Number(record.expectedClosing).toFixed(2)}` : '-'}
                           </TableCell>
                           <TableCell>
-                            {record.actualCount ? `$${Number(record.actualCount).toFixed(2)}` : '-'}
+                            {record.actualCount ? `Rs. ${Number(record.actualCount).toFixed(2)}` : '-'}
                           </TableCell>
                           <TableCell>
                             {record.variance !== null ? (
                               <span className={Number(record.variance) >= 0 ? 'text-green-600' : 'text-red-600'}>
-                                ${Math.abs(Number(record.variance)).toFixed(2)}
+                                Rs. {Math.abs(Number(record.variance)).toFixed(2)}
                               </span>
                             ) : '-'}
                           </TableCell>
@@ -612,7 +612,7 @@ export default function CashInHandPage() {
               </CardHeader>
               <CardContent>
                 <div className="text-2xl font-bold text-white">
-                  ${Number(balance.openingBalance).toFixed(2)}
+                  Rs. {Number(balance.openingBalance).toFixed(2)}
                 </div>
                 <p className="text-xs text-gray-400 mt-1">
                   Today's starting balance
@@ -639,7 +639,7 @@ export default function CashInHandPage() {
                   "text-2xl font-bold",
                   Number(balance.currentBalance) >= 0 ? "text-white" : "text-red-400"
                 )}>
-                  ${Number(balance.currentBalance).toFixed(2)}
+                  Rs. {Number(balance.currentBalance).toFixed(2)}
                 </div>
                 <p className="text-xs text-gray-400 mt-1">
                   Real-time balance
@@ -668,19 +668,19 @@ export default function CashInHandPage() {
                           ? "text-blue-400" 
                           : "text-red-400"
                     )}>
-                      Variance: {Number(balance.cashInHand.variance) >= 0 ? '+' : ''}${Number(balance.cashInHand.variance).toFixed(2)}
+                      Variance: {Number(balance.cashInHand.variance) >= 0 ? '+' : ''}Rs. {Number(balance.cashInHand.variance).toFixed(2)}
                       {Number(balance.cashInHand.variance) > 0 && ' (Over)'}
                       {Number(balance.cashInHand.variance) < 0 && ' (Short)'}
                       {Number(balance.cashInHand.variance) === 0 && ' (Perfect)'}
                     </p>
                     {balance.cashInHand.expectedClosing !== null && (
                       <p className="text-xs text-gray-400">
-                        Expected: ${Number(balance.cashInHand.expectedClosing).toFixed(2)}
+                        Expected: Rs. {Number(balance.cashInHand.expectedClosing).toFixed(2)}
                       </p>
                     )}
                     {balance.cashInHand.actualCount !== null && (
                       <p className="text-xs text-gray-400">
-                        Actual: ${Number(balance.cashInHand.actualCount).toFixed(2)}
+                        Actual: Rs. {Number(balance.cashInHand.actualCount).toFixed(2)}
                       </p>
                     )}
                   </div>
@@ -721,7 +721,7 @@ export default function CashInHandPage() {
                         {transaction.description || '-'}
                       </TableCell>
                       <TableCell className="text-right font-medium text-white">
-                        ${Number(transaction.amount).toFixed(2)}
+                        Rs. {Number(transaction.amount).toFixed(2)}
                       </TableCell>
                       <TableCell className="text-gray-400">
                         {transaction.processor.name}

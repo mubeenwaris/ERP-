@@ -52,7 +52,7 @@ export default function ProductList({
                   {product.name}
                 </td>
                 <td className={`py-2 px-3 text-right text-xs border-r border-gray-200 ${isZeroStock ? 'text-red-600' : 'text-gray-900'}`}>
-                  ${Number(product.sellingPrice || 0).toFixed(2)}
+                  Rs. {Number(product.sellingPrice || 0).toFixed(2)}
                 </td>
                 <td className={`py-2 px-3 text-right text-xs font-semibold border-r border-gray-200 ${isZeroStock ? 'text-red-600' : 'text-gray-900'}`}>
                   {stockQuantity}

@@ -244,7 +244,7 @@ export default function CustomerLedgerPage() {
                   <div className="ml-4">
                     <p className="text-sm font-medium text-blue-100">Total Sales</p>
                     <p className="text-2xl font-semibold text-white">
-                      ${ledger.summary.totalSales.toFixed(2)}
+                      Rs. {ledger.summary.totalSales.toFixed(2)}
                     </p>
                   </div>
                 </div>
@@ -258,7 +258,7 @@ export default function CustomerLedgerPage() {
                   <div className="ml-4">
                     <p className="text-sm font-medium text-green-100">Total Paid</p>
                     <p className="text-2xl font-semibold text-white">
-                      ${ledger.summary.totalPaid.toFixed(2)}
+                      Rs. {ledger.summary.totalPaid.toFixed(2)}
                     </p>
                   </div>
                 </div>
@@ -272,7 +272,7 @@ export default function CustomerLedgerPage() {
                   <div className="ml-4">
                     <p className="text-sm font-medium text-orange-100">Total Refunds</p>
                     <p className="text-2xl font-semibold text-white">
-                      ${ledger.summary.totalRefunds.toFixed(2)}
+                      Rs. {ledger.summary.totalRefunds.toFixed(2)}
                     </p>
                   </div>
                 </div>
@@ -286,7 +286,7 @@ export default function CustomerLedgerPage() {
                   <div className="ml-4">
                     <p className="text-sm font-medium text-white/80">Current Balance</p>
                     <p className="text-2xl font-semibold text-white">
-                      ${ledger.summary.currentBalance.toFixed(2)}
+                      Rs. {ledger.summary.currentBalance.toFixed(2)}
                     </p>
                   </div>
                 </div>
@@ -339,13 +339,13 @@ export default function CustomerLedgerPage() {
                           {entry.description}
                         </TableCell>
                         <TableCell className="text-right text-gray-300">
-                          {entry.debit > 0 ? `$${entry.debit.toFixed(2)}` : '-'}
+                          {entry.debit > 0 ? `Rs. ${entry.debit.toFixed(2)}` : '-'}
                         </TableCell>
                         <TableCell className="text-right text-gray-300">
-                          {entry.credit > 0 ? `$${entry.credit.toFixed(2)}` : '-'}
+                          {entry.credit > 0 ? `Rs. ${entry.credit.toFixed(2)}` : '-'}
                         </TableCell>
                         <TableCell className="text-right text-white font-medium">
-                          ${entry.balance.toFixed(2)}
+                          Rs. {entry.balance.toFixed(2)}
                         </TableCell>
                       </TableRow>
                     ))}
@@ -441,7 +441,7 @@ export default function CustomerLedgerPage() {
                 <TrendingUp className="h-8 w-8 text-white" />
                 <div className="ml-4">
                   <p className="text-sm font-medium text-green-100">Total Sales</p>
-                  <p className="text-2xl font-semibold text-white">${totalSales.toFixed(2)}</p>
+                  <p className="text-2xl font-semibold text-white">Rs. {totalSales.toFixed(2)}</p>
                 </div>
               </div>
             </CardContent>
@@ -453,7 +453,7 @@ export default function CustomerLedgerPage() {
                 <DollarSign className="h-8 w-8 text-white" />
                 <div className="ml-4">
                   <p className="text-sm font-medium text-purple-100">Total Collected</p>
-                  <p className="text-2xl font-semibold text-white">${totalPaid.toFixed(2)}</p>
+                  <p className="text-2xl font-semibold text-white">Rs. {totalPaid.toFixed(2)}</p>
                 </div>
               </div>
             </CardContent>
@@ -465,7 +465,7 @@ export default function CustomerLedgerPage() {
                 <AlertCircle className="h-8 w-8 text-white" />
                 <div className="ml-4">
                   <p className="text-sm font-medium text-white/80">Outstanding Balance</p>
-                  <p className="text-2xl font-semibold text-white">${totalOutstanding.toFixed(2)}</p>
+                  <p className="text-2xl font-semibold text-white">Rs. {totalOutstanding.toFixed(2)}</p>
                   <p className="text-xs text-white/70">{customersWithBalance} customers owe money</p>
                 </div>
               </div>
@@ -539,11 +539,11 @@ export default function CustomerLedgerPage() {
                 <div className="grid grid-cols-2 gap-4 text-sm">
                   <div>
                     <p className="text-gray-400">Total Sales</p>
-                    <p className="text-white font-semibold">${customer.totalSales.toFixed(2)}</p>
+                    <p className="text-white font-semibold">Rs. {customer.totalSales.toFixed(2)}</p>
                   </div>
                   <div>
                     <p className="text-gray-400">Total Paid</p>
-                    <p className="text-white font-semibold">${customer.totalPaid.toFixed(2)}</p>
+                    <p className="text-white font-semibold">Rs. {customer.totalPaid.toFixed(2)}</p>
                   </div>
                   <div>
                     <p className="text-gray-400">Balance</p>
@@ -554,7 +554,7 @@ export default function CustomerLedgerPage() {
                         ? 'text-green-400'
                         : 'text-gray-400'
                     }`}>
-                      ${Math.abs(customer.balance).toFixed(2)}
+                      Rs. {Math.abs(customer.balance).toFixed(2)}
                     </p>
                   </div>
                   <div>

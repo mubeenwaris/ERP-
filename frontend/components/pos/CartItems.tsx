@@ -126,7 +126,7 @@ export default function CartItems({
               <td className="py-1.5 px-1.5 text-right border-r border-gray-200">
                 {onUpdateItemDiscount ? (
                   <div className="flex items-center justify-end space-x-0.5">
-                    <span className="text-[10px] text-gray-500">$</span>
+                    <span className="text-[10px] text-gray-500">Rs.</span>
                     <Input
                       type="number"
                       value={editingDiscounts[item.id] !== undefined ? editingDiscounts[item.id] : (item.itemDiscountAmount || 0).toFixed(2)}
@@ -162,13 +162,13 @@ export default function CartItems({
                     />
                   </div>
                 ) : (
-                  <span className="text-xs text-gray-900">${(item.itemDiscountAmount || 0).toFixed(2)}</span>
+                  <span className="text-xs text-gray-900">Rs. {(item.itemDiscountAmount || 0).toFixed(2)}</span>
                 )}
               </td>
               <td className="py-1.5 px-1.5 text-right border-r border-gray-200">
                 {onUpdateUnitPrice ? (
                   <div className="flex items-center justify-end space-x-0.5">
-                    <span className="text-[10px] text-gray-500">$</span>
+                    <span className="text-[10px] text-gray-500">Rs.</span>
                     <Input
                       type="number"
                       value={editingUnitPrices[item.id] !== undefined ? editingUnitPrices[item.id] : Number(item.unitPrice || 0).toFixed(2)}
@@ -204,12 +204,12 @@ export default function CartItems({
                     />
                   </div>
                 ) : (
-                  <span className="text-xs text-gray-900">${Number(item.unitPrice || 0).toFixed(2)}</span>
+                  <span className="text-xs text-gray-900">Rs. {Number(item.unitPrice || 0).toFixed(2)}</span>
                 )}
               </td>
-              <td className="py-1.5 px-1.5 text-right text-xs text-gray-900 border-r border-gray-200">${(item.lineSubtotal || 0).toFixed(2)}</td>
-              <td className="py-1.5 px-1.5 text-right text-xs text-gray-900 border-r border-gray-200">${(item.itemTaxAmount || 0).toFixed(2)}</td>
-              <td className="py-1.5 px-1.5 text-right text-xs text-gray-900 border-r border-gray-200 font-semibold">${(item.lineTotal || 0).toFixed(2)}</td>
+              <td className="py-1.5 px-1.5 text-right text-xs text-gray-900 border-r border-gray-200">Rs. {(item.lineSubtotal || 0).toFixed(2)}</td>
+              <td className="py-1.5 px-1.5 text-right text-xs text-gray-900 border-r border-gray-200">Rs. {(item.itemTaxAmount || 0).toFixed(2)}</td>
+              <td className="py-1.5 px-1.5 text-right text-xs text-gray-900 border-r border-gray-200 font-semibold">Rs. {(item.lineTotal || 0).toFixed(2)}</td>
               <td className="py-1.5 px-1.5 text-center">
                 <Button
                   size="sm"

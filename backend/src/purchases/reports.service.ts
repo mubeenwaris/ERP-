@@ -238,7 +238,7 @@ export class PurchaseReportsService {
     // This is a placeholder - you would implement actual PDF generation here
     // For now, return a simple text buffer
     const reports = await this.getReports(tenantClient, queryDto);
-    const content = `Purchase Reports\n\nTotal Orders: ${reports.summary.totalOrders}\nTotal Value: $${reports.summary.totalValue.toFixed(2)}\n`;
+    const content = `Purchase Reports\n\nTotal Orders: ${reports.summary.totalOrders}\nTotal Value: Rs. ${reports.summary.totalValue.toFixed(2)}\n`;
     return Buffer.from(content, 'utf-8');
   }
 }

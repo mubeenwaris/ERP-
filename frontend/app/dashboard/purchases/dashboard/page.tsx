@@ -130,7 +130,7 @@ export default function PurchaseDashboardPage() {
     },
     {
       name: 'Total Value',
-      value: `$${(summary?.totalValue || 0).toFixed(2)}`,
+      value: `Rs. ${(summary?.totalValue || 0).toFixed(2)}`,
       icon: DollarSign,
       color: 'text-purple-400',
       bgColor: 'bg-purple-500/20',
@@ -139,7 +139,7 @@ export default function PurchaseDashboardPage() {
     },
     {
       name: 'This Month',
-      value: `$${(summary?.totalValueMonth || 0).toFixed(2)}`,
+      value: `Rs. ${(summary?.totalValueMonth || 0).toFixed(2)}`,
       icon: Calendar,
       color: 'text-emerald-400',
       bgColor: 'bg-emerald-500/20',
@@ -148,7 +148,7 @@ export default function PurchaseDashboardPage() {
     },
     {
       name: 'This Year',
-      value: `$${(summary?.totalValueYear || 0).toFixed(2)}`,
+      value: `Rs. ${(summary?.totalValueYear || 0).toFixed(2)}`,
       icon: BarChart3,
       color: 'text-orange-400',
       bgColor: 'bg-orange-500/20',
@@ -252,7 +252,7 @@ export default function PurchaseDashboardPage() {
                     </div>
                   </div>
                   <div className="text-right">
-                    <p className="text-white font-semibold">${supplier.totalValue.toFixed(2)}</p>
+                    <p className="text-white font-semibold">Rs. {supplier.totalValue.toFixed(2)}</p>
                     <p className="text-gray-400 text-sm">Total Value</p>
                   </div>
                 </div>

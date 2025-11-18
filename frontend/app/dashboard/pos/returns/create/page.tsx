@@ -53,10 +53,7 @@ interface SaleDetails {
   saleItems: SaleItem[]
 }
 
-const currency = new Intl.NumberFormat('en-US', {
-  style: 'currency',
-  currency: 'USD',
-})
+import { formatCurrency } from '@/lib/currency';
 
 const PAYMENT_METHODS: PaymentMethod[] = ['CASH', 'CARD', 'MOBILE_PAYMENT', 'BANK_TRANSFER', 'CHEQUE', 'OTHER', 'CREDIT']
 
@@ -288,11 +285,11 @@ export default function CreateSaleReturnPage() {
                 <div className="mt-2 space-y-1 text-sm text-gray-200">
                   <p>
                     <span className="text-gray-400">Sale total:</span>{' '}
-                    {currency.format(Number(selectedSale.totalAmount || 0))}
+                    {formatCurrency(Number(selectedSale.totalAmount || 0))}
                   </p>
                   <p>
                     <span className="text-gray-400">Paid:</span>{' '}
-                    {currency.format(Number(selectedSale.amountPaid || 0))}
+                    {formatCurrency(Number(selectedSale.amountPaid || 0))}
                   </p>
                   <div className="flex gap-2">
                     <Badge variant="secondary">{selectedSale.status}</Badge>
@@ -398,19 +395,19 @@ export default function CreateSaleReturnPage() {
             <CardContent className="space-y-2 text-sm">
               <div className="flex items-center justify-between text-gray-300">
                 <span>Subtotal</span>
-                <span className="font-medium text-white">{currency.format(totals.subtotal)}</span>
+                <span className="font-medium text-white">{formatCurrency(totals.subtotal)}</span>
               </div>
               <div className="flex items-center justify-between text-gray-300">
                 <span>Tax</span>
-                <span className="font-medium text-white">{currency.format(totals.tax)}</span>
+                <span className="font-medium text-white">{formatCurrency(totals.tax)}</span>
               </div>
               <div className="flex items-center justify-between text-gray-300">
                 <span>Discount</span>
-                <span className="font-medium text-white">-{currency.format(totals.discount)}</span>
+                <span className="font-medium text-white">-{formatCurrency(totals.discount)}</span>
               </div>
               <div className="flex items-center justify-between text-base font-semibold text-white">
                 <span>Refund amount</span>
-                <span>{currency.format(totals.total)}</span>
+                <span>{formatCurrency(totals.total)}</span>
               </div>
             </CardContent>
           </Card>

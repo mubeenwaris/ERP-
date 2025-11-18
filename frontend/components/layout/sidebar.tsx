@@ -39,9 +39,11 @@ import {
 } from 'lucide-react'
 import { Button } from '@/components/ui/button'
 import { signOut } from 'next-auth/react'
-import { useState } from 'react'
+import { useState, useEffect, useRef } from 'react'
 import { useSidebar } from '@/contexts/sidebar-context'
 import { useBranding } from '@/hooks/useBranding'
+
+const STORAGE_KEY = 'sidebar-expanded-items'
 
 const navigation = [
   { name: 'Dashboard', href: '/dashboard', icon: BarChart3 },
@@ -136,8 +138,35 @@ export function Sidebar() {
   const pathname = usePathname()
   const router = useRouter()
   const { isOpen, toggleSidebar } = useSidebar()
-  const [expandedItems, setExpandedItems] = useState<string[]>(['POS', 'Products', 'Purchases', 'Stock', 'Settings'])
   const { data: branding } = useBranding()
+  const isInitialMount = useRef(true)
+  
+  // Initialize state from localStorage or empty array
+  const [expandedItems, setExpandedItems] = useState<string[]>(() => {
+    if (typeof window !== 'undefined') {
+      const saved = localStorage.getItem(STORAGE_KEY)
+      if (saved) {
+        try {
+          return JSON.parse(saved)
+        } catch {
+          return []
+        }
+      }
+    }
+    return []
+  })
+
+  // Mark initial mount as complete after first render
+  useEffect(() => {
+    isInitialMount.current = false
+  }, [])
+
+  // Save to localStorage whenever expandedItems changes (but skip initial mount)
+  useEffect(() => {
+    if (!isInitialMount.current && typeof window !== 'undefined') {
+      localStorage.setItem(STORAGE_KEY, JSON.stringify(expandedItems))
+    }
+  }, [expandedItems])
 
   const toggleExpanded = (itemName: string) => {
     setExpandedItems(prev => 

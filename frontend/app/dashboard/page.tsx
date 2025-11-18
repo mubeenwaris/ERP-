@@ -110,7 +110,7 @@ export default function DashboardPage() {
     },
     {
       name: 'Purchase Value',
-      value: `$${totalPurchaseValue.toFixed(2)}`,
+      value: `Rs. ${totalPurchaseValue.toFixed(2)}`,
       icon: DollarSign,
       color: 'text-emerald-400',
       bgColor: 'bg-emerald-500/20',

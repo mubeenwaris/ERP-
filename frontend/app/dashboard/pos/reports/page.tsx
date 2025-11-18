@@ -14,6 +14,7 @@ import { Separator } from '@/components/ui/separator';
 import { ScrollArea } from '@/components/ui/scroll-area';
 import { cn } from '@/lib/utils';
 import { apiClient } from '@/lib/api-client';
+import { formatCurrency } from '@/lib/currency';
 
 interface ReturnSummary {
   totalReturns: number;
@@ -455,12 +456,6 @@ export default function POSReportsPage() {
     toast.success(`${reportType} export functionality coming soon`);
   };
 
-  const formatCurrency = (amount: number) => {
-    return new Intl.NumberFormat('en-US', {
-      style: 'currency',
-      currency: 'USD',
-    }).format(amount);
-  };
 
   const formatDate = (date: Date) => {
     return date.toLocaleDateString();
@@ -656,10 +651,10 @@ export default function POSReportsPage() {
               <div>
                 <p className="text-sm font-medium text-gray-300">Net Sales</p>
                 <p className="text-2xl font-bold text-white">
-                  {summaryData ? formatCurrency(summaryData.totalSales) : '$0.00'}
+                  {summaryData ? formatCurrency(summaryData.totalSales) : 'Rs. 0.00'}
                 </p>
                 <p className="text-xs text-gray-400">
-                  Gross {summaryData ? formatCurrency(summaryData.grossSales ?? summaryData.totalSales) : '$0.00'}
+                  Gross {summaryData ? formatCurrency(summaryData.grossSales ?? summaryData.totalSales) : 'Rs. 0.00'}
                 </p>
               </div>
             </div>
@@ -673,7 +668,7 @@ export default function POSReportsPage() {
               <div>
                 <p className="text-sm font-medium text-gray-300">Sale Returns</p>
                 <p className="text-2xl font-bold text-white">
-                  {summaryData ? formatCurrency(summaryData.returnSummary?.processedAmount || 0) : '$0.00'}
+                  {summaryData ? formatCurrency(summaryData.returnSummary?.processedAmount || 0) : 'Rs. 0.00'}
                 </p>
                 <p className="text-xs text-gray-400">
                   {summaryData?.returnSummary?.processedReturns ?? 0} processed /{' '}
@@ -708,7 +703,7 @@ export default function POSReportsPage() {
               <div>
                 <p className="text-sm font-medium text-gray-300">Average Value</p>
                 <p className="text-2xl font-bold text-white">
-                  {summaryData ? formatCurrency(summaryData.averageTransactionValue) : '$0.00'}
+                  {summaryData ? formatCurrency(summaryData.averageTransactionValue) : 'Rs. 0.00'}
                 </p>
               </div>
             </div>
@@ -724,7 +719,7 @@ export default function POSReportsPage() {
                 <p className="text-lg font-bold text-white">
                   {summaryData?.salesByUser && summaryData.salesByUser.length > 0 
                     ? formatCurrency(summaryData.salesByUser[0].totalSales)
-                    : '$0.00'
+                    : 'Rs. 0.00'
                   }
                 </p>
               </div>

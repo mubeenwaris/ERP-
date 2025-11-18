@@ -11,6 +11,7 @@ import { Separator } from '@/components/ui/separator';
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@/components/ui/table';
 import { cn } from '@/lib/utils';
 import { apiClient } from '@/lib/api-client';
+import { formatCurrency } from '@/lib/currency';
 import { format } from 'date-fns';
 
 interface ReturnSummary {
@@ -272,10 +273,10 @@ export default function DailyReportsPage() {
               </CardHeader>
               <CardContent>
                 <div className="text-3xl font-bold text-white">
-                  ${dailySummary.totalSales.toFixed(2)}
+                  Rs. {dailySummary.totalSales.toFixed(2)}
                 </div>
                 <p className="text-xs text-blue-100 mt-1">
-                  Gross: ${(dailySummary.grossSales ?? dailySummary.totalSales).toFixed(2)}
+                  Gross: Rs. {(dailySummary.grossSales ?? dailySummary.totalSales).toFixed(2)}
                 </p>
               </CardContent>
             </Card>
@@ -286,7 +287,7 @@ export default function DailyReportsPage() {
               </CardHeader>
               <CardContent>
                 <div className="text-3xl font-bold text-white">
-                  ${Number(dailySummary.returnSummary?.processedAmount || 0).toFixed(2)}
+                  Rs. {Number(dailySummary.returnSummary?.processedAmount || 0).toFixed(2)}
                 </div>
                 <p className="text-xs text-pink-100 mt-1">
                   {dailySummary.returnSummary?.processedReturns ?? 0} processed •{' '}
@@ -301,7 +302,7 @@ export default function DailyReportsPage() {
               </CardHeader>
               <CardContent>
                 <div className="text-3xl font-bold text-white">
-                  ${dailySummary.grossProfit?.toFixed(2) || '0.00'}
+                  Rs. {dailySummary.grossProfit?.toFixed(2) || '0.00'}
                 </div>
                 <p className="text-xs text-green-100 mt-1">
                   {dailySummary.grossProfitMargin?.toFixed(2) || '0.00'}% margin
@@ -315,7 +316,7 @@ export default function DailyReportsPage() {
               </CardHeader>
               <CardContent>
                 <div className="text-3xl font-bold text-white">
-                  ${dailySummary.netProfit?.toFixed(2) || '0.00'}
+                  Rs. {dailySummary.netProfit?.toFixed(2) || '0.00'}
                 </div>
                 <p className="text-xs text-purple-100 mt-1">
                   After taxes
@@ -329,7 +330,7 @@ export default function DailyReportsPage() {
               </CardHeader>
               <CardContent>
                 <div className="text-3xl font-bold text-white">
-                  ${dailySummary.averageTransactionValue.toFixed(2)}
+                  Rs. {dailySummary.averageTransactionValue.toFixed(2)}
                 </div>
                 <p className="text-xs text-orange-100 mt-1">
                   {dailySummary.transactionCount} net transactions
@@ -349,7 +350,7 @@ export default function DailyReportsPage() {
                 {dailySummary.paymentMethods.map((method) => (
                   <div key={method.method} className="text-center p-4 bg-gray-900/50 rounded-lg">
                     <div className="text-2xl font-bold text-white">
-                      ${(method.netAmount ?? method.totalAmount).toFixed(2)}
+                      Rs. {(method.netAmount ?? method.totalAmount).toFixed(2)}
                     </div>
                     <div className="text-sm text-gray-400 mt-1">
                       {method.method}
@@ -358,7 +359,7 @@ export default function DailyReportsPage() {
                       {method.count} transactions
                     </div>
                     <div className="text-[11px] text-gray-500 mt-1">
-                      Gross ${method.totalAmount.toFixed(2)} · Refunds ${(method.refundAmount ?? 0).toFixed(2)}
+                      Gross Rs. {method.totalAmount.toFixed(2)} · Refunds Rs. {(method.refundAmount ?? 0).toFixed(2)}
                     </div>
                   </div>
                 ))}
@@ -380,7 +381,7 @@ export default function DailyReportsPage() {
                       {dailySummary.returnSummary.processedReturns}
                     </p>
                     <p className="text-xs text-emerald-400">
-                      ${dailySummary.returnSummary.processedAmount.toFixed(2)}
+                      Rs. {dailySummary.returnSummary.processedAmount.toFixed(2)}
                     </p>
                   </div>
                   <div className="p-4 bg-gray-900/40 rounded-lg">
@@ -389,16 +390,16 @@ export default function DailyReportsPage() {
                       {dailySummary.returnSummary.pendingReturns}
                     </p>
                     <p className="text-xs text-yellow-400">
-                      ${dailySummary.returnSummary.pendingAmount.toFixed(2)}
+                      Rs. {dailySummary.returnSummary.pendingAmount.toFixed(2)}
                     </p>
                   </div>
                   <div className="p-4 bg-gray-900/40 rounded-lg">
                     <p className="text-sm text-gray-400">Net Sales Impact</p>
                     <p className="text-2xl font-semibold text-white">
-                      ${dailySummary.totalSales.toFixed(2)}
+                      Rs. {dailySummary.totalSales.toFixed(2)}
                     </p>
                     <p className="text-xs text-gray-400">
-                      Gross ${(dailySummary.grossSales ?? dailySummary.totalSales).toFixed(2)}
+                      Gross Rs. {(dailySummary.grossSales ?? dailySummary.totalSales).toFixed(2)}
                     </p>
                   </div>
                   <div className="p-4 bg-gray-900/40 rounded-lg">
@@ -433,10 +434,10 @@ export default function DailyReportsPage() {
                     </div>
                     <div className="flex-1">
                       <div className="text-sm font-semibold text-white">
-                        ${hour.totalSales.toFixed(2)}
+                        Rs. {hour.totalSales.toFixed(2)}
                       </div>
                       <div className="text-xs text-gray-400">
-                        {hour.transactionCount} transactions • Avg: ${hour.averageTransactionValue.toFixed(2)}
+                        {hour.transactionCount} transactions • Avg: Rs. {hour.averageTransactionValue.toFixed(2)}
                       </div>
                     </div>
                   </div>
@@ -469,10 +470,10 @@ export default function DailyReportsPage() {
                         <TableCell className="font-medium text-white">{product.name}</TableCell>
                         <TableCell className="text-right text-gray-300">{product.quantity.toFixed(2)}</TableCell>
                         <TableCell className="text-right font-semibold text-green-400">
-                          ${product.revenue.toFixed(2)}
+                          Rs. {product.revenue.toFixed(2)}
                         </TableCell>
                         <TableCell className="text-right text-gray-300">
-                          ${(product.revenue / product.quantity).toFixed(2)}
+                          Rs. {(product.revenue / product.quantity).toFixed(2)}
                         </TableCell>
                         <TableCell className="text-right text-gray-300">{product.salesCount}</TableCell>
                       </TableRow>
@@ -514,11 +515,11 @@ export default function DailyReportsPage() {
                       <TableRow key={user.userId} className="border-gray-700">
                         <TableCell className="font-medium text-white">User ID: {user.userId}</TableCell>
                         <TableCell className="text-right font-semibold text-green-400">
-                          ${user.totalSales.toFixed(2)}
+                          Rs. {user.totalSales.toFixed(2)}
                         </TableCell>
                         <TableCell className="text-right text-gray-300">{user.transactionCount}</TableCell>
                         <TableCell className="text-right text-gray-300">
-                          ${user.averageValue.toFixed(2)}
+                          Rs. {user.averageValue.toFixed(2)}
                         </TableCell>
                       </TableRow>
                     ))

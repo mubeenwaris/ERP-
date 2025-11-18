@@ -285,7 +285,7 @@ export default function PurchasesPage() {
               <div className="ml-4">
                 <p className="text-sm font-medium text-purple-100">Total Value</p>
                 <p className="text-2xl font-semibold text-white">
-                  ${Array.isArray(purchases?.data) ? purchases.data.reduce((sum, p) => sum + Number(p.totalAmount || 0), 0).toFixed(2) : '0.00'}
+                  Rs. {Array.isArray(purchases?.data) ? purchases.data.reduce((sum, p) => sum + Number(p.totalAmount || 0), 0).toFixed(2) : '0.00'}
                 </p>
               </div>
             </div>
@@ -392,7 +392,7 @@ export default function PurchasesPage() {
                       </Badge>
                     </TableCell>
                     <TableCell className="text-white font-medium">
-                      ${Number(purchase.totalAmount).toFixed(2)}
+                      Rs. {Number(purchase.totalAmount).toFixed(2)}
                     </TableCell>
                     <TableCell>
                       <div className="flex items-center gap-2">
@@ -556,8 +556,8 @@ export default function PurchasesPage() {
                           <TableCell className="text-gray-300">
                             {item.quantity} {item.product.uom.symbol}
                           </TableCell>
-                          <TableCell className="text-gray-300">${Number(item.costPrice || 0).toFixed(2)}</TableCell>
-                          <TableCell className="text-white font-medium">${Number(item.totalPrice || 0).toFixed(2)}</TableCell>
+                          <TableCell className="text-gray-300">Rs. {Number(item.costPrice || 0).toFixed(2)}</TableCell>
+                          <TableCell className="text-white font-medium">Rs. {Number(item.totalPrice || 0).toFixed(2)}</TableCell>
                         </TableRow>
                       ))}
                     </TableBody>
@@ -569,12 +569,12 @@ export default function PurchasesPage() {
               <div className="border-t border-gray-700 pt-4">
                 <div className="flex justify-between items-center">
                   <span className="text-lg font-semibold text-white">Total Amount:</span>
-                  <span className="text-2xl font-bold text-white">${Number(selectedPurchase.totalAmount || 0).toFixed(2)}</span>
+                  <span className="text-2xl font-bold text-white">Rs. {Number(selectedPurchase.totalAmount || 0).toFixed(2)}</span>
                 </div>
                 {selectedPurchase.amountPaid > 0 && (
                   <div className="flex justify-between items-center mt-2">
                     <span className="text-gray-400">Amount Paid:</span>
-                    <span className="text-white">${Number(selectedPurchase.amountPaid || 0).toFixed(2)}</span>
+                    <span className="text-white">Rs. {Number(selectedPurchase.amountPaid || 0).toFixed(2)}</span>
                   </div>
                 )}
               </div>

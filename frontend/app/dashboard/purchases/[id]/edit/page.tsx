@@ -522,8 +522,8 @@ export default function EditPurchaseOrderPage() {
                         <div className="text-sm text-gray-400">SKU: {product.sku}</div>
                       </div>
                       <div className="text-right text-sm text-gray-300">
-                        <div>Cost: ${Number(product.costPrice || 0).toFixed(2)}</div>
-                        <div>Retail: ${Number(product.sellingPrice || 0).toFixed(2)}</div>
+                        <div>Cost: Rs. {Number(product.costPrice || 0).toFixed(2)}</div>
+                        <div>Retail: Rs. {Number(product.sellingPrice || 0).toFixed(2)}</div>
                       </div>
                     </div>
                   </div>
@@ -605,7 +605,7 @@ export default function EditPurchaseOrderPage() {
                           />
                         </TableCell>
                         <TableCell className="text-white font-medium">
-                          ${Number(form.watch(`items.${index}.totalPrice`) || 0).toFixed(2)}
+                          Rs. {Number(form.watch(`items.${index}.totalPrice`) || 0).toFixed(2)}
                         </TableCell>
                         <TableCell>
                           <Button
@@ -651,7 +651,7 @@ export default function EditPurchaseOrderPage() {
               </div>
               <div className="flex justify-between text-lg font-bold">
                 <span className="text-white">Total Amount</span>
-                <span className="text-white">${Number(totalAmount).toFixed(2)}</span>
+                <span className="text-white">Rs. {Number(totalAmount).toFixed(2)}</span>
               </div>
             </CardContent>
           </Card>

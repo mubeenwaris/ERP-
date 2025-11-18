@@ -2761,28 +2761,28 @@ export class PosService {
       .text('Gross Sales:', margin + 10, summaryY)
       .font('Helvetica-Bold')
       .fillColor('#1f2937')
-      .text(`$${(summary.grossSales ?? summary.totalSales).toFixed(2)}`, margin + 10, summaryY + 15);
+      .text(`Rs. ${(summary.grossSales ?? summary.totalSales).toFixed(2)}`, margin + 10, summaryY + 15);
 
     doc.font('Helvetica')
       .fillColor('#6b7280')
       .text('Net Sales:', margin + 10, summaryY + 40)
       .font('Helvetica-Bold')
       .fillColor('#1f2937')
-      .text(`$${summary.totalSales.toFixed(2)}`, margin + 10, summaryY + 55);
+      .text(`Rs. ${summary.totalSales.toFixed(2)}`, margin + 10, summaryY + 55);
 
     doc.font('Helvetica')
       .fillColor('#6b7280')
       .text('Processed Returns:', margin + 10, summaryY + 80)
       .font('Helvetica-Bold')
       .fillColor('#1f2937')
-      .text(`$${(summary.returnSummary?.processedAmount ?? 0).toFixed(2)}`, margin + 10, summaryY + 95);
+      .text(`Rs. ${(summary.returnSummary?.processedAmount ?? 0).toFixed(2)}`, margin + 10, summaryY + 95);
 
     doc.font('Helvetica')
       .fillColor('#6b7280')
       .text('Pending Returns:', margin + 10, summaryY + 120)
       .font('Helvetica-Bold')
       .fillColor('#1f2937')
-      .text(`$${(summary.returnSummary?.pendingAmount ?? 0).toFixed(2)}`, margin + 10, summaryY + 135);
+      .text(`Rs. ${(summary.returnSummary?.pendingAmount ?? 0).toFixed(2)}`, margin + 10, summaryY + 135);
 
     doc.font('Helvetica')
       .fillColor('#6b7280')
@@ -2804,14 +2804,14 @@ export class PosService {
       .text('Avg Transaction:', margin + colWidth + 30, summaryY + 40)
       .font('Helvetica-Bold')
       .fillColor('#1f2937')
-      .text(`$${summary.averageTransactionValue.toFixed(2)}`, margin + colWidth + 30, summaryY + 55);
+      .text(`Rs. ${summary.averageTransactionValue.toFixed(2)}`, margin + colWidth + 30, summaryY + 55);
 
     doc.font('Helvetica')
       .fillColor('#6b7280')
       .text('Gross Profit:', margin + colWidth + 30, summaryY + 80)
       .font('Helvetica-Bold')
       .fillColor('#059669')
-      .text(`$${summary.grossProfit.toFixed(2)}`, margin + colWidth + 30, summaryY + 95);
+      .text(`Rs. ${summary.grossProfit.toFixed(2)}`, margin + colWidth + 30, summaryY + 95);
 
     doc.font('Helvetica')
       .fillColor('#6b7280')
@@ -2825,7 +2825,7 @@ export class PosService {
       .text('Net Profit:', margin + colWidth + 30, summaryY + 160)
       .font('Helvetica-Bold')
       .fillColor('#059669')
-      .text(`$${summary.netProfit.toFixed(2)}`, margin + colWidth + 30, summaryY + 175);
+      .text(`Rs. ${summary.netProfit.toFixed(2)}`, margin + colWidth + 30, summaryY + 175);
 
     currentY += summaryBoxHeight + 20;
 
@@ -2867,9 +2867,9 @@ export class PosService {
           .font('Helvetica')
           .fillColor('#1f2937')
           .text(pm.method, margin + 10, currentY + 5)
-          .text(`$${pm.totalAmount.toFixed(2)}`, margin + contentWidth - 220, currentY + 5, { width: 60, align: 'right' })
-          .text(`$${(pm.refundAmount ?? 0).toFixed(2)}`, margin + contentWidth - 150, currentY + 5, { width: 60, align: 'right' })
-          .text(`$${(pm.netAmount ?? pm.totalAmount).toFixed(2)}`, margin + contentWidth - 90, currentY + 5, { width: 50, align: 'right' })
+          .text(`Rs. ${pm.totalAmount.toFixed(2)}`, margin + contentWidth - 220, currentY + 5, { width: 60, align: 'right' })
+          .text(`Rs. ${(pm.refundAmount ?? 0).toFixed(2)}`, margin + contentWidth - 150, currentY + 5, { width: 60, align: 'right' })
+          .text(`Rs. ${(pm.netAmount ?? pm.totalAmount).toFixed(2)}`, margin + contentWidth - 90, currentY + 5, { width: 50, align: 'right' })
           .text(pm.count.toString(), margin + contentWidth - 40, currentY + 5, { width: 30, align: 'right' });
 
         currentY += rowHeight;
@@ -2904,7 +2904,7 @@ export class PosService {
         .font('Helvetica-Bold')
         .fillColor('#1f2937')
         .text(
-          `${summary.returnSummary?.processedReturns ?? 0} ($${(summary.returnSummary?.processedAmount ?? 0).toFixed(2)})`,
+          `${summary.returnSummary?.processedReturns ?? 0} (Rs. ${(summary.returnSummary?.processedAmount ?? 0).toFixed(2)})`,
           margin + 160,
           currentY,
         );
@@ -2917,7 +2917,7 @@ export class PosService {
         .font('Helvetica-Bold')
         .fillColor('#1f2937')
         .text(
-          `${summary.returnSummary?.pendingReturns ?? 0} ($${(summary.returnSummary?.pendingAmount ?? 0).toFixed(2)})`,
+          `${summary.returnSummary?.pendingReturns ?? 0} (Rs. ${(summary.returnSummary?.pendingAmount ?? 0).toFixed(2)})`,
           margin + 160,
           currentY,
         );
@@ -2985,7 +2985,7 @@ export class PosService {
           .text((index + 1).toString(), margin + 10, currentY + 4)
           .text(product.name, margin + 40, currentY + 4, { width: contentWidth - 180 })
           .text(product.totalQuantity.toFixed(0), margin + contentWidth - 120, currentY + 4, { width: 60, align: 'right' })
-          .text(`$${product.totalRevenue.toFixed(2)}`, margin + contentWidth - 50, currentY + 4, { width: 40, align: 'right' });
+          .text(`Rs. ${product.totalRevenue.toFixed(2)}`, margin + contentWidth - 50, currentY + 4, { width: 40, align: 'right' });
 
         currentY += rowHeight;
       });
@@ -3038,7 +3038,7 @@ export class PosService {
           .font('Helvetica')
           .fillColor('#1f2937')
           .text(user.userName, margin + 10, currentY + 5)
-          .text(`$${user.totalSales.toFixed(2)}`, margin + contentWidth - 150, currentY + 5, { width: 70, align: 'right' })
+          .text(`Rs. ${user.totalSales.toFixed(2)}`, margin + contentWidth - 150, currentY + 5, { width: 70, align: 'right' })
           .text(user.transactionCount.toString(), margin + contentWidth - 70, currentY + 5, { width: 60, align: 'right' });
 
         currentY += rowHeight;

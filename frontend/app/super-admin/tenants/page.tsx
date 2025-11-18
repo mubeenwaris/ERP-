@@ -1222,7 +1222,7 @@ useEffect(() => {
                       <Card key={sub.id} className="bg-white/5 p-3">
                         <div className="flex justify-between">
                           <span className="text-white">{sub.type}</span>
-                          <span className="text-green-400">${Number(sub.amount).toFixed(2)}</span>
+                          <span className="text-green-400">Rs. {Number(sub.amount).toFixed(2)}</span>
                         </div>
                       </Card>
                     ))}

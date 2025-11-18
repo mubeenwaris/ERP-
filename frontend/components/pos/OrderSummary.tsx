@@ -51,7 +51,7 @@ export default function OrderSummary({
     <div className="space-y-2">
       <div className="flex justify-between">
         <span className="text-xs text-gray-900">Subtotal:</span>
-        <span className="text-xs text-gray-900">${Number(subtotal || 0).toFixed(2)}</span>
+        <span className="text-xs text-gray-900">Rs. {Number(subtotal || 0).toFixed(2)}</span>
       </div>
       
       <div className="flex justify-between">
@@ -89,7 +89,7 @@ export default function OrderSummary({
                 onChange={() => onDiscountChange({ ...discount, type: 'FIXED' })}
                 className="mr-1"
               />
-              <span className="text-xs text-gray-900">$</span>
+              <span className="text-xs text-gray-900">Rs.</span>
             </label>
             <label className="flex items-center">
               <input 
@@ -108,7 +108,7 @@ export default function OrderSummary({
       {discount.amount > 0 && (
         <div className="flex justify-between text-green-600">
           <span className="text-xs">Discount Amount:</span>
-          <span className="text-xs">-${Number(discount.amount || 0).toFixed(2)}</span>
+          <span className="text-xs">-Rs. {Number(discount.amount || 0).toFixed(2)}</span>
         </div>
       )}
       
@@ -170,14 +170,14 @@ export default function OrderSummary({
           <span className="text-xs text-gray-900">%</span>
         </div>
         <span className="text-xs text-gray-900">
-          {taxAmount > 0 ? `$${Number(taxAmount || 0).toFixed(2)}` : '$0.00'}
+          {taxAmount > 0 ? `Rs. ${Number(taxAmount || 0).toFixed(2)}` : 'Rs. 0.00'}
         </span>
       </div>
       
       <div className="border-t border-gray-300 pt-2">
         <div className="flex justify-between text-blue-600 font-semibold">
           <span className="text-sm">Total Amount:</span>
-          <span className="text-sm">${Number(totalAmount || 0).toFixed(2)}</span>
+          <span className="text-sm">Rs. {Number(totalAmount || 0).toFixed(2)}</span>
         </div>
       </div>
       

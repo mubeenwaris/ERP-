@@ -3,6 +3,7 @@
 import { useRef } from 'react';
 import { X, FileText, Printer, Download, Save } from 'lucide-react';
 import { Button } from '@/components/ui/button';
+import { formatCurrency, formatBalanceStatus } from '@/lib/currency';
 import { InvoiceData } from '@/types/pos';
 import { generateInvoicePDF } from '@/utils/pdf/generateInvoicePDF';
 import { printInvoice } from '@/utils/print/printInvoice';
@@ -29,22 +30,6 @@ export default function InvoicePreviewModal({
 
   if (!isOpen || !invoiceData) return null;
 
-  const formatCurrency = (amount: number) => {
-    return `$${amount.toFixed(2)}`;
-  };
-
-  const formatBalanceStatus = (value: number | undefined | null) => {
-    if (value === undefined || value === null || isNaN(value)) {
-      return '$0.00';
-    }
-    if (value > 0) {
-      return `${formatCurrency(value)} (Owes)`;
-    }
-    if (value < 0) {
-      return `${formatCurrency(Math.abs(value))} (Credit)`;
-    }
-    return '$0.00 (Settled)';
-  };
 
   const formatDate = (date: Date) => {
     return date.toLocaleDateString('en-US', {

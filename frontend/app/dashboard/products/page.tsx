@@ -127,8 +127,8 @@ const ProductsTable = memo(({
                 </span>
               </TableCell>
               <TableCell>{product.supplierName || 'N/A'}</TableCell>
-              <TableCell>{product.costPrice ? `$${product.costPrice}` : 'N/A'}</TableCell>
-              <TableCell>{product.sellingPrice ? `$${product.sellingPrice}` : 'N/A'}</TableCell>
+              <TableCell>{product.costPrice ? `Rs. ${product.costPrice}` : 'N/A'}</TableCell>
+              <TableCell>{product.sellingPrice ? `Rs. ${product.sellingPrice}` : 'N/A'}</TableCell>
               <TableCell>
                 <span className={`px-2 py-1 rounded-full text-xs ${product.isActive ? 'bg-green-100 text-green-800' : 'bg-red-100 text-red-800'}`}>
                   {product.isActive ? 'Active' : 'Inactive'}
@@ -230,7 +230,7 @@ const ProductsGrid = memo(({
               {product.costPrice && (
                 <div className="flex justify-between">
                   <span className="text-sm text-gray-500">Cost:</span>
-                  <span className="text-sm font-medium">${product.costPrice}</span>
+                  <span className="text-sm font-medium">Rs. {product.costPrice}</span>
                 </div>
               )}
               {product.sellingPrice && (

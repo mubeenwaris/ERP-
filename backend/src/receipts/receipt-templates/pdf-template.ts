@@ -340,7 +340,7 @@ export class PDFReceiptTemplate {
         .fontSize(9)
         .font('Helvetica')
         .fillColor('#4b5563')
-        .text(`$${Number(item.unitPrice).toFixed(2)}`, colX[2], this.currentY + 7, {
+        .text(`Rs. ${Number(item.unitPrice).toFixed(2)}`, colX[2], this.currentY + 7, {
           width: colWidths[2] - 10,
           align: 'right',
         });
@@ -350,7 +350,7 @@ export class PDFReceiptTemplate {
         .fontSize(9)
         .font('Helvetica')
         .fillColor('#dc2626')
-        .text(`-$${Number(item.itemDiscountAmount || 0).toFixed(2)}`, colX[3], this.currentY + 7, {
+        .text(`-Rs. ${Number(item.itemDiscountAmount || 0).toFixed(2)}`, colX[3], this.currentY + 7, {
           width: colWidths[3] - 10,
           align: 'right',
         });
@@ -360,7 +360,7 @@ export class PDFReceiptTemplate {
         .fontSize(9)
         .font('Helvetica-Bold')
         .fillColor('#1f2937')
-        .text(`$${Number(item.lineTotal).toFixed(2)}`, colX[4], this.currentY + 7, {
+        .text(`Rs. ${Number(item.lineTotal).toFixed(2)}`, colX[4], this.currentY + 7, {
           width: colWidths[4] - 10,
           align: 'right',
         });
@@ -392,18 +392,18 @@ export class PDFReceiptTemplate {
     let totalY = this.currentY + 15;
 
     // Subtotal
-    this.addTotalRow('Subtotal:', `$${Number(sale.subtotal).toFixed(2)}`, totalsBoxX + 10, totalY, totalsBoxWidth - 20);
+    this.addTotalRow('Subtotal:', `Rs. ${Number(sale.subtotal).toFixed(2)}`, totalsBoxX + 10, totalY, totalsBoxWidth - 20);
     totalY += 25;
 
     // Discount
     if (Number(sale.discountAmount) > 0) {
-      this.addTotalRow('Discount:', `-$${Number(sale.discountAmount).toFixed(2)}`, totalsBoxX + 10, totalY, totalsBoxWidth - 20, '#dc2626');
+      this.addTotalRow('Discount:', `-Rs. ${Number(sale.discountAmount).toFixed(2)}`, totalsBoxX + 10, totalY, totalsBoxWidth - 20, '#dc2626');
       totalY += 25;
     }
 
     // Tax
     if (Number(sale.taxRate) > 0 && Number(sale.taxAmount) > 0) {
-      this.addTotalRow(`Tax (${Number(sale.taxRate).toFixed(1)}%):`, `$${Number(sale.taxAmount).toFixed(2)}`, totalsBoxX + 10, totalY, totalsBoxWidth - 20);
+      this.addTotalRow(`Tax (${Number(sale.taxRate).toFixed(1)}%):`, `Rs. ${Number(sale.taxAmount).toFixed(2)}`, totalsBoxX + 10, totalY, totalsBoxWidth - 20);
       totalY += 25;
     }
 
@@ -423,7 +423,7 @@ export class PDFReceiptTemplate {
       .font('Helvetica-Bold')
       .fillColor('#1f2937')
       .text('TOTAL', totalsBoxX + 10, totalY)
-      .text(`$${Number(sale.totalAmount).toFixed(2)}`, totalsBoxX + 10, totalY, {
+      .text(`Rs. ${Number(sale.totalAmount).toFixed(2)}`, totalsBoxX + 10, totalY, {
         width: totalsBoxWidth - 20,
         align: 'right',
       });
@@ -432,12 +432,12 @@ export class PDFReceiptTemplate {
 
     // Amount Paid
     if (Number(sale.amountPaid) > 0) {
-      this.addTotalRow('Amount Paid:', `$${Number(sale.amountPaid).toFixed(2)}`, totalsBoxX + 10, totalY, totalsBoxWidth - 20, '#059669');
+      this.addTotalRow('Amount Paid:', `Rs. ${Number(sale.amountPaid).toFixed(2)}`, totalsBoxX + 10, totalY, totalsBoxWidth - 20, '#059669');
       totalY += 25;
 
       // Change Given
       if (Number(sale.changeGiven) > 0) {
-        this.addTotalRow('Change Given:', `$${Number(sale.changeGiven).toFixed(2)}`, totalsBoxX + 10, totalY, totalsBoxWidth - 20, '#059669');
+        this.addTotalRow('Change Given:', `Rs. ${Number(sale.changeGiven).toFixed(2)}`, totalsBoxX + 10, totalY, totalsBoxWidth - 20, '#059669');
         totalY += 25;
       }
     }
@@ -492,7 +492,7 @@ export class PDFReceiptTemplate {
         .fontSize(14)
         .font('Helvetica-Bold')
         .fillColor('#1f2937')
-        .text(`$${Number(payment.amount).toFixed(2)}`, this.margin + 120, this.currentY + 18);
+        .text(`Rs. ${Number(payment.amount).toFixed(2)}`, this.margin + 120, this.currentY + 18);
 
       // Reference Number
       if (payment.referenceNumber) {

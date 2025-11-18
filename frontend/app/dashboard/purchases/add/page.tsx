@@ -362,10 +362,10 @@ export default function AddPurchasePage() {
                         </div>
                         <div className="text-right">
                           <div className="text-sm text-gray-300">
-                            Cost: ${Number(product.costPrice || 0).toFixed(2)}
+                            Cost: Rs. {Number(product.costPrice || 0).toFixed(2)}
                           </div>
                           <div className="text-sm text-gray-300">
-                            Retail: ${Number(product.sellingPrice || 0).toFixed(2)}
+                            Retail: Rs. {Number(product.sellingPrice || 0).toFixed(2)}
                           </div>
                         </div>
                       </div>
@@ -438,7 +438,7 @@ export default function AddPurchasePage() {
                             />
                           </TableCell>
                           <TableCell className="text-white font-medium">
-                            ${Number(form.watch(`items.${index}.totalPrice`) || 0).toFixed(2)}
+                            Rs. {Number(form.watch(`items.${index}.totalPrice`) || 0).toFixed(2)}
                           </TableCell>
                           <TableCell>
                             <Button
@@ -489,7 +489,7 @@ export default function AddPurchasePage() {
                 <div className="border-t border-gray-700 pt-4">
                   <div className="flex justify-between items-center text-2xl font-bold">
                     <span className="text-white">Total Amount:</span>
-                    <span className="text-white">${Number(calculateTotal() || 0).toFixed(2)}</span>
+                    <span className="text-white">Rs. {Number(calculateTotal() || 0).toFixed(2)}</span>
                   </div>
                 </div>
               </div>

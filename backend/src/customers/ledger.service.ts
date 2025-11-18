@@ -257,14 +257,14 @@ Customer: ${ledgerData.customer.name}
 Generated: ${new Date().toISOString()}
 
 Summary:
-Total Sales: $${ledgerData.summary.totalSales.toFixed(2)}
-Total Paid: $${ledgerData.summary.totalPaid.toFixed(2)}
-Total Refunds: $${ledgerData.summary.totalRefunds.toFixed(2)}
-Current Balance: $${ledgerData.summary.currentBalance.toFixed(2)}
+Total Sales: Rs. ${ledgerData.summary.totalSales.toFixed(2)}
+Total Paid: Rs. ${ledgerData.summary.totalPaid.toFixed(2)}
+Total Refunds: Rs. ${ledgerData.summary.totalRefunds.toFixed(2)}
+Current Balance: Rs. ${ledgerData.summary.currentBalance.toFixed(2)}
 
 Transactions:
 ${ledgerData.ledger.map(entry => 
-  `${new Date(entry.date).toISOString().split('T')[0]} | ${entry.type} | ${entry.reference} | ${entry.description} | $${entry.debit.toFixed(2)} | $${entry.credit.toFixed(2)} | $${entry.balance.toFixed(2)}`
+  `${new Date(entry.date).toISOString().split('T')[0]} | ${entry.type} | ${entry.reference} | ${entry.description} | Rs. ${entry.debit.toFixed(2)} | Rs. ${entry.credit.toFixed(2)} | Rs. ${entry.balance.toFixed(2)}`
 ).join('\n')}
     `;
 

@@ -209,7 +209,7 @@ export class ReceiptsService {
           <p><strong>Sale Details:</strong></p>
           <ul>
             <li>Date: ${new Date(sale.saleDate).toLocaleDateString()}</li>
-            <li>Total Amount: $${Number(sale.totalAmount).toFixed(2)}</li>
+            <li>Total Amount: Rs. ${Number(sale.totalAmount).toFixed(2)}</li>
             <li>Location: ${sale.location.name}</li>
           </ul>
           <p>If you have any questions about this receipt, please contact us.</p>

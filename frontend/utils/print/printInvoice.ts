@@ -1,4 +1,5 @@
 import { InvoiceData } from '@/types/pos';
+import { formatCurrency, formatBalanceStatus } from '@/lib/currency';
 
 export const printInvoice = (invoiceData: InvoiceData, brandingName: string = 'Malind Tech') => {
   const printWindow = window.open('', '_blank');
@@ -6,24 +7,6 @@ export const printInvoice = (invoiceData: InvoiceData, brandingName: string = 'M
     console.error('Failed to open print window');
     return;
   }
-
-  // Format currency
-  const formatCurrency = (amount: number) => {
-    return `$${amount.toFixed(2)}`;
-  };
-
-  const formatBalanceStatus = (value: number | null) => {
-    if (value === null || isNaN(value)) {
-      return '$0.00';
-    }
-    if (value > 0) {
-      return `${formatCurrency(value)} (Owes)`;
-    }
-    if (value < 0) {
-      return `${formatCurrency(Math.abs(value))} (Credit)`;
-    }
-    return '$0.00 (Settled)';
-  };
 
   // Format date
   const formatDate = (date: Date) => {

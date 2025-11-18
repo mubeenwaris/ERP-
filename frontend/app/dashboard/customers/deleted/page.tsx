@@ -9,6 +9,7 @@ import { Input } from '@/components/ui/input'
 import { Alert, AlertDescription } from '@/components/ui/alert'
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from '@/components/ui/dialog'
 import { apiClient } from '@/lib/api-client'
+import { formatCurrency } from '@/lib/currency'
 import { toast } from 'react-hot-toast'
 import { ArrowLeft, RefreshCw, RotateCcw, Search, Trash2 } from 'lucide-react'
 
@@ -105,8 +106,6 @@ export default function DeletedCustomersPage() {
     }
   }
 
-  const formatCurrency = (amount: number) =>
-    new Intl.NumberFormat('en-US', { style: 'currency', currency: 'USD' }).format(amount || 0)
 
   const formatDateTime = (date: string) =>
     new Date(date).toLocaleString(undefined, {
