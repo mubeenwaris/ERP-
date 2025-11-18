@@ -76,210 +76,148 @@ export default function InvoicePreviewModal({
 
         {/* Invoice Content */}
         <div className="p-6 overflow-y-auto flex-1" ref={invoiceRef}>
-          <div className="space-y-6">
-            {/* Company Header */}
-            <div className="text-center border-b pb-4">
-              <h1 className="text-3xl font-bold text-gray-900">{brandingName.toUpperCase()}</h1>
-              <p className="text-gray-600">Inventory Management System</p>
-              <div className="mt-2">
-                <span className="inline-block bg-red-500 text-white px-4 py-1 rounded-full text-sm font-bold">
-                  DRAFT
-                </span>
+          <div className="flex justify-center">
+            <div className="w-full max-w-[520px] border border-gray-200 rounded-md shadow-sm px-6 py-6 text-xs text-gray-900 space-y-4 bg-white">
+              <div className="text-center border-b border-dashed pb-2">
+                <p className="text-[10px] uppercase tracking-wide text-gray-500">{invoiceData.location?.address}</p>
+                <h1 className="text-xl font-semibold tracking-wide">{brandingName}</h1>
+                <p className="text-[11px]">Sales Invoice</p>
               </div>
-            </div>
 
-            {/* Invoice Info */}
-            <div className="grid grid-cols-2 gap-4">
-              <div>
-                <h3 className="font-semibold text-gray-900 mb-2">Invoice Information</h3>
-                <p className="text-sm text-gray-600">Invoice #: {invoiceData.invoiceNumber}</p>
-                <p className="text-sm text-gray-600">Date: {formatDate(invoiceData.date)}</p>
-                <p className="text-sm text-gray-600">Location: {invoiceData.location.name}</p>
-                {invoiceData.location.address && (
-                  <p className="text-sm text-gray-600">Address: {invoiceData.location.address}</p>
-                )}
+              <div className="grid grid-cols-2 gap-2">
+                <div>
+                  <p className="text-[11px] font-semibold uppercase tracking-wide text-gray-500">Invoice</p>
+                  <p>#{invoiceData.invoiceNumber}</p>
+                  <p>{formatDate(invoiceData.date)}</p>
+                  <p>Location: {invoiceData.location.name}</p>
+                </div>
+                <div>
+                  <p className="text-[11px] font-semibold uppercase tracking-wide text-gray-500">Buyer</p>
+                  <p>{invoiceData.customer?.name ?? 'Walk-in Customer'}</p>
+                  {invoiceData.customer?.phone && <p>{invoiceData.customer.phone}</p>}
+                  {invoiceData.customer?.email && <p>{invoiceData.customer.email}</p>}
+                </div>
               </div>
-            </div>
 
-            {/* Customer Info */}
-            {invoiceData.customer ? (
-              <div className="border-t pt-4">
-                <h3 className="font-semibold text-gray-900 mb-2">Bill To:</h3>
-                <p className="text-sm text-gray-600">{invoiceData.customer.name}</p>
-                {invoiceData.customer.email && (
-                  <p className="text-sm text-gray-600">Email: {invoiceData.customer.email}</p>
-                )}
-                {invoiceData.customer.phone && (
-                  <p className="text-sm text-gray-600">Phone: {invoiceData.customer.phone}</p>
-                )}
-                {invoiceData.customerBalanceDue !== undefined && (
-                  <div className="mt-3 bg-yellow-50 border border-yellow-200 rounded-md p-3">
-                    <div className="flex justify-between text-sm text-yellow-800">
-                      <span>Outstanding Balance:</span>
-                      <span className="font-semibold">
-                        {formatBalanceStatus(invoiceData.customerBalanceDue)}
-                      </span>
-                    </div>
-                    <div className="flex justify-between text-xs text-yellow-900 mt-1">
-                      <span>Projected After Invoice:</span>
-                      <span className="font-semibold">
-                        {formatBalanceStatus(
-                          invoiceData.projectedBalanceAfterInvoice ?? invoiceData.customerBalanceDue
-                        )}
-                      </span>
-                    </div>
+              {invoiceData.biltyAddress && invoiceData.biltyAddress.trim() !== '' && (
+                <div className="text-[11px] leading-tight grid grid-cols-2 gap-2">
+                  <div>
+                    <p className="font-semibold uppercase text-gray-500">Ship To</p>
+                    <p>{invoiceData.biltyAddress}</p>
+                    {invoiceData.biltyContact && <p>Contact: {invoiceData.biltyContact}</p>}
                   </div>
-                )}
-              </div>
-            ) : (
-              <div className="border-t pt-4">
-                <p className="text-sm text-gray-600">Customer: Walk-in Customer</p>
-              </div>
-            )}
+                  {invoiceData.customerBalanceDue !== undefined && (
+                    <div className="border border-dashed border-yellow-400 rounded px-2 py-2 bg-yellow-50 text-[11px]">
+                      <p className="uppercase text-yellow-800 font-semibold">Outstanding</p>
+                      <div className="flex justify-between">
+                        <span>Before:</span>
+                        <span className="font-semibold">{formatBalanceStatus(invoiceData.customerBalanceDue)}</span>
+                      </div>
+                      <div className="flex justify-between text-[10px] mt-1">
+                        <span>After:</span>
+                        <span className="font-semibold">
+                          {formatBalanceStatus(
+                            invoiceData.projectedBalanceAfterInvoice ?? invoiceData.customerBalanceDue
+                          )}
+                        </span>
+                      </div>
+                    </div>
+                  )}
+                </div>
+              )}
 
-            {/* Ship To (Bilty Address) */}
-            {invoiceData.biltyAddress && invoiceData.biltyAddress.trim() !== '' && (
-              <div className="border-t pt-4">
-                <h3 className="font-semibold text-gray-900 mb-2">Ship To:</h3>
-                <p className="text-sm text-gray-600">{invoiceData.biltyAddress}</p>
-                {invoiceData.biltyContact && (
-                  <p className="text-sm text-gray-600">Contact: {invoiceData.biltyContact}</p>
-                )}
-              </div>
-            )}
-
-            {/* Items Table */}
-            <div className="border-t pt-4">
-              <h3 className="font-semibold text-gray-900 mb-3">Items</h3>
-              <div className="overflow-x-auto">
-                <table className="w-full text-sm border-collapse">
+              <div>
+                <table className="w-full border border-gray-300">
                   <thead>
-                    <tr className="bg-blue-600 text-white">
-                      <th className="text-left py-2 px-3 font-semibold">Item</th>
-                      <th className="text-center py-2 px-3 font-semibold">Qty</th>
-                      <th className="text-right py-2 px-3 font-semibold">Unit Price</th>
-                      <th className="text-right py-2 px-3 font-semibold">Discount</th>
-                      <th className="text-right py-2 px-3 font-semibold">Total</th>
+                    <tr className="bg-gray-100 text-[11px]">
+                      <th className="text-left px-2 py-1 font-semibold">Item</th>
+                      <th className="text-center px-2 py-1 font-semibold">Qty</th>
+                      <th className="text-right px-2 py-1 font-semibold">Rate</th>
+                      <th className="text-right px-2 py-1 font-semibold">Disc</th>
+                      <th className="text-right px-2 py-1 font-semibold">Value</th>
                     </tr>
                   </thead>
                   <tbody>
-                    {invoiceData.items.length > 0 ? (
-                      invoiceData.items.map((item, index) => (
-                        <tr
-                          key={item.id}
-                          className={index % 2 === 0 ? 'bg-gray-50' : 'bg-white'}
-                        >
-                          <td className="py-2 px-3 text-gray-900">{item.itemName}</td>
-                          <td className="text-center py-2 px-3 text-gray-900">{item.quantity}</td>
-                          <td className="text-right py-2 px-3 text-gray-900">
-                            {formatCurrency(item.unitPrice)}
-                          </td>
-                          <td className="text-right py-2 px-3 text-gray-900">
-                            {item.itemDiscountAmount > 0
-                              ? formatCurrency(item.itemDiscountAmount)
-                              : '-'}
-                          </td>
-                          <td className="text-right py-2 px-3 text-gray-900 font-medium">
-                            {formatCurrency(item.lineTotal)}
-                          </td>
-                        </tr>
-                      ))
-                    ) : (
+                    {invoiceData.items.length === 0 && (
                       <tr>
-                        <td colSpan={5} className="py-4 text-center text-gray-500">
-                          No items found
+                        <td colSpan={5} className="text-center text-gray-500 py-4">
+                          No items
                         </td>
                       </tr>
                     )}
+                    {invoiceData.items.map((item, index) => (
+                      <tr key={item.id} className={index % 2 === 0 ? 'bg-white' : 'bg-gray-50'}>
+                        <td className="px-2 py-1 text-[11px]">{item.itemName}</td>
+                        <td className="px-2 py-1 text-center text-[11px]">{item.quantity}</td>
+                        <td className="px-2 py-1 text-right text-[11px]">{formatCurrency(item.unitPrice)}</td>
+                        <td className="px-2 py-1 text-right text-[11px]">
+                          {item.itemDiscountAmount > 0 ? formatCurrency(item.itemDiscountAmount) : '-'}
+                        </td>
+                        <td className="px-2 py-1 text-right text-[11px] font-semibold">{formatCurrency(item.lineTotal)}</td>
+                      </tr>
+                    ))}
                   </tbody>
                 </table>
               </div>
-            </div>
 
-            {/* Financial Summary */}
-            <div className="border-t pt-4">
-              <h3 className="font-semibold text-gray-900 mb-3">Financial Summary</h3>
-              <div className="space-y-2">
-                <div className="flex justify-between text-sm">
-                  <span className="text-gray-900">Subtotal:</span>
-                  <span className="text-gray-900">{formatCurrency(invoiceData.subtotal)}</span>
+              <div className="border-t border-dashed pt-3 text-[11px] space-y-1">
+                <div className="flex justify-between">
+                  <span>Subtotal</span>
+                  <span>{formatCurrency(invoiceData.subtotal)}</span>
                 </div>
                 {invoiceData.itemDiscounts > 0 && (
-                  <div className="flex justify-between text-sm">
-                    <span className="text-gray-900">Item Discounts:</span>
-                    <span className="text-gray-900">
-                      -{formatCurrency(invoiceData.itemDiscounts)}
-                    </span>
+                  <div className="flex justify-between">
+                    <span>Item Discounts</span>
+                    <span>-{formatCurrency(invoiceData.itemDiscounts)}</span>
                   </div>
                 )}
                 {invoiceData.saleDiscount.amount > 0 && (
-                  <div className="flex justify-between text-sm">
-                    <span className="text-gray-900">
+                  <div className="flex justify-between">
+                    <span>
                       Sale Discount
                       {invoiceData.saleDiscount.type === 'PERCENTAGE'
                         ? ` (${invoiceData.saleDiscount.value}%)`
                         : ''}
-                      :
                     </span>
-                    <span className="text-gray-900">
-                      -{formatCurrency(invoiceData.saleDiscount.amount)}
-                    </span>
+                    <span>-{formatCurrency(invoiceData.saleDiscount.amount)}</span>
                   </div>
                 )}
                 {invoiceData.additionalCharges.labourExpense > 0 && (
-                  <div className="flex justify-between text-sm">
-                    <span className="text-gray-900">Labour Expense:</span>
-                    <span className="text-gray-900">
-                      {formatCurrency(invoiceData.additionalCharges.labourExpense)}
-                    </span>
+                  <div className="flex justify-between">
+                    <span>Labour Expense</span>
+                    <span>{formatCurrency(invoiceData.additionalCharges.labourExpense)}</span>
                   </div>
                 )}
                 {invoiceData.additionalCharges.freightCharges > 0 && (
-                  <div className="flex justify-between text-sm">
-                    <span className="text-gray-900">Freight Charges:</span>
-                    <span className="text-gray-900">
-                      {formatCurrency(invoiceData.additionalCharges.freightCharges)}
-                    </span>
+                  <div className="flex justify-between">
+                    <span>Freight Charges</span>
+                    <span>{formatCurrency(invoiceData.additionalCharges.freightCharges)}</span>
                   </div>
                 )}
                 {invoiceData.taxAmount > 0 && (
-                  <div className="flex justify-between text-sm">
-                    <span className="text-gray-900">Tax ({invoiceData.taxRate}%):</span>
-                    <span className="text-gray-900">{formatCurrency(invoiceData.taxAmount)}</span>
+                  <div className="flex justify-between">
+                    <span>Sales Tax ({invoiceData.taxRate}%)</span>
+                    <span>{formatCurrency(invoiceData.taxAmount)}</span>
                   </div>
                 )}
-                <div className="flex justify-between font-semibold text-lg border-t pt-2 mt-2">
-                  <span className="text-gray-900">Total:</span>
-                  <span className="text-gray-900">{formatCurrency(invoiceData.totalAmount)}</span>
+                <div className="flex justify-between text-sm font-semibold border-t border-gray-300 pt-2 mt-1">
+                  <span>Total</span>
+                  <span>{formatCurrency(invoiceData.totalAmount)}</span>
                 </div>
-                {invoiceData.customerBalanceDue !== undefined && (
-                  <div className="flex flex-col gap-1 bg-yellow-50 border border-yellow-200 rounded-md px-3 py-2 mt-3 text-sm text-yellow-900">
-                    <div className="flex justify-between">
-                      <span>Outstanding (before invoice):</span>
-                      <span className="font-semibold">
-                        {formatBalanceStatus(invoiceData.customerBalanceDue)}
-                      </span>
-                    </div>
-                    <div className="flex justify-between">
-                      <span>Projected after invoice:</span>
-                      <span className="font-semibold">
-                        {formatBalanceStatus(
-                          invoiceData.projectedBalanceAfterInvoice ?? invoiceData.customerBalanceDue
-                        )}
-                      </span>
-                    </div>
-                  </div>
-                )}
+              </div>
+
+              {invoiceData.notes && invoiceData.notes.trim() !== '' && (
+                <div className="border-t border-dashed pt-2 text-[11px]">
+                  <p className="font-semibold uppercase text-gray-500">Notes</p>
+                  <p>{invoiceData.notes}</p>
+                </div>
+              )}
+
+              <div className="text-center text-[10px] text-gray-500 border-t border-dashed pt-2">
+                <p>Thank you for your business</p>
+                <p className="uppercase tracking-wide mt-1">Developed by Malind Tech</p>
               </div>
             </div>
-
-            {/* Notes */}
-            {invoiceData.notes && invoiceData.notes.trim() !== '' && (
-              <div className="border-t pt-4">
-                <h3 className="font-semibold text-gray-900 mb-2">Notes:</h3>
-                <p className="text-sm text-gray-600">{invoiceData.notes}</p>
-              </div>
-            )}
           </div>
         </div>
 

@@ -1,5 +1,4 @@
 import PDFDocument from 'pdfkit';
-import { join } from 'path';
 import { Sale, Customer, Location, SaleItem, Payment } from '@prisma/client';
 
 export interface SaleWithRelations extends Sale {
@@ -7,32 +6,35 @@ export interface SaleWithRelations extends Sale {
   location: Location;
   saleItems: (SaleItem & { product?: any })[];
   payments: Payment[];
+  customerBalanceDue?: number | null;
+  projectedBalanceAfterInvoice?: number | null;
 }
 
 export class PDFReceiptTemplate {
   private doc: InstanceType<typeof PDFDocument>;
+  private readonly pageSize: [number, number] = [360, 420];
+  private brandingName: string;
+  private margin = 18;
   private pageWidth: number;
   private pageHeight: number;
-  private margin: number;
   private contentWidth: number;
   private currentY: number;
-  private brandingName: string;
 
   constructor(brandingName: string = 'Malind Tech') {
     this.brandingName = brandingName;
-    this.doc = new PDFDocument({ 
-      size: 'A4', 
-      margin: 40,
+    this.doc = new PDFDocument({
+      size: this.pageSize,
+      margin: this.margin,
       info: {
         Title: 'Sales Receipt',
         Author: brandingName,
         Subject: 'Sales Receipt',
-      }
+      },
     });
-    this.pageWidth = 595.28; // A4 width in points
-    this.pageHeight = 841.89; // A4 height in points
-    this.margin = 40;
-    this.contentWidth = this.pageWidth - (this.margin * 2);
+
+    this.pageWidth = this.doc.page.width;
+    this.pageHeight = this.doc.page.height;
+    this.contentWidth = this.pageWidth - this.margin * 2;
     this.currentY = this.margin;
   }
 
@@ -44,557 +46,407 @@ export class PDFReceiptTemplate {
     this.addTotals(sale);
     this.addPayments(sale.payments);
     this.addFooter();
-
     return this.doc;
   }
 
+  private ensureSpace(required: number) {
+    if (this.currentY + required > this.pageHeight - this.margin) {
+      this.doc.addPage({ size: this.pageSize, margin: this.margin });
+      this.pageWidth = this.doc.page.width;
+      this.pageHeight = this.doc.page.height;
+      this.contentWidth = this.pageWidth - this.margin * 2;
+      this.currentY = this.margin;
+    }
+  }
+
+  private drawDivider() {
+    this.doc
+      .save()
+      .strokeColor('#d1d5db')
+      .lineWidth(0.8)
+      .dash(3, { space: 2 })
+      .moveTo(this.margin, this.currentY)
+      .lineTo(this.margin + this.contentWidth, this.currentY)
+      .stroke()
+      .undash()
+      .restore();
+    this.currentY += 6;
+  }
+
   private addHeader(sale: SaleWithRelations) {
-    // Header background box
-    const headerHeight = 80;
     this.doc
-      .rect(this.margin, this.currentY, this.contentWidth, headerHeight)
-      .fill('#1e40af')
-      .fillColor('#ffffff');
-
-    // Company Name
-    this.doc
-      .fontSize(28)
-      .font('Helvetica-Bold')
-      .text(this.brandingName.toUpperCase(), this.margin + 20, this.currentY + 15, {
-        width: this.contentWidth - 40,
-        align: 'center',
-      });
-
-    // Subtitle
-    this.doc
-      .fontSize(12)
       .font('Helvetica')
-      .fillColor('#e0e7ff')
-      .text('Inventory Management System', this.margin + 20, this.currentY + 45, {
-        width: this.contentWidth - 40,
+      .fontSize(9)
+      .fillColor('#6b7280')
+      .text(sale?.location?.address ?? '', this.margin, this.currentY, {
+        width: this.contentWidth,
         align: 'center',
       });
+    this.currentY += 10;
 
-    // Receipt Label Box
+    const brandLabel = this.brandingName?.toUpperCase?.() || this.brandingName;
+
     this.doc
-      .fillColor('#ffffff')
-      .fontSize(16)
       .font('Helvetica-Bold')
-      .text('SALES RECEIPT', this.margin + 20, this.currentY + 65, {
-        width: this.contentWidth - 40,
+      .fontSize(18)
+      .fillColor('#111827')
+      .text(brandLabel, this.margin, this.currentY, {
+        width: this.contentWidth,
         align: 'center',
       });
+    this.currentY += 16;
 
-    this.currentY += headerHeight + 20;
+    this.doc
+      .font('Helvetica')
+      .fontSize(11)
+      .fillColor('#374151')
+      .text('SALES RECEIPT', this.margin, this.currentY, {
+        width: this.contentWidth,
+        align: 'center',
+      });
+    this.currentY += 10;
+
+    this.drawDivider();
   }
 
   private addSaleInfo(sale: SaleWithRelations) {
-    const infoBoxHeight = 80;
-    const boxWidth = this.contentWidth / 2 - 5;
-    
-    // Left Info Box
-    this.doc
-      .rect(this.margin, this.currentY, boxWidth, infoBoxHeight)
-      .stroke('#e5e7eb')
-      .fill('#f9fafb')
-      .fillColor('#1f2937');
+    const infoRows = [
+      { label: 'Receipt #', value: sale.saleNumber },
+      { label: 'Date', value: new Date(sale.saleDate).toLocaleDateString('en-US') },
+      { label: 'Time', value: new Date(sale.saleDate).toLocaleTimeString('en-US', { hour: '2-digit', minute: '2-digit' }) },
+      { label: 'Location', value: sale.location.name },
+      { label: 'Status', value: sale.status },
+    ];
 
-    // Right Info Box
-    this.doc
-      .rect(this.margin + boxWidth + 10, this.currentY, boxWidth, infoBoxHeight)
-      .stroke('#e5e7eb')
-      .fill('#f9fafb');
+    infoRows.forEach((row) => {
+      this.doc
+        .font('Helvetica')
+        .fontSize(9)
+        .fillColor('#6b7280')
+        .text(row.label, this.margin, this.currentY);
+      this.doc
+        .font('Helvetica-Bold')
+        .fontSize(10)
+        .fillColor('#111827')
+        .text(row.value, this.margin + 70, this.currentY, {
+          width: this.contentWidth - 70,
+        });
+      this.currentY += 12;
+    });
 
-    // Left Box Content
-    this.doc
-      .fontSize(9)
-      .font('Helvetica')
-      .fillColor('#6b7280')
-      .text('RECEIPT NUMBER', this.margin + 10, this.currentY + 10)
-      .fontSize(14)
-      .font('Helvetica-Bold')
-      .fillColor('#1f2937')
-      .text(sale.saleNumber, this.margin + 10, this.currentY + 25);
-
-    this.doc
-      .fontSize(9)
-      .font('Helvetica')
-      .fillColor('#6b7280')
-      .text('LOCATION', this.margin + 10, this.currentY + 50)
-      .fontSize(11)
-      .font('Helvetica')
-      .fillColor('#1f2937')
-      .text(sale.location.name, this.margin + 10, this.currentY + 65, {
-        width: boxWidth - 20,
-      });
-
-    // Right Box Content
-    this.doc
-      .fontSize(9)
-      .font('Helvetica')
-      .fillColor('#6b7280')
-      .text('DATE & TIME', this.margin + boxWidth + 20, this.currentY + 10)
-      .fontSize(11)
-      .font('Helvetica')
-      .fillColor('#1f2937')
-      .text(new Date(sale.saleDate).toLocaleDateString('en-US', {
-        year: 'numeric',
-        month: 'long',
-        day: 'numeric',
-      }), this.margin + boxWidth + 20, this.currentY + 25)
-      .fontSize(10)
-      .text(new Date(sale.saleDate).toLocaleTimeString('en-US', {
-        hour: '2-digit',
-        minute: '2-digit',
-      }), this.margin + boxWidth + 20, this.currentY + 42);
-
-    this.doc
-      .fontSize(9)
-      .font('Helvetica')
-      .fillColor('#6b7280')
-      .text('STATUS', this.margin + boxWidth + 20, this.currentY + 60)
-      .fontSize(11)
-      .font('Helvetica-Bold')
-      .fillColor('#059669')
-      .text(sale.status, this.margin + boxWidth + 20, this.currentY + 75);
-
-    this.currentY += infoBoxHeight + 20;
+    this.drawDivider();
   }
 
   private addCustomerInfo(customer: Customer | null | undefined) {
-    if (!customer) return;
-
     this.doc
-      .fontSize(12)
       .font('Helvetica-Bold')
-      .fillColor('#1f2937')
-      .text('CUSTOMER INFORMATION', this.margin, this.currentY);
-
-    this.currentY += 20;
-
-    const customerBoxHeight = 60;
-    this.doc
-      .rect(this.margin, this.currentY, this.contentWidth, customerBoxHeight)
-      .stroke('#e5e7eb')
-      .fill('#f9fafb');
-
-    // Customer Details in two columns
-    const colWidth = this.contentWidth / 2 - 10;
-    
-    // Left Column
-    this.doc
       .fontSize(10)
-      .font('Helvetica-Bold')
-      .fillColor('#1f2937')
-      .text('Name:', this.margin + 10, this.currentY + 10)
-      .font('Helvetica')
-      .fillColor('#4b5563')
-      .text(customer.name || 'N/A', this.margin + 10, this.currentY + 25);
+      .fillColor('#111827')
+      .text('Buyer Details', this.margin, this.currentY);
+    this.currentY += 12;
 
-    this.doc
-      .fontSize(10)
-      .font('Helvetica-Bold')
-      .fillColor('#1f2937')
-      .text('Phone:', this.margin + 10, this.currentY + 40)
-      .font('Helvetica')
-      .fillColor('#4b5563')
-      .text(customer.phone || 'N/A', this.margin + 10, this.currentY + 55);
+    if (!customer) {
+      this.doc
+        .font('Helvetica')
+        .fontSize(9)
+        .fillColor('#4b5563')
+        .text('Walk-in Customer', this.margin, this.currentY);
+      this.currentY += 12;
+      this.drawDivider();
+      return;
+    }
 
-    // Right Column
-    this.doc
-      .fontSize(10)
-      .font('Helvetica-Bold')
-      .fillColor('#1f2937')
-      .text('Email:', this.margin + colWidth + 20, this.currentY + 10)
-      .font('Helvetica')
-      .fillColor('#4b5563')
-      .text(customer.email || 'N/A', this.margin + colWidth + 20, this.currentY + 25, {
-        width: colWidth - 10,
-      });
+    const rows = [
+      { label: 'Name', value: customer.name || 'N/A' },
+      { label: 'Phone', value: customer.phone || 'N/A' },
+      { label: 'Email', value: customer.email || 'N/A' },
+    ];
 
-    this.doc
-      .fontSize(10)
-      .font('Helvetica-Bold')
-      .fillColor('#1f2937')
-      .text('Address:', this.margin + colWidth + 20, this.currentY + 40)
-      .font('Helvetica')
-      .fillColor('#4b5563')
-      .text(customer.address || 'N/A', this.margin + colWidth + 20, this.currentY + 55, {
-        width: colWidth - 10,
-      });
+    rows.forEach((row) => {
+      this.doc
+        .font('Helvetica')
+        .fontSize(9)
+        .fillColor('#6b7280')
+        .text(row.label, this.margin, this.currentY);
+      this.doc
+        .font('Helvetica')
+        .fontSize(9)
+        .fillColor('#111827')
+        .text(row.value, this.margin + 60, this.currentY, {
+          width: this.contentWidth - 60,
+        });
+      this.currentY += 11;
+    });
 
-    this.currentY += customerBoxHeight + 20;
+    if (customer.address) {
+      this.doc
+        .font('Helvetica')
+        .fontSize(9)
+        .fillColor('#6b7280')
+        .text('Address', this.margin, this.currentY);
+      this.currentY += 11;
+      this.doc
+        .font('Helvetica')
+        .fontSize(9)
+        .fillColor('#111827')
+        .text(customer.address, this.margin, this.currentY, { width: this.contentWidth });
+      this.currentY += 12;
+    }
+
+    this.drawDivider();
   }
 
   private addItemsTable(saleItems: (SaleItem & { product?: any })[]) {
-    // Section Title
     this.doc
-      .fontSize(12)
       .font('Helvetica-Bold')
-      .fillColor('#1f2937')
-      .text('ITEMS', this.margin, this.currentY);
-
-    this.currentY += 20;
-
-    // Table Header
-    const headerHeight = 30;
-    const rowHeight = 25;
-    const tableTop = this.currentY;
-
-    // Header Background
-    this.doc
-      .rect(this.margin, this.currentY, this.contentWidth, headerHeight)
-      .fill('#1e40af')
-      .fillColor('#ffffff');
-
-    // Column widths
-    const colWidths = [
-      this.contentWidth * 0.35, // Item Name (35%)
-      this.contentWidth * 0.10, // Qty (10%)
-      this.contentWidth * 0.15, // Unit Price (15%)
-      this.contentWidth * 0.15, // Discount (15%)
-      this.contentWidth * 0.25, // Total (25%)
-    ];
-
-    const colX = [
-      this.margin + 10,
-      this.margin + colWidths[0] + 10,
-      this.margin + colWidths[0] + colWidths[1] + 10,
-      this.margin + colWidths[0] + colWidths[1] + colWidths[2] + 10,
-      this.margin + colWidths[0] + colWidths[1] + colWidths[2] + colWidths[3] + 10,
-    ];
-
-    // Header Text
-    this.doc
       .fontSize(10)
+      .fillColor('#111827')
+      .text('Items', this.margin, this.currentY);
+    this.currentY += 10;
+
+    const columns = [
+      { label: 'Item', width: this.contentWidth * 0.42, align: 'left' as const },
+      { label: 'Qty', width: this.contentWidth * 0.12, align: 'center' as const },
+      { label: 'Rate', width: this.contentWidth * 0.19, align: 'right' as const },
+      { label: 'Value', width: this.contentWidth * 0.27, align: 'right' as const },
+    ];
+
+    this.doc
       .font('Helvetica-Bold')
-      .text('ITEM', colX[0], this.currentY + 8)
-      .text('QTY', colX[1], this.currentY + 8)
-      .text('UNIT PRICE', colX[2], this.currentY + 8)
-      .text('DISCOUNT', colX[3], this.currentY + 8)
-      .text('TOTAL', colX[4], this.currentY + 8);
+      .fontSize(8.5)
+      .fillColor('#374151');
+    let x = this.margin;
+    columns.forEach((col) => {
+      this.doc.text(col.label, x, this.currentY, {
+        width: col.width - 4,
+        align: col.align,
+      });
+      x += col.width;
+    });
+    this.currentY += 10;
+    this.drawDivider();
 
-    this.currentY += headerHeight;
+    if (saleItems.length === 0) {
+      this.doc
+        .font('Helvetica')
+        .fontSize(9)
+        .fillColor('#9ca3af')
+        .text('No items found', this.margin, this.currentY);
+      this.currentY += 12;
+      this.drawDivider();
+      return;
+    }
 
-    // Table Rows
-    this.doc.fillColor('#1f2937');
-    
-    saleItems.forEach((item, index) => {
-      // Check if we need a new page
-      if (this.currentY > this.pageHeight - 150) {
-        this.doc.addPage();
-        this.currentY = this.margin + 50;
-        
-        // Re-draw header on new page
+    saleItems.forEach((item) => {
+      this.ensureSpace(16);
+      x = this.margin;
+      const values = [
+        item.itemName,
+        item.quantity.toString(),
+        `Rs. ${Number(item.unitPrice).toFixed(2)}`,
+        `Rs. ${Number(item.lineTotal).toFixed(2)}`,
+      ];
+      const aligns = ['left', 'center', 'right', 'right'] as const;
+
+      values.forEach((value, idx) => {
         this.doc
-          .rect(this.margin, this.currentY, this.contentWidth, headerHeight)
-          .fill('#1e40af')
-          .fillColor('#ffffff')
-          .fontSize(10)
-          .font('Helvetica-Bold')
-          .text('ITEM', colX[0], this.currentY + 8)
-          .text('QTY', colX[1], this.currentY + 8)
-          .text('UNIT PRICE', colX[2], this.currentY + 8)
-          .text('DISCOUNT', colX[3], this.currentY + 8)
-          .text('TOTAL', colX[4], this.currentY + 8);
-        
-        this.currentY += headerHeight;
+          .font('Helvetica')
+          .fontSize(9)
+          .fillColor('#111827')
+          .text(value, x, this.currentY, {
+            width: columns[idx].width - 4,
+            align: aligns[idx],
+          });
+        x += columns[idx].width;
+      });
+
+      if (item.itemDiscountAmount && Number(item.itemDiscountAmount) > 0) {
+        this.doc
+          .font('Helvetica')
+          .fontSize(8)
+          .fillColor('#dc2626')
+          .text(
+            `Disc: ${Number(item.itemDiscountAmount).toFixed(2)}`,
+            this.margin,
+            this.currentY + 10,
+          );
+        this.currentY += 8;
       }
 
-      // Row background (alternating)
-      const isEven = index % 2 === 0;
-      if (isEven) {
-        this.doc
-          .rect(this.margin, this.currentY, this.contentWidth, rowHeight)
-          .fill('#f9fafb');
-      }
-
-      // Row border
-      this.doc
-        .strokeColor('#e5e7eb')
-        .lineWidth(0.5)
-        .moveTo(this.margin, this.currentY + rowHeight)
-        .lineTo(this.margin + this.contentWidth, this.currentY + rowHeight)
-        .stroke();
-
-      // Item Name
-      this.doc
-        .fontSize(9)
-        .font('Helvetica')
-        .fillColor('#1f2937')
-        .text(item.itemName, colX[0], this.currentY + 7, {
-          width: colWidths[0] - 10,
-          ellipsis: true,
-        });
-
-      // Quantity
-      this.doc
-        .fontSize(9)
-        .font('Helvetica')
-        .fillColor('#4b5563')
-        .text(item.quantity.toString(), colX[1], this.currentY + 7, {
-          width: colWidths[1] - 10,
-          align: 'center',
-        });
-
-      // Unit Price
-      this.doc
-        .fontSize(9)
-        .font('Helvetica')
-        .fillColor('#4b5563')
-        .text(`Rs. ${Number(item.unitPrice).toFixed(2)}`, colX[2], this.currentY + 7, {
-          width: colWidths[2] - 10,
-          align: 'right',
-        });
-
-      // Discount
-      this.doc
-        .fontSize(9)
-        .font('Helvetica')
-        .fillColor('#dc2626')
-        .text(`-Rs. ${Number(item.itemDiscountAmount || 0).toFixed(2)}`, colX[3], this.currentY + 7, {
-          width: colWidths[3] - 10,
-          align: 'right',
-        });
-
-      // Total
-      this.doc
-        .fontSize(9)
-        .font('Helvetica-Bold')
-        .fillColor('#1f2937')
-        .text(`Rs. ${Number(item.lineTotal).toFixed(2)}`, colX[4], this.currentY + 7, {
-          width: colWidths[4] - 10,
-          align: 'right',
-        });
-
-      this.currentY += rowHeight;
+      this.currentY += 12;
     });
 
-    // Table bottom border
-    this.doc
-      .strokeColor('#1e40af')
-      .lineWidth(2)
-      .moveTo(this.margin, this.currentY)
-      .lineTo(this.margin + this.contentWidth, this.currentY)
-      .stroke();
-
-    this.currentY += 20;
+    this.drawDivider();
   }
 
   private addTotals(sale: SaleWithRelations) {
-    const totalsBoxWidth = this.contentWidth * 0.5;
-    const totalsBoxX = this.margin + (this.contentWidth - totalsBoxWidth);
+    const rows: Array<{ label: string; value: string; highlight?: boolean }> = [
+      { label: 'Subtotal', value: `Rs. ${Number(sale.subtotal).toFixed(2)}` },
+    ];
 
-    // Totals Box
-    this.doc
-      .rect(totalsBoxX, this.currentY, totalsBoxWidth, 200)
-      .stroke('#e5e7eb')
-      .fill('#f9fafb');
-
-    let totalY = this.currentY + 15;
-
-    // Subtotal
-    this.addTotalRow('Subtotal:', `Rs. ${Number(sale.subtotal).toFixed(2)}`, totalsBoxX + 10, totalY, totalsBoxWidth - 20);
-    totalY += 25;
-
-    // Discount
     if (Number(sale.discountAmount) > 0) {
-      this.addTotalRow('Discount:', `-Rs. ${Number(sale.discountAmount).toFixed(2)}`, totalsBoxX + 10, totalY, totalsBoxWidth - 20, '#dc2626');
-      totalY += 25;
-    }
-
-    // Tax
-    if (Number(sale.taxRate) > 0 && Number(sale.taxAmount) > 0) {
-      this.addTotalRow(`Tax (${Number(sale.taxRate).toFixed(1)}%):`, `Rs. ${Number(sale.taxAmount).toFixed(2)}`, totalsBoxX + 10, totalY, totalsBoxWidth - 20);
-      totalY += 25;
-    }
-
-    // Divider
-    this.doc
-      .strokeColor('#d1d5db')
-      .lineWidth(1)
-      .moveTo(totalsBoxX + 10, totalY)
-      .lineTo(totalsBoxX + totalsBoxWidth - 10, totalY)
-      .stroke();
-
-    totalY += 15;
-
-    // Grand Total
-    this.doc
-      .fontSize(14)
-      .font('Helvetica-Bold')
-      .fillColor('#1f2937')
-      .text('TOTAL', totalsBoxX + 10, totalY)
-      .text(`Rs. ${Number(sale.totalAmount).toFixed(2)}`, totalsBoxX + 10, totalY, {
-        width: totalsBoxWidth - 20,
-        align: 'right',
+      rows.push({
+        label: 'Discount',
+        value: `-Rs. ${Number(sale.discountAmount).toFixed(2)}`,
       });
-
-    totalY += 30;
-
-    // Amount Paid
-    if (Number(sale.amountPaid) > 0) {
-      this.addTotalRow('Amount Paid:', `Rs. ${Number(sale.amountPaid).toFixed(2)}`, totalsBoxX + 10, totalY, totalsBoxWidth - 20, '#059669');
-      totalY += 25;
-
-      // Change Given
-      if (Number(sale.changeGiven) > 0) {
-        this.addTotalRow('Change Given:', `Rs. ${Number(sale.changeGiven).toFixed(2)}`, totalsBoxX + 10, totalY, totalsBoxWidth - 20, '#059669');
-        totalY += 25;
-      }
     }
 
-    this.currentY += 200;
-  }
+    if (Number(sale.taxAmount) > 0) {
+      rows.push({
+        label: `Sales Tax (${Number(sale.taxRate).toFixed(1)}%)`,
+        value: `Rs. ${Number(sale.taxAmount).toFixed(2)}`,
+      });
+    }
 
-  private addTotalRow(label: string, value: string, x: number, y: number, width: number, valueColor: string = '#1f2937') {
+    rows.push({
+      label: 'Total',
+      value: `Rs. ${Number(sale.totalAmount).toFixed(2)}`,
+      highlight: true,
+    });
+
     this.doc
+      .font('Helvetica-Bold')
       .fontSize(10)
-      .font('Helvetica')
-      .fillColor('#6b7280')
-      .text(label, x, y)
-      .font('Helvetica-Bold')
-      .fillColor(valueColor)
-      .text(value, x, y, {
-        width: width,
-        align: 'right',
-      });
+      .fillColor('#111827')
+      .text('Summary', this.margin, this.currentY);
+    this.currentY += 12;
+
+    rows.forEach((row) => {
+      this.doc
+        .font(row.highlight ? 'Helvetica-Bold' : 'Helvetica')
+        .fontSize(row.highlight ? 11 : 9)
+        .fillColor('#4b5563')
+        .text(row.label, this.margin, this.currentY);
+      this.doc
+        .font(row.highlight ? 'Helvetica-Bold' : 'Helvetica')
+        .fontSize(row.highlight ? 11 : 9)
+        .fillColor('#111827')
+        .text(row.value, this.margin, this.currentY, {
+          width: this.contentWidth,
+          align: 'right',
+        });
+      this.currentY += row.highlight ? 14 : 11;
+    });
+
+    if (sale.customerBalanceDue !== null && sale.customerBalanceDue !== undefined) {
+      this.currentY += 4;
+      this.doc
+        .font('Helvetica-Bold')
+        .fontSize(9)
+        .fillColor('#92400e')
+        .text('Outstanding (before):', this.margin, this.currentY);
+      this.doc
+        .font('Helvetica')
+        .fontSize(9)
+        .fillColor('#92400e')
+        .text(`Rs. ${Number(sale.customerBalanceDue).toFixed(2)}`, this.margin, this.currentY, {
+          width: this.contentWidth,
+          align: 'right',
+        });
+      this.currentY += 12;
+      this.doc
+        .font('Helvetica')
+        .fontSize(8.5)
+        .fillColor('#92400e')
+        .text('Projected (after):', this.margin, this.currentY);
+      this.doc
+        .font('Helvetica')
+        .fontSize(8.5)
+        .fillColor('#92400e')
+        .text(
+          `Rs. ${Number(
+            sale.projectedBalanceAfterInvoice ?? sale.customerBalanceDue,
+          ).toFixed(2)}`,
+          this.margin,
+          this.currentY,
+          { width: this.contentWidth, align: 'right' },
+        );
+      this.currentY += 12;
+    }
+
+    this.drawDivider();
   }
 
   private addPayments(payments: Payment[]) {
-    if (payments.length === 0) return;
+    if (!payments.length) {
+      return;
+    }
 
     this.doc
-      .fontSize(12)
       .font('Helvetica-Bold')
-      .fillColor('#1f2937')
-      .text('PAYMENT DETAILS', this.margin, this.currentY);
+      .fontSize(10)
+      .fillColor('#111827')
+      .text('Payments', this.margin, this.currentY);
+    this.currentY += 12;
 
-    this.currentY += 20;
-
-    payments.forEach((payment, index) => {
-      const paymentBoxHeight = 50;
-      
+    payments.forEach((payment) => {
+      this.ensureSpace(32);
       this.doc
-        .rect(this.margin, this.currentY, this.contentWidth, paymentBoxHeight)
-        .stroke('#e5e7eb')
-        .fill('#f0f9ff');
-
-      // Payment Method Badge
-      this.doc
-        .rect(this.margin + 10, this.currentY + 10, 100, 30)
-        .fill('#1e40af')
-        .fillColor('#ffffff')
-        .fontSize(11)
         .font('Helvetica-Bold')
-        .text(payment.paymentMethod, this.margin + 15, this.currentY + 18);
-
-      // Payment Amount
+        .fontSize(9)
+        .fillColor('#111827')
+        .text(payment.paymentMethod, this.margin, this.currentY);
       this.doc
-        .fontSize(14)
         .font('Helvetica-Bold')
-        .fillColor('#1f2937')
-        .text(`Rs. ${Number(payment.amount).toFixed(2)}`, this.margin + 120, this.currentY + 18);
+        .fontSize(9)
+        .fillColor('#111827')
+        .text(`Rs. ${Number(payment.amount).toFixed(2)}`, this.margin, this.currentY, {
+          width: this.contentWidth,
+          align: 'right',
+        });
+      this.currentY += 11;
 
-      // Reference Number
       if (payment.referenceNumber) {
         this.doc
-          .fontSize(9)
           .font('Helvetica')
+          .fontSize(8)
           .fillColor('#6b7280')
-          .text(`Ref: ${payment.referenceNumber}`, this.margin + 120, this.currentY + 35);
+          .text(`Ref: ${payment.referenceNumber}`, this.margin, this.currentY);
+        this.currentY += 10;
       }
 
-      // Payment Date
       this.doc
-        .fontSize(9)
         .font('Helvetica')
+        .fontSize(8)
         .fillColor('#6b7280')
-        .text(
-          new Date(payment.paymentDate).toLocaleString('en-US', {
-            year: 'numeric',
-            month: 'short',
-            day: 'numeric',
-            hour: '2-digit',
-            minute: '2-digit',
-          }),
-          this.margin + this.contentWidth - 200,
-          this.currentY + 18,
-          { width: 190, align: 'right' }
-        );
-
-      this.currentY += paymentBoxHeight + 10;
+        .text(new Date(payment.paymentDate).toLocaleString(), this.margin, this.currentY);
+      this.currentY += 12;
     });
 
-    this.currentY += 10;
+    this.drawDivider();
   }
 
   private addFooter() {
-    // Ensure we have space for footer
-    if (this.currentY > this.pageHeight - 80) {
-      this.doc.addPage();
-      this.currentY = this.margin + 50;
-    }
-
-    // Footer separator
+    const footerHeight = 34;
+    this.ensureSpace(footerHeight);
     this.doc
-      .strokeColor('#e5e7eb')
-      .lineWidth(1)
-      .moveTo(this.margin, this.currentY)
-      .lineTo(this.margin + this.contentWidth, this.currentY)
-      .stroke();
-
-    this.currentY += 15;
-
-    // Thank you message
-    this.doc
-      .fontSize(12)
-      .font('Helvetica-Bold')
-      .fillColor('#1e40af')
+      .font('Helvetica')
+      .fontSize(9)
+      .fillColor('#6b7280')
       .text('Thank you for your business!', this.margin, this.currentY, {
         width: this.contentWidth,
         align: 'center',
       });
+    this.currentY += 12;
 
-    this.currentY += 20;
-
-    // Footer text
     this.doc
-      .fontSize(9)
       .font('Helvetica')
-      .fillColor('#6b7280')
-      .text('This is a computer-generated receipt. No signature required.', this.margin, this.currentY, {
-        width: this.contentWidth,
-        align: 'center',
-      });
-
-    this.currentY += 15;
-
-    this.doc
       .fontSize(8)
-      .font('Helvetica')
-      .fillColor('#9ca3af')
-      .text(`Generated on: ${new Date().toLocaleString('en-US', {
-        year: 'numeric',
-        month: 'long',
-        day: 'numeric',
-        hour: '2-digit',
-        minute: '2-digit',
-      })}`, this.margin, this.currentY, {
-        width: this.contentWidth,
-        align: 'center',
-      });
-
-    this.currentY += 15;
-
-    // Developer credit
-    this.doc
-      .fontSize(8)
-      .font('Helvetica')
       .fillColor('#9ca3af')
       .text('Developed by Malind Tech', this.margin, this.currentY, {
         width: this.contentWidth,
         align: 'center',
       });
+    this.currentY += 12;
+
+    this.doc
+      .font('Helvetica')
+      .fontSize(7.5)
+      .fillColor('#9ca3af')
+      .text(`Generated: ${new Date().toLocaleString()}`, this.margin, this.currentY, {
+        width: this.contentWidth,
+        align: 'center',
+      });
+    this.currentY += 10;
   }
 }

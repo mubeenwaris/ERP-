@@ -28,100 +28,47 @@ export const printInvoice = (invoiceData: InvoiceData, brandingName: string = 'M
   const itemsTableRows = invoiceData.items.map(item => `
     <tr>
       <td>${item.itemName}</td>
-      <td style="text-align: center;">${item.quantity}</td>
-      <td style="text-align: right;">${formatCurrency(item.unitPrice)}</td>
-      <td style="text-align: right;">${item.itemDiscountAmount > 0 ? formatCurrency(item.itemDiscountAmount) : '-'}</td>
-      <td style="text-align: right;">${formatCurrency(item.lineTotal)}</td>
+      <td>${item.quantity}</td>
+      <td>${formatCurrency(item.unitPrice)}</td>
+      <td>${item.itemDiscountAmount > 0 ? formatCurrency(item.itemDiscountAmount) : '-'}</td>
+      <td>${formatCurrency(item.lineTotal)}</td>
     </tr>
   `).join('');
 
-  // Generate financial summary HTML
-  const financialSummary = `
+  const summaryRows = `
     <tr>
-      <td><strong>Subtotal:</strong></td>
-      <td style="text-align: right;"><strong>${formatCurrency(invoiceData.subtotal)}</strong></td>
+      <td>Subtotal</td>
+      <td>${formatCurrency(invoiceData.subtotal)}</td>
     </tr>
     ${invoiceData.itemDiscounts > 0 ? `
     <tr>
-      <td>Item Discounts:</td>
-      <td style="text-align: right;">-${formatCurrency(invoiceData.itemDiscounts)}</td>
-    </tr>
-    ` : ''}
+      <td>Item Discounts</td>
+      <td>-${formatCurrency(invoiceData.itemDiscounts)}</td>
+    </tr>` : ''}
     ${invoiceData.saleDiscount.amount > 0 ? `
     <tr>
-      <td>Sale Discount ${invoiceData.saleDiscount.type === 'PERCENTAGE' ? `(${invoiceData.saleDiscount.value}%)` : ''}:</td>
-      <td style="text-align: right;">-${formatCurrency(invoiceData.saleDiscount.amount)}</td>
-    </tr>
-    ` : ''}
+      <td>Sale Discount${invoiceData.saleDiscount.type === 'PERCENTAGE' ? ` (${invoiceData.saleDiscount.value}%)` : ''}</td>
+      <td>-${formatCurrency(invoiceData.saleDiscount.amount)}</td>
+    </tr>` : ''}
     ${invoiceData.additionalCharges.labourExpense > 0 ? `
     <tr>
-      <td>Labour Expense:</td>
-      <td style="text-align: right;">${formatCurrency(invoiceData.additionalCharges.labourExpense)}</td>
-    </tr>
-    ` : ''}
+      <td>Labour Expense</td>
+      <td>${formatCurrency(invoiceData.additionalCharges.labourExpense)}</td>
+    </tr>` : ''}
     ${invoiceData.additionalCharges.freightCharges > 0 ? `
     <tr>
-      <td>Freight Charges:</td>
-      <td style="text-align: right;">${formatCurrency(invoiceData.additionalCharges.freightCharges)}</td>
-    </tr>
-    ` : ''}
+      <td>Freight Charges</td>
+      <td>${formatCurrency(invoiceData.additionalCharges.freightCharges)}</td>
+    </tr>` : ''}
     ${invoiceData.taxAmount > 0 ? `
     <tr>
-      <td>Tax (${invoiceData.taxRate}%):</td>
-      <td style="text-align: right;">${formatCurrency(invoiceData.taxAmount)}</td>
+      <td>Sales Tax (${invoiceData.taxRate}%)</td>
+      <td>${formatCurrency(invoiceData.taxAmount)}</td>
+    </tr>` : ''}
+    <tr class="total-row">
+      <td>Total</td>
+      <td>${formatCurrency(invoiceData.totalAmount)}</td>
     </tr>
-    ` : ''}
-    <tr style="border-top: 2px solid #000;">
-      <td><strong>TOTAL:</strong></td>
-      <td style="text-align: right;"><strong>${formatCurrency(invoiceData.totalAmount)}</strong></td>
-    </tr>
-    ${outstandingBalance !== null ? `
-    <tr style="background: #fef3c7;">
-      <td>Outstanding (before invoice):</td>
-      <td style="text-align: right; color: #92400e;"><strong>${formatBalanceStatus(outstandingBalance)}</strong></td>
-    </tr>
-    ${projectedBalanceAfterInvoice !== null ? `
-    <tr style="background: #fffbeb;">
-      <td>Projected after invoice:</td>
-      <td style="text-align: right; color: #92400e;"><strong>${formatBalanceStatus(projectedBalanceAfterInvoice)}</strong></td>
-    </tr>
-    ` : ''}
-    ` : ''}
-  `;
-
-  // Customer information HTML
-  const customerInfo = invoiceData.customer ? `
-    <div style="margin-bottom: 20px;">
-      <h3 style="margin: 0 0 10px 0; font-size: 14px; font-weight: bold;">BILL TO:</h3>
-      <p style="margin: 5px 0;">${invoiceData.customer.name}</p>
-      ${invoiceData.customer.email ? `<p style="margin: 5px 0;">Email: ${invoiceData.customer.email}</p>` : ''}
-      ${invoiceData.customer.phone ? `<p style="margin: 5px 0;">Phone: ${invoiceData.customer.phone}</p>` : ''}
-      ${outstandingBalance !== null ? `
-      <div style="margin-top: 10px; padding: 10px; background: #fef3c7; border: 1px solid #facc15; border-radius: 6px; font-size: 12px; color: #854d0e;">
-        <div style="display: flex; justify-content: space-between;">
-          <span>Outstanding Balance:</span>
-          <strong>${formatBalanceStatus(outstandingBalance)}</strong>
-        </div>
-        ${projectedBalanceAfterInvoice !== null ? `
-        <div style="display: flex; justify-content: space-between; margin-top: 4px; font-size: 11px;">
-          <span>Projected After Invoice:</span>
-          <strong>${formatBalanceStatus(projectedBalanceAfterInvoice)}</strong>
-        </div>
-        ` : ''}
-      </div>
-      ` : ''}
-    </div>
-    ${invoiceData.biltyAddress && invoiceData.biltyAddress.trim() !== '' ? `
-    <div style="margin-bottom: 20px;">
-      <h3 style="margin: 0 0 10px 0; font-size: 14px; font-weight: bold;">SHIP TO:</h3>
-      <p style="margin: 5px 0;">${invoiceData.biltyAddress}</p>
-      ${invoiceData.biltyContact ? `<p style="margin: 5px 0;">Contact: ${invoiceData.biltyContact}</p>` : ''}
-    </div>
-    ` : ''}
-  ` : `
-    <div style="margin-bottom: 20px;">
-      <p style="margin: 5px 0;">Customer: Walk-in Customer</p>
-    </div>
   `;
 
   const printContent = `
@@ -131,76 +78,65 @@ export const printInvoice = (invoiceData: InvoiceData, brandingName: string = 'M
         <title>Invoice ${invoiceData.invoiceNumber}</title>
         <style>
           @media print {
-            body { margin: 0; padding: 20px; }
+            body { margin: 0; padding: 0; }
             .no-print { display: none !important; }
           }
+          @page {
+            size: 148mm 210mm;
+            margin: 8mm;
+          }
           body {
-            font-family: Arial, sans-serif;
-            margin: 20px;
-            padding: 0;
-            color: #000;
+            font-family: 'Helvetica', Arial, sans-serif;
+            background: #f5f5f5;
+            font-size: 11px;
+            color: #1f2937;
           }
-          .header {
+          .invoice-wrapper {
+            width: 132mm;
+            margin: 0 auto;
+            background: white;
+            border: 1px solid #d1d5db;
+            padding: 10mm;
+          }
+          .invoice-header {
             text-align: center;
-            margin-bottom: 30px;
-            border-bottom: 3px solid #000;
-            padding-bottom: 20px;
+            border-bottom: 1px dashed #9ca3af;
+            padding-bottom: 8px;
+            margin-bottom: 10px;
           }
-          .header h1 {
+          .invoice-header h1 {
             margin: 0;
-            font-size: 28px;
-            font-weight: bold;
+            font-size: 18px;
+            letter-spacing: 1px;
           }
-          .header .draft-badge {
-            display: inline-block;
-            background: #ff6b6b;
-            color: white;
-            padding: 5px 15px;
-            border-radius: 4px;
-            font-size: 12px;
-            font-weight: bold;
-            margin-top: 10px;
-          }
-          .invoice-info {
+          .invoice-meta {
             display: flex;
             justify-content: space-between;
-            margin-bottom: 20px;
+            margin-bottom: 8px;
           }
-          .invoice-info div {
-            flex: 1;
+          .invoice-meta div {
+            width: 48%;
           }
-          .invoice-info h3 {
-            margin: 0 0 10px 0;
-            font-size: 14px;
-            font-weight: bold;
-          }
-          .invoice-info p {
-            margin: 5px 0;
-            font-size: 12px;
+          .invoice-meta p {
+            margin: 2px 0;
+            font-size: 10px;
           }
           table {
             width: 100%;
             border-collapse: collapse;
-            margin: 20px 0;
+            margin-top: 10px;
           }
-          table th {
-            background: #3b82f6;
-            color: white;
-            padding: 10px;
-            text-align: left;
-            font-weight: bold;
-            font-size: 12px;
-          }
-          table th:nth-child(2),
-          table th:nth-child(3),
-          table th:nth-child(4),
-          table th:nth-child(5) {
-            text-align: right;
+          table thead th {
+            background: #f3f4f6;
+            font-weight: 600;
+            font-size: 10px;
+            padding: 4px 6px;
+            border: 1px solid #e5e7eb;
           }
           table td {
-            padding: 8px 10px;
-            border-bottom: 1px solid #e5e7eb;
-            font-size: 11px;
+            border: 1px solid #e5e7eb;
+            padding: 4px 6px;
+            font-size: 10px;
           }
           table td:nth-child(2),
           table td:nth-child(3),
@@ -208,98 +144,121 @@ export const printInvoice = (invoiceData: InvoiceData, brandingName: string = 'M
           table td:nth-child(5) {
             text-align: right;
           }
-          table tr:nth-child(even) {
-            background: #f9fafb;
+          table td:nth-child(1) {
+            text-align: left;
           }
           .summary-table {
             width: 100%;
-            margin-top: 20px;
+            margin-top: 10px;
+            font-size: 10px;
           }
           .summary-table td {
-            padding: 5px 10px;
-            border: none;
+            padding: 4px 0;
           }
-          .summary-table tr:last-child {
-            border-top: 2px solid #000;
-            font-weight: bold;
-            font-size: 14px;
+          .summary-table td:last-child {
+            text-align: right;
           }
-          .notes {
-            margin-top: 20px;
-            padding: 10px;
-            background: #f9fafb;
-            border-left: 4px solid #3b82f6;
-          }
-          .notes h4 {
-            margin: 0 0 5px 0;
-            font-size: 12px;
-            font-weight: bold;
-          }
-          .notes p {
-            margin: 0;
+          .summary-table .total-row {
+            border-top: 1px solid #9ca3af;
+            font-weight: 600;
             font-size: 11px;
           }
-          .footer {
-            margin-top: 40px;
-            padding-top: 20px;
-            border-top: 1px solid #e5e7eb;
+          .outstanding-box {
+            border: 1px dashed #f59e0b;
+            padding: 6px;
             font-size: 10px;
-            color: #6b7280;
+            margin-top: 8px;
+            background: #fffbeb;
+          }
+          .notes {
+            border-top: 1px dashed #d1d5db;
+            margin-top: 10px;
+            padding-top: 8px;
+            font-size: 10px;
+          }
+          .footer {
+            border-top: 1px dashed #d1d5db;
+            margin-top: 12px;
+            padding-top: 8px;
+            font-size: 9px;
             text-align: center;
           }
         </style>
       </head>
       <body>
-        <div class="header">
-          <h1>${brandingName.toUpperCase()}</h1>
-          <h2 style="margin: 10px 0; font-size: 20px;">INVOICE</h2>
-          <div class="draft-badge">DRAFT</div>
-        </div>
-
-        <div class="invoice-info">
-          <div>
-            <h3>Invoice Information</h3>
-            <p><strong>Invoice #:</strong> ${invoiceData.invoiceNumber}</p>
-            <p><strong>Date:</strong> ${formatDate(invoiceData.date)}</p>
-            <p><strong>Location:</strong> ${invoiceData.location.name}</p>
-            ${invoiceData.location.address ? `<p><strong>Address:</strong> ${invoiceData.location.address}</p>` : ''}
+        <div class="invoice-wrapper">
+          <div class="invoice-header">
+            <p style="margin:0;font-size:10px;color:#6b7280;">${invoiceData.location.address ?? ''}</p>
+            <h1>${brandingName}</h1>
+            <p style="margin:2px 0;font-size:11px;letter-spacing:2px;">SALES INVOICE</p>
           </div>
-        </div>
 
-        ${customerInfo}
+          <div class="invoice-meta">
+            <div>
+              <p><strong>Invoice #:</strong> ${invoiceData.invoiceNumber}</p>
+              <p><strong>Date:</strong> ${formatDate(invoiceData.date)}</p>
+              <p><strong>Location:</strong> ${invoiceData.location.name}</p>
+            </div>
+            <div>
+              <p><strong>Buyer:</strong> ${invoiceData.customer?.name ?? 'Walk-in Customer'}</p>
+              ${invoiceData.customer?.phone ? `<p><strong>Phone:</strong> ${invoiceData.customer.phone}</p>` : ''}
+              ${invoiceData.customer?.email ? `<p><strong>Email:</strong> ${invoiceData.customer.email}</p>` : ''}
+            </div>
+          </div>
 
-        <table>
-          <thead>
-            <tr>
-              <th>Item</th>
-              <th>Qty</th>
-              <th>Unit Price</th>
-              <th>Discount</th>
-              <th>Total</th>
-            </tr>
-          </thead>
-          <tbody>
-            ${itemsTableRows}
-          </tbody>
-        </table>
+          ${invoiceData.biltyAddress && invoiceData.biltyAddress.trim() !== '' ? `
+          <div style="font-size:10px;margin-top:4px;">
+            <strong>Ship To:</strong> ${invoiceData.biltyAddress}
+            ${invoiceData.biltyContact ? `<p style="margin:2px 0 0 0;"><strong>Contact:</strong> ${invoiceData.biltyContact}</p>` : ''}
+          </div>
+          ` : ''}
 
-        <table class="summary-table">
-          <tbody>
-            ${financialSummary}
-          </tbody>
-        </table>
+          <table>
+            <thead>
+              <tr>
+                <th style="text-align:left;">Item</th>
+                <th style="text-align:center;">Qty</th>
+                <th style="text-align:right;">Rate</th>
+                <th style="text-align:right;">Disc</th>
+                <th style="text-align:right;">Value</th>
+              </tr>
+            </thead>
+            <tbody>
+              ${itemsTableRows || `<tr><td colspan="5" style="text-align:center;padding:10px;color:#9ca3af;">No items</td></tr>`}
+            </tbody>
+          </table>
 
-        ${invoiceData.notes && invoiceData.notes.trim() !== '' ? `
-        <div class="notes">
-          <h4>Notes:</h4>
-          <p>${invoiceData.notes}</p>
-        </div>
-        ` : ''}
+          <table class="summary-table">
+            <tbody>
+              ${summaryRows}
+            </tbody>
+          </table>
 
-        <div class="footer">
-          <p>This is a DRAFT invoice and is not a final bill.</p>
-          <p>Generated: ${new Date().toLocaleString()}</p>
-          <p style="margin-top: 10px; font-size: 9px; color: #9ca3af;">Developed by Malind Tech</p>
+          ${outstandingBalance !== null ? `
+          <div class="outstanding-box">
+            <div style="display:flex;justify-content:space-between;">
+              <span>Outstanding (before):</span>
+              <strong>${formatBalanceStatus(outstandingBalance)}</strong>
+            </div>
+            ${projectedBalanceAfterInvoice !== null ? `
+            <div style="display:flex;justify-content:space-between;margin-top:4px;font-size:9px;">
+              <span>Projected (after):</span>
+              <strong>${formatBalanceStatus(projectedBalanceAfterInvoice)}</strong>
+            </div>` : ''}
+          </div>
+          ` : ''}
+
+          ${invoiceData.notes && invoiceData.notes.trim() !== '' ? `
+          <div class="notes">
+            <strong>Notes:</strong>
+            <p style="margin:2px 0 0 0;">${invoiceData.notes}</p>
+          </div>
+          ` : ''}
+
+          <div class="footer">
+            <p>Thank you for your business</p>
+            <p style="letter-spacing:2px;margin-top:4px;">DEVELOPED BY MALIND TECH</p>
+          </div>
         </div>
       </body>
     </html>
