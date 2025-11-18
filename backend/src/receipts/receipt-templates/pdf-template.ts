@@ -433,7 +433,7 @@ export class PDFReceiptTemplate {
       .font('Helvetica')
       .fontSize(8)
       .fillColor('#9ca3af')
-      .text('Developed by Malind Tech', this.margin, this.currentY, {
+      .text('Developed by Malind Tech Limited', this.margin, this.currentY, {
         width: this.contentWidth,
         align: 'center',
       });
