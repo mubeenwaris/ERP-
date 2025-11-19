@@ -26,10 +26,13 @@ import {
   SelectValue,
 } from '@/components/ui/select'
 import { DollarSign, CreditCard, AlertCircle } from 'lucide-react'
+const PAYMENT_METHODS = ['CASH', 'CARD', 'MOBILE_PAYMENT', 'BANK_TRANSFER', 'CHEQUE', 'OTHER', 'CREDIT'] as const
+type PaymentMethod = (typeof PAYMENT_METHODS)[number]
 
 const paymentSchema = z.object({
   amount: z.number().min(0.01, 'Amount must be greater than 0'),
   paymentStatus: z.enum(['PENDING', 'PARTIAL', 'PAID']),
+  paymentMethod: z.enum(PAYMENT_METHODS),
   paymentReference: z.string().optional(),
   paymentNotes: z.string().optional(),
 })
@@ -60,6 +63,7 @@ export default function PaymentModal({ isOpen, onClose, purchaseOrder }: Payment
     defaultValues: {
       amount: 0,
       paymentStatus: 'PARTIAL',
+      paymentMethod: 'CASH',
       paymentReference: '',
       paymentNotes: '',
     },
@@ -201,6 +205,28 @@ export default function PaymentModal({ isOpen, onClose, purchaseOrder }: Payment
                   <SelectItem value="PENDING" className="text-white">Pending</SelectItem>
                   <SelectItem value="PARTIAL" className="text-white">Partial</SelectItem>
                   <SelectItem value="PAID" className="text-white">Paid</SelectItem>
+                </SelectContent>
+              </Select>
+            </div>
+
+            {/* Payment Method */}
+            <div className="space-y-2">
+              <Label htmlFor="paymentMethod" className="text-gray-300">
+                Payment Method *
+              </Label>
+              <Select
+                value={form.watch('paymentMethod')}
+                onValueChange={(value) => form.setValue('paymentMethod', value as PaymentMethod)}
+              >
+                <SelectTrigger className="bg-gray-700 border-gray-600 text-white">
+                  <SelectValue />
+                </SelectTrigger>
+                <SelectContent className="bg-gray-700 border-gray-600 max-h-60">
+                  {PAYMENT_METHODS.map((method) => (
+                    <SelectItem key={method} value={method} className="text-white">
+                      {method.replace('_', ' ')}
+                    </SelectItem>
+                  ))}
                 </SelectContent>
               </Select>
             </div>

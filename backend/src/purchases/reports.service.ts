@@ -130,29 +130,43 @@ export class PurchaseReportsService {
     const end = endDate ? new Date(endDate) : new Date();
     const start = startDate ? new Date(startDate) : new Date(end.getFullYear() - 1, end.getMonth(), 1);
 
-    // Get monthly purchases
-    const monthlyPurchases = await prisma.$queryRaw`
+    const monthlyPurchasesRaw = await prisma.$queryRaw<
+      Array<{ month: Date; purchase_orders: bigint; purchase_value: Prisma.Decimal | number | null }>
+    >(Prisma.sql`
       SELECT
-        DATE_TRUNC('month', "order_date") as month,
-        COUNT(*) as purchase_orders,
-        SUM("total_amount") as purchase_value
+        DATE_TRUNC('month', "order_date") AS month,
+        COUNT(*)::INTEGER AS purchase_orders,
+        COALESCE(SUM("total_amount"), 0)::DOUBLE PRECISION AS purchase_value
       FROM purchase_orders
       WHERE "order_date" >= ${start} AND "order_date" <= ${end}
       GROUP BY DATE_TRUNC('month', "order_date")
       ORDER BY month ASC
-    `;
+    `);
 
-    // Get monthly returns
-    const monthlyReturns = await prisma.$queryRaw`
+    const monthlyReturnsRaw = await prisma.$queryRaw<
+      Array<{ month: Date; return_orders: bigint; return_value: Prisma.Decimal | number | null }>
+    >(Prisma.sql`
       SELECT
-        DATE_TRUNC('month', "return_date") as month,
-        COUNT(*) as return_orders,
-        SUM("total_amount") as return_value
+        DATE_TRUNC('month', "return_date") AS month,
+        COUNT(*)::INTEGER AS return_orders,
+        COALESCE(SUM("total_amount"), 0)::DOUBLE PRECISION AS return_value
       FROM purchase_returns
       WHERE "return_date" >= ${start} AND "return_date" <= ${end}
       GROUP BY DATE_TRUNC('month', "return_date")
       ORDER BY month ASC
-    `;
+    `);
+
+    const monthlyPurchases = monthlyPurchasesRaw.map((row) => ({
+      ...row,
+      purchase_orders: Number(row.purchase_orders),
+      purchase_value: Number(row.purchase_value ?? 0),
+    }));
+
+    const monthlyReturns = monthlyReturnsRaw.map((row) => ({
+      ...row,
+      return_orders: Number(row.return_orders),
+      return_value: Number(row.return_value ?? 0),
+    }));
 
     return {
       monthlyPurchases,

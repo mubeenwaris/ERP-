@@ -1,5 +1,5 @@
 import { BadRequestException, Injectable, Logger, NotFoundException } from '@nestjs/common';
-import { PrismaClient, Prisma } from '@prisma/client';
+import { CashTransactionType, PaymentMethod, PrismaClient, Prisma } from '@prisma/client';
 import { StockTransactionsService } from '../stock-transactions/stock-transactions.service';
 import { AuditService } from '../audit/audit.service';
 import { CreatePurchaseOrderDto } from './dto/create-purchase-order.dto';
@@ -9,6 +9,8 @@ import { MarkReceivedDto } from './dto/mark-received.dto';
 import { PurchaseQueryDto } from './dto/purchase-query.dto';
 import { PaginationDto } from '../common/dto/pagination.dto';
 import { createPaginatedResponse } from '../common/utils/pagination.helper';
+import { UpdatePaymentDto } from './dto/update-payment.dto';
+import { CashInHandService } from '../cash-in-hand/cash-in-hand.service';
 
 @Injectable()
 export class PurchaseService {
@@ -17,6 +19,7 @@ export class PurchaseService {
   constructor(
     private stockTransactionsService: StockTransactionsService,
     private auditService: AuditService,
+    private cashInHandService: CashInHandService,
   ) {}
 
   private getPrisma(tenantClient?: PrismaClient): PrismaClient {
@@ -605,7 +608,7 @@ export class PurchaseService {
     return `PO-${String(count + 1).padStart(6, '0')}`;
   }
 
-  async updatePayment(tenantClient: PrismaClient, id: string, updatePaymentDto: any, userId: string) {
+  async updatePayment(tenantClient: PrismaClient, id: string, updatePaymentDto: UpdatePaymentDto, userId: string) {
     const prisma = this.getPrisma(tenantClient);
     const purchaseOrder = await prisma.purchaseOrder.findUnique({
       where: { id },
@@ -617,6 +620,7 @@ export class PurchaseService {
     }
 
     const { amount, paymentStatus, paymentReference, paymentNotes } = updatePaymentDto;
+    const paymentMethod = updatePaymentDto.paymentMethod ?? PaymentMethod.CASH;
     const currentAmountPaid = Number(purchaseOrder.amountPaid);
     const newAmountPaid = currentAmountPaid + amount;
     const totalAmount = Number(purchaseOrder.totalAmount);
@@ -644,7 +648,7 @@ export class PurchaseService {
         data: {
           purchaseOrderId: id,
           amount: amount,
-          paymentMethod: updatePaymentDto.paymentMethod || 'CASH',
+          paymentMethod,
           referenceNumber: updatePaymentDto.paymentReference,
           notes: updatePaymentDto.paymentNotes,
           processedBy: userId,
@@ -710,6 +714,31 @@ export class PurchaseService {
     );
 
     this.logger.log(`Payment updated for purchase order ${id}: ${amount} (Total paid: ${newAmountPaid})`);
+
+    if (paymentMethod === PaymentMethod.CASH && amount > 0) {
+      const locationId = await this.resolveCashLocationId(prisma, id);
+      if (locationId) {
+        try {
+          await this.cashInHandService.createTransaction(
+            tenantClient,
+            {
+              locationId,
+              type: CashTransactionType.PAYMENT_OUT,
+              amount,
+              description: `Purchase payment - ${purchaseOrder.orderNumber}`,
+              reference: purchaseOrder.orderNumber,
+              referenceType: 'PURCHASE_ORDER',
+              transactionDate: new Date().toISOString(),
+            },
+            userId,
+          );
+        } catch (cashError) {
+          this.logger.error(`Failed to create cash transaction for purchase payment ${id}: ${cashError?.message}`);
+        }
+      } else {
+        this.logger.warn(`No location found when recording cash deduction for purchase order ${id}`);
+      }
+    }
 
     return updatedPurchaseOrder;
   }
@@ -1002,6 +1031,32 @@ export class PurchaseService {
 
       this.logger.log(`Purchase return ${returnId} completed successfully`);
 
+      const refundValue = Number(purchaseReturn.totalAmount);
+      if (refundValue > 0) {
+        const locationId = await this.resolveCashLocationId(prisma, purchaseReturn.purchaseOrderId);
+        if (locationId) {
+          try {
+            await this.cashInHandService.createTransaction(
+              tenantClient,
+              {
+                locationId,
+                type: CashTransactionType.ADJUSTMENT,
+                amount: refundValue,
+                description: `Purchase return refund - ${purchaseReturn.returnNumber}`,
+                reference: purchaseReturn.returnNumber,
+                referenceType: 'PURCHASE_RETURN',
+                transactionDate: new Date().toISOString(),
+              },
+              userId,
+            );
+          } catch (cashError) {
+            this.logger.error(`Failed to create cash transaction for purchase return ${returnId}: ${cashError?.message}`);
+          }
+        } else {
+          this.logger.warn(`No location found when recording cash addition for purchase return ${returnId}`);
+        }
+      }
+
       return {
         message: 'Purchase return marked as completed successfully',
         data: updatedReturn,
@@ -1015,5 +1070,38 @@ export class PurchaseService {
   private async generateReturnNumber(prisma: PrismaClient): Promise<string> {
     const count = await prisma.purchaseReturn.count();
     return `PR-${String(count + 1).padStart(6, '0')}`;
+  }
+
+  private async resolveCashLocationId(prisma: PrismaClient, purchaseOrderId?: string): Promise<string | null> {
+    if (purchaseOrderId) {
+      const stockTransaction = await prisma.stockTransaction.findFirst({
+        where: {
+          purchaseOrderId,
+          OR: [
+            { toLocationId: { not: null } },
+            { fromLocationId: { not: null } },
+          ],
+        },
+        orderBy: { createdAt: 'asc' },
+        select: {
+          toLocationId: true,
+          fromLocationId: true,
+        },
+      });
+
+      if (stockTransaction?.toLocationId) {
+        return stockTransaction.toLocationId;
+      }
+      if (stockTransaction?.fromLocationId) {
+        return stockTransaction.fromLocationId;
+      }
+    }
+
+    const fallbackLocation = await prisma.location.findFirst({
+      orderBy: { createdAt: 'asc' },
+      select: { id: true },
+    });
+
+    return fallbackLocation?.id ?? null;
   }
 }

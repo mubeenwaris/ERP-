@@ -8,9 +8,10 @@ import { PurchaseReportsService } from './reports.service';
 import { StockTransactionsModule } from '../stock-transactions/stock-transactions.module';
 import { AuditModule } from '../audit/audit.module';
 import { UsersModule } from '../users/users.module';
+import { CashInHandModule } from '../cash-in-hand/cash-in-hand.module';
 
 @Module({
-  imports: [StockTransactionsModule, AuditModule, UsersModule],
+  imports: [StockTransactionsModule, AuditModule, UsersModule, CashInHandModule],
   // Register specific route controllers BEFORE parameterized route controllers
   // This ensures routes like /purchases/reports are matched before /purchases/:id
   controllers: [PurchaseReportsController, PurchaseSummaryController, PurchaseController],

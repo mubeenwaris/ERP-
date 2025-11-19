@@ -1,14 +1,14 @@
-import { 
-  Controller, 
-  Get, 
-  Post, 
-  Body, 
-  Patch, 
-  Param, 
-  Delete, 
-  Query, 
-  UseGuards, 
-  Request 
+import {
+  Controller,
+  Get,
+  Post,
+  Body,
+  Patch,
+  Param,
+  Delete,
+  Query,
+  UseGuards,
+  Request,
 } from '@nestjs/common';
 import { ApiTags, ApiOperation, ApiResponse, ApiBearerAuth } from '@nestjs/swagger';
 import { PurchaseService } from './purchase.service';
@@ -22,6 +22,7 @@ import { TenantClient } from '../common/decorators/tenant-client.decorator';
 import { PrismaClient } from '@prisma/client';
 import { PermissionsGuard } from '../users/guards/permissions.guard';
 import { RequirePermission } from '../users/decorators/permissions.decorator';
+import { UpdatePaymentDto } from './dto/update-payment.dto';
 
 @ApiTags('Purchases')
 @Controller('purchases')
@@ -170,7 +171,7 @@ export class PurchaseController {
   async updatePayment(
     @TenantClient() tenantClient: PrismaClient,
     @Param('id') id: string,
-    @Body() updatePaymentDto: any,
+    @Body() updatePaymentDto: UpdatePaymentDto,
     @Request() req,
   ) {
     return this.purchaseService.updatePayment(tenantClient, id, updatePaymentDto, req.user.id);

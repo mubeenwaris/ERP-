@@ -44,7 +44,9 @@ export class CustomersService {
     const { page = 1, limit = 10, search, isActive } = filters;
     const skip = (page - 1) * limit;
 
-    const where: any = {};
+    const where: any = {
+      isActive: true,
+    };
 
     // Apply search filter
     if (search) {

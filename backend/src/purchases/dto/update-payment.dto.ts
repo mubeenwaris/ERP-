@@ -1,6 +1,6 @@
 import { ApiProperty } from '@nestjs/swagger';
 import { IsNumber, Min, IsOptional, IsString, IsEnum } from 'class-validator';
-import { PaymentStatus } from '@prisma/client';
+import { PaymentMethod, PaymentStatus } from '@prisma/client';
 
 export class UpdatePaymentDto {
   @ApiProperty({ 
@@ -18,6 +18,16 @@ export class UpdatePaymentDto {
   })
   @IsEnum(PaymentStatus)
   paymentStatus: PaymentStatus;
+
+  @ApiProperty({
+    example: 'CASH',
+    enum: PaymentMethod,
+    required: false,
+    description: 'How this payment was made. Defaults to CASH.',
+  })
+  @IsOptional()
+  @IsEnum(PaymentMethod)
+  paymentMethod?: PaymentMethod;
 
   @ApiProperty({ 
     example: 'Bank transfer - Ref: TXN123456', 
