@@ -82,8 +82,8 @@ export const printInvoice = (invoiceData: InvoiceData, brandingName: string = 'M
             .no-print { display: none !important; }
           }
           @page {
-            size: 148mm 210mm;
-            margin: 8mm;
+            size: 105mm 148mm;
+            margin: 7mm;
           }
           body {
             font-family: 'Helvetica', Arial, sans-serif;
@@ -92,11 +92,12 @@ export const printInvoice = (invoiceData: InvoiceData, brandingName: string = 'M
             color: #1f2937;
           }
           .invoice-wrapper {
-            width: 132mm;
+            width: calc(100% - 14mm);
+            min-height: calc(100% - 14mm);
             margin: 0 auto;
             background: white;
             border: 1px solid #d1d5db;
-            padding: 10mm;
+            padding: 8mm;
           }
           .invoice-header {
             text-align: center;
@@ -119,7 +120,7 @@ export const printInvoice = (invoiceData: InvoiceData, brandingName: string = 'M
           }
           .invoice-meta p {
             margin: 2px 0;
-            font-size: 10px;
+            font-size: 11px;
           }
           table {
             width: 100%;
@@ -188,9 +189,9 @@ export const printInvoice = (invoiceData: InvoiceData, brandingName: string = 'M
       <body>
         <div class="invoice-wrapper">
           <div class="invoice-header">
-            <p style="margin:0;font-size:10px;color:#6b7280;">${invoiceData.location.address ?? ''}</p>
-            <h1>${brandingName}</h1>
+            <h1>${brandingName?.toUpperCase?.() ?? brandingName}</h1>
             <p style="margin:2px 0;font-size:11px;letter-spacing:2px;">SALES INVOICE</p>
+            <p style="margin:2px 0;font-size:10px;color:#6b7280;">${invoiceData.location.address ?? ''}</p>
           </div>
 
           <div class="invoice-meta">

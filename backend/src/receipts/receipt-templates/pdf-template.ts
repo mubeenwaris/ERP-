@@ -12,9 +12,9 @@ export interface SaleWithRelations extends Sale {
 
 export class PDFReceiptTemplate {
   private doc: InstanceType<typeof PDFDocument>;
-  private readonly pageSize: [number, number] = [360, 420];
+  private readonly pageSize: [number, number] = [595.28, 841.89]; // explicit A4 portrait (w,h)
   private brandingName: string;
-  private margin = 18;
+  private margin = 16;
   private pageWidth: number;
   private pageHeight: number;
   private contentWidth: number;
@@ -74,27 +74,27 @@ export class PDFReceiptTemplate {
   }
 
   private addHeader(sale: SaleWithRelations) {
-    this.doc
-      .font('Helvetica')
-      .fontSize(9)
-      .fillColor('#6b7280')
-      .text(sale?.location?.address ?? '', this.margin, this.currentY, {
-        width: this.contentWidth,
-        align: 'center',
-      });
-    this.currentY += 10;
-
     const brandLabel = this.brandingName?.toUpperCase?.() || this.brandingName;
 
     this.doc
       .font('Helvetica-Bold')
-      .fontSize(18)
+      .fontSize(19)
       .fillColor('#111827')
       .text(brandLabel, this.margin, this.currentY, {
         width: this.contentWidth,
         align: 'center',
       });
-    this.currentY += 16;
+    this.currentY += 18;
+
+    this.doc
+      .font('Helvetica')
+      .fontSize(9.5)
+      .fillColor('#6b7280')
+      .text(sale?.location?.address ?? '', this.margin, this.currentY, {
+        width: this.contentWidth,
+        align: 'center',
+      });
+    this.currentY += 12;
 
     this.doc
       .font('Helvetica')
@@ -115,84 +115,86 @@ export class PDFReceiptTemplate {
       { label: 'Date', value: new Date(sale.saleDate).toLocaleDateString('en-US') },
       { label: 'Time', value: new Date(sale.saleDate).toLocaleTimeString('en-US', { hour: '2-digit', minute: '2-digit' }) },
       { label: 'Location', value: sale.location.name },
-      { label: 'Status', value: sale.status },
     ];
 
-    infoRows.forEach((row) => {
-      this.doc
-        .font('Helvetica')
-        .fontSize(9)
-        .fillColor('#6b7280')
-        .text(row.label, this.margin, this.currentY);
-      this.doc
-        .font('Helvetica-Bold')
-        .fontSize(10)
-        .fillColor('#111827')
-        .text(row.value, this.margin + 70, this.currentY, {
-          width: this.contentWidth - 70,
-        });
-      this.currentY += 12;
-    });
+    const gap = 12;
+    const cardWidth = (this.contentWidth - gap) / 2;
+    const cardHeight = 24;
 
+    for (let i = 0; i < infoRows.length; i += 2) {
+      const rowPair = infoRows.slice(i, i + 2);
+      let x = this.margin;
+
+      rowPair.forEach((row) => {
+        this.doc
+          .save()
+          .roundedRect(x, this.currentY, cardWidth, cardHeight, 6)
+          .fill('#f3f4f6')
+          .restore();
+
+        this.doc
+          .font('Helvetica')
+          .fontSize(8)
+          .fillColor('#6b7280')
+          .text(row.label, x + 8, this.currentY + 3);
+        this.doc
+          .font('Helvetica-Bold')
+          .fontSize(9)
+          .fillColor('#111827')
+          .text(row.value, x + 8, this.currentY + 14, {
+            width: cardWidth - 16,
+          });
+
+        x += cardWidth + gap;
+      });
+
+      this.currentY += cardHeight + 4;
+    }
+
+    this.currentY += 1;
     this.drawDivider();
   }
 
   private addCustomerInfo(customer: Customer | null | undefined) {
+    const blockStartY = this.currentY;
+
     this.doc
       .font('Helvetica-Bold')
-      .fontSize(10)
+      .fontSize(11)
       .fillColor('#111827')
       .text('Buyer Details', this.margin, this.currentY);
-    this.currentY += 12;
+    this.currentY += 10;
 
-    if (!customer) {
-      this.doc
-        .font('Helvetica')
-        .fontSize(9)
-        .fillColor('#4b5563')
-        .text('Walk-in Customer', this.margin, this.currentY);
-      this.currentY += 12;
-      this.drawDivider();
-      return;
-    }
+    const name = customer?.name || 'Walk-in Customer';
+    const phone = customer?.phone || '';
 
-    const rows = [
-      { label: 'Name', value: customer.name || 'N/A' },
-      { label: 'Phone', value: customer.phone || 'N/A' },
-      { label: 'Email', value: customer.email || 'N/A' },
-    ];
+    this.doc
+      .font('Helvetica-Bold')
+      .fontSize(11)
+      .fillColor('#111827')
+      .text(name, this.margin + 12, this.currentY);
 
-    rows.forEach((row) => {
-      this.doc
-        .font('Helvetica')
-        .fontSize(9)
-        .fillColor('#6b7280')
-        .text(row.label, this.margin, this.currentY);
-      this.doc
-        .font('Helvetica')
-        .fontSize(9)
-        .fillColor('#111827')
-        .text(row.value, this.margin + 60, this.currentY, {
-          width: this.contentWidth - 60,
-        });
-      this.currentY += 11;
-    });
+    this.doc
+      .font('Helvetica')
+      .fontSize(10.5)
+      .fillColor('#111827')
+      .text(phone || '—', this.margin + this.contentWidth / 2, this.currentY, {
+        width: this.contentWidth / 2 - 12,
+        align: 'right',
+      });
 
-    if (customer.address) {
-      this.doc
-        .font('Helvetica')
-        .fontSize(9)
-        .fillColor('#6b7280')
-        .text('Address', this.margin, this.currentY);
-      this.currentY += 11;
-      this.doc
-        .font('Helvetica')
-        .fontSize(9)
-        .fillColor('#111827')
-        .text(customer.address, this.margin, this.currentY, { width: this.contentWidth });
-      this.currentY += 12;
-    }
+    this.currentY += 18;
 
+    const blockHeight = this.currentY - blockStartY + 6;
+    this.doc
+      .save()
+      .roundedRect(this.margin, blockStartY, this.contentWidth, blockHeight, 8)
+      .lineWidth(1)
+      .strokeColor('#d1d5db')
+      .stroke()
+      .restore();
+
+    this.currentY += 10;
     this.drawDivider();
   }
 
@@ -205,26 +207,29 @@ export class PDFReceiptTemplate {
     this.currentY += 10;
 
     const columns = [
-      { label: 'Item', width: this.contentWidth * 0.42, align: 'left' as const },
+      { label: 'Item', width: this.contentWidth * 0.35, align: 'left' as const },
       { label: 'Qty', width: this.contentWidth * 0.12, align: 'center' as const },
-      { label: 'Rate', width: this.contentWidth * 0.19, align: 'right' as const },
-      { label: 'Value', width: this.contentWidth * 0.27, align: 'right' as const },
+      { label: 'Rate', width: this.contentWidth * 0.17, align: 'right' as const },
+      { label: 'Disc', width: this.contentWidth * 0.16, align: 'right' as const },
+      { label: 'Value', width: this.contentWidth * 0.20, align: 'right' as const },
     ];
 
     this.doc
-      .font('Helvetica-Bold')
-      .fontSize(8.5)
-      .fillColor('#374151');
+      .save()
+      .roundedRect(this.margin, this.currentY - 2, this.contentWidth, 20, 4)
+      .fill('#f3f4f6')
+      .restore();
+
+    this.doc.font('Helvetica-Bold').fontSize(8).fillColor('#111827');
     let x = this.margin;
     columns.forEach((col) => {
-      this.doc.text(col.label, x, this.currentY, {
+      this.doc.text(col.label, x + 2, this.currentY + 2, {
         width: col.width - 4,
         align: col.align,
       });
       x += col.width;
     });
-    this.currentY += 10;
-    this.drawDivider();
+    this.currentY += 18;
 
     if (saleItems.length === 0) {
       this.doc
@@ -237,16 +242,19 @@ export class PDFReceiptTemplate {
       return;
     }
 
-    saleItems.forEach((item) => {
+    saleItems.forEach((item, itemIdx) => {
       this.ensureSpace(16);
       x = this.margin;
       const values = [
         item.itemName,
         item.quantity.toString(),
         `Rs. ${Number(item.unitPrice).toFixed(2)}`,
+        item.itemDiscountAmount && Number(item.itemDiscountAmount) > 0
+          ? `-Rs. ${Number(item.itemDiscountAmount).toFixed(2)}`
+          : '-',
         `Rs. ${Number(item.lineTotal).toFixed(2)}`,
       ];
-      const aligns = ['left', 'center', 'right', 'right'] as const;
+      const aligns = ['left', 'center', 'right', 'right', 'right'] as const;
 
       values.forEach((value, idx) => {
         this.doc
@@ -260,20 +268,17 @@ export class PDFReceiptTemplate {
         x += columns[idx].width;
       });
 
-      if (item.itemDiscountAmount && Number(item.itemDiscountAmount) > 0) {
-        this.doc
-          .font('Helvetica')
-          .fontSize(8)
-          .fillColor('#dc2626')
-          .text(
-            `Disc: ${Number(item.itemDiscountAmount).toFixed(2)}`,
-            this.margin,
-            this.currentY + 10,
-          );
-        this.currentY += 8;
-      }
+      this.currentY += 14;
 
-      this.currentY += 12;
+      if (itemIdx < saleItems.length - 1) {
+        this.doc
+          .strokeColor('#e5e7eb')
+          .lineWidth(0.5)
+          .moveTo(this.margin, this.currentY)
+          .lineTo(this.margin + this.contentWidth, this.currentY)
+          .stroke();
+        this.currentY += 4;
+      }
     });
 
     this.drawDivider();
@@ -304,64 +309,88 @@ export class PDFReceiptTemplate {
       highlight: true,
     });
 
+    const summaryStartY = this.currentY;
+    this.doc
+      .save()
+      .roundedRect(this.margin, summaryStartY - 4, this.contentWidth, rows.length * 20 + 16, 8)
+      .fill('#f8fafc')
+      .restore();
+
     this.doc
       .font('Helvetica-Bold')
-      .fontSize(10)
+      .fontSize(11)
       .fillColor('#111827')
-      .text('Summary', this.margin, this.currentY);
-    this.currentY += 12;
+      .text('Summary', this.margin + 10, summaryStartY);
+    this.currentY += 16;
 
-    rows.forEach((row) => {
+    rows.forEach((row, idx) => {
       this.doc
         .font(row.highlight ? 'Helvetica-Bold' : 'Helvetica')
-        .fontSize(row.highlight ? 11 : 9)
+        .fontSize(row.highlight ? 12 : 10)
         .fillColor('#4b5563')
-        .text(row.label, this.margin, this.currentY);
+        .text(row.label, this.margin + 12, this.currentY);
       this.doc
         .font(row.highlight ? 'Helvetica-Bold' : 'Helvetica')
-        .fontSize(row.highlight ? 11 : 9)
+        .fontSize(row.highlight ? 12 : 10)
         .fillColor('#111827')
         .text(row.value, this.margin, this.currentY, {
-          width: this.contentWidth,
+          width: this.contentWidth - 20,
           align: 'right',
         });
-      this.currentY += row.highlight ? 14 : 11;
+      this.currentY += 18;
+
+      if (idx < rows.length - 1) {
+        this.doc
+          .strokeColor('#e5e7eb')
+          .lineWidth(0.5)
+          .moveTo(this.margin + 12, this.currentY - 4)
+          .lineTo(this.margin + this.contentWidth - 12, this.currentY - 4)
+          .stroke();
+      }
     });
 
     if (sale.customerBalanceDue !== null && sale.customerBalanceDue !== undefined) {
       this.currentY += 4;
+      const outstandingStart = this.currentY;
+      const outstandingHeight = 38;
+      this.doc
+        .save()
+        .roundedRect(this.margin, outstandingStart, this.contentWidth, outstandingHeight, 6)
+        .fill('#fffbeb')
+        .restore();
+
       this.doc
         .font('Helvetica-Bold')
-        .fontSize(9)
+        .fontSize(10)
         .fillColor('#92400e')
-        .text('Outstanding (before):', this.margin, this.currentY);
+        .text('Outstanding (before):', this.margin + 10, outstandingStart + 8);
       this.doc
-        .font('Helvetica')
-        .fontSize(9)
+        .font('Helvetica-Bold')
+        .fontSize(10)
         .fillColor('#92400e')
-        .text(`Rs. ${Number(sale.customerBalanceDue).toFixed(2)}`, this.margin, this.currentY, {
-          width: this.contentWidth,
+        .text(`Rs. ${Number(sale.customerBalanceDue).toFixed(2)}`, this.margin, outstandingStart + 8, {
+          width: this.contentWidth - 10,
           align: 'right',
         });
-      this.currentY += 12;
+
       this.doc
         .font('Helvetica')
-        .fontSize(8.5)
+        .fontSize(9)
         .fillColor('#92400e')
-        .text('Projected (after):', this.margin, this.currentY);
+        .text('Projected (after):', this.margin + 10, outstandingStart + 22);
       this.doc
         .font('Helvetica')
-        .fontSize(8.5)
+        .fontSize(9)
         .fillColor('#92400e')
         .text(
           `Rs. ${Number(
             sale.projectedBalanceAfterInvoice ?? sale.customerBalanceDue,
           ).toFixed(2)}`,
           this.margin,
-          this.currentY,
-          { width: this.contentWidth, align: 'right' },
+          outstandingStart + 22,
+          { width: this.contentWidth - 10, align: 'right' },
         );
-      this.currentY += 12;
+      this.currentY += outstandingHeight + 8;
     }
 
     this.drawDivider();
@@ -419,15 +448,7 @@ export class PDFReceiptTemplate {
   private addFooter() {
     const footerHeight = 34;
     this.ensureSpace(footerHeight);
-    this.doc
-      .font('Helvetica')
-      .fontSize(9)
-      .fillColor('#6b7280')
-      .text('Thank you for your business!', this.margin, this.currentY, {
-        width: this.contentWidth,
-        align: 'center',
-      });
-    this.currentY += 12;
+    
 
     this.doc
       .font('Helvetica')
@@ -439,14 +460,6 @@ export class PDFReceiptTemplate {
       });
     this.currentY += 12;
 
-    this.doc
-      .font('Helvetica')
-      .fontSize(7.5)
-      .fillColor('#9ca3af')
-      .text(`Generated: ${new Date().toLocaleString()}`, this.margin, this.currentY, {
-        width: this.contentWidth,
-        align: 'center',
-      });
-    this.currentY += 10;
+    // Removed automatic generated timestamp per request
   }
 }

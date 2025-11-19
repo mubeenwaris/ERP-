@@ -333,6 +333,8 @@ export default function CreateSaleReturnPage() {
                       const saleItem = selectedSale.saleItems.find((saleItem) => saleItem.id === item.saleItemId)
                       const max = Number(item.returnableQuantity || 0)
                       const currentValue = quantities[item.saleItemId]
+                      const displayValue =
+                        currentValue === '' ? '' : typeof currentValue === 'number' ? currentValue : ''
                       return (
                         <TableRow key={item.saleItemId} className="border-gray-700">
                           <TableCell className="text-white">
@@ -353,7 +355,7 @@ export default function CreateSaleReturnPage() {
                                 min={0}
                                 step={0.001}
                                 max={max}
-                                value={currentValue === '' ? '' : currentValue}
+                                value={displayValue}
                                 onChange={(event) => handleQuantityChange(item.saleItemId, event.target.value, max)}
                                 className="h-9 w-28 bg-gray-700 border-gray-600 text-white"
                               />
