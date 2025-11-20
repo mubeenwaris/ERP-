@@ -161,6 +161,8 @@ export default function SalesHistoryPage() {
   const [isLoading, setIsLoading] = useState(false);
   const [currentPage, setCurrentPage] = useState(1);
   const [totalPages, setTotalPages] = useState(1);
+  const [pageSize, setPageSize] = useState(20);
+  const [totalItems, setTotalItems] = useState(0);
   const [showRefundModal, setShowRefundModal] = useState(false);
   const [saleToRefund, setSaleToRefund] = useState<Sale | null>(null);
   const [isProcessingRefund, setIsProcessingRefund] = useState(false);
@@ -188,11 +190,27 @@ export default function SalesHistoryPage() {
   });
   const [isStatsLoading, setIsStatsLoading] = useState(true);
 
+  const displayedRangeStart =
+    sales.length === 0
+      ? 0
+      : totalItems > 0
+      ? Math.min((currentPage - 1) * pageSize + 1, totalItems)
+      : (currentPage - 1) * pageSize + 1;
+  const displayedRangeEnd =
+    sales.length === 0
+      ? 0
+      : totalItems > 0
+      ? Math.min((currentPage - 1) * pageSize + sales.length, totalItems)
+      : (currentPage - 1) * pageSize + sales.length;
+
   useEffect(() => {
     loadSales();
+  }, [currentPage, pageSize, searchTerm, dateRange, locationFilter, customerFilter, userFilter, statusFilter, paymentStatusFilter, saleTypeFilter]);
+
+  useEffect(() => {
     loadLocations();
     loadUsers();
-  }, [currentPage, searchTerm, dateRange, locationFilter, customerFilter, userFilter, statusFilter, paymentStatusFilter, saleTypeFilter]);
+  }, []);
 
   // Initialize stats loading state on component mount
   useEffect(() => {
@@ -206,7 +224,7 @@ export default function SalesHistoryPage() {
       
       const params = new URLSearchParams({
         page: currentPage.toString(),
-        limit: '20',
+        limit: pageSize.toString(),
         ...(searchTerm && { saleNumber: searchTerm }),
         ...(dateRange?.from && { startDate: dateRange.from.toISOString().split('T')[0] }),
         ...(dateRange?.to && { endDate: dateRange.to.toISOString().split('T')[0] }),
@@ -223,6 +241,7 @@ export default function SalesHistoryPage() {
       
       setSales(data.data || []);
       setTotalPages(data.meta?.totalPages || 1);
+      setTotalItems(data.meta?.totalItems || 0);
       
       // Load summary stats separately (all data, not just current page)
       await loadSummaryStats();
@@ -816,6 +835,7 @@ export default function SalesHistoryPage() {
               <p className="text-gray-500">No sales found</p>
             </div>
           ) : (
+            <>
             <div className="overflow-x-auto">
               <Table>
                 <TableHeader>
@@ -942,6 +962,60 @@ export default function SalesHistoryPage() {
                 </TableBody>
               </Table>
             </div>
+            <div className="mt-4 flex flex-col gap-3 md:flex-row md:items-center md:justify-between">
+              <div className="flex items-center gap-2 text-sm text-gray-500">
+                <span>Rows per page:</span>
+                <Select
+                  value={pageSize.toString()}
+                  onValueChange={(value) => {
+                    setPageSize(Number(value));
+                    setCurrentPage(1);
+                  }}
+                >
+                  <SelectTrigger className="w-20">
+                    <SelectValue />
+                  </SelectTrigger>
+                  <SelectContent>
+                    {[10, 20, 50, 100].map((size) => (
+                      <SelectItem key={size} value={size.toString()}>
+                        {size}
+                      </SelectItem>
+                    ))}
+                  </SelectContent>
+                </Select>
+              </div>
+              <div className="flex flex-col gap-2 text-sm text-gray-500 md:flex-row md:items-center md:gap-4">
+                <span>
+                  {sales.length === 0
+                    ? 'No records to display'
+                    : `Showing ${displayedRangeStart}-${displayedRangeEnd}${
+                        totalItems ? ` of ${totalItems}` : ''
+                      }`}
+                </span>
+                <div className="flex items-center gap-2">
+                  <Button
+                    variant="outline"
+                    size="sm"
+                    onClick={() => setCurrentPage((prev) => Math.max(1, prev - 1))}
+                    disabled={currentPage === 1}
+                  >
+                    Previous
+                  </Button>
+                  <span>
+                    Page {currentPage} of {Math.max(totalPages, 1)}
+                  </span>
+                  <Button
+                    variant="outline"
+                    size="sm"
+                    onClick={() => setCurrentPage((prev) => Math.min(totalPages, prev + 1))}
+                    disabled={currentPage >= totalPages}
+                  >
+                    Next
+                  </Button>
+                </div>
+              </div>
+            </div>
+            </>
           )}
         </CardContent>
       </Card>

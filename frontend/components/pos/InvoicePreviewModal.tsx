@@ -8,6 +8,7 @@ import { InvoiceData } from '@/types/pos';
 import { generateInvoicePDF } from '@/utils/pdf/generateInvoicePDF';
 import { printInvoice } from '@/utils/print/printInvoice';
 import { useBranding } from '@/hooks/useBranding';
+import { useInvoiceSettings } from '@/hooks/useInvoiceSettings';
 
 interface InvoicePreviewModalProps {
   isOpen: boolean;
@@ -26,6 +27,7 @@ export default function InvoicePreviewModal({
 }: InvoicePreviewModalProps) {
   const invoiceRef = useRef<HTMLDivElement>(null);
   const { data: branding } = useBranding();
+  const { data: invoiceSettings } = useInvoiceSettings();
   const brandingName = branding?.name || 'Malind Tech';
 
   if (!isOpen || !invoiceData) return null;
@@ -42,12 +44,12 @@ export default function InvoicePreviewModal({
   };
 
   const handlePrint = () => {
-    printInvoice(invoiceData, brandingName);
+    printInvoice(invoiceData, brandingName, invoiceSettings);
   };
 
   const handleExportPDF = () => {
     try {
-      generateInvoicePDF(invoiceData, brandingName);
+      generateInvoicePDF(invoiceData, brandingName, invoiceSettings);
     } catch (error) {
       console.error('Error exporting PDF:', error);
     }

@@ -7,12 +7,16 @@ import { writeFileSync, mkdirSync, existsSync } from 'fs';
 import { join } from 'path';
 import * as nodemailer from 'nodemailer';
 import { MasterPrismaService } from '../master-prisma/master-prisma.service';
+import { InvoiceSettingsService } from '../invoice-settings/invoice-settings.service';
 
 @Injectable()
 export class ReceiptsService {
   private readonly receiptsDir = join(process.cwd(), 'temp', 'receipts');
 
-  constructor(private readonly masterPrisma: MasterPrismaService) {
+  constructor(
+    private readonly masterPrisma: MasterPrismaService,
+    private readonly invoiceSettingsService: InvoiceSettingsService,
+  ) {
     // Ensure receipts directory exists
     if (!existsSync(this.receiptsDir)) {
       mkdirSync(this.receiptsDir, { recursive: true });
@@ -48,6 +52,7 @@ export class ReceiptsService {
     const prisma = this.getPrisma(tenantClient);
     const sale = await this.getSaleWithRelations(prisma, saleId);
     const brandingName = await this.getBrandingName(tenantId);
+    const invoiceSettings = await this.invoiceSettingsService.getSettings(tenantClient);
 
     // Check if a PDF receipt already exists for this sale
     const existingReceipt = await prisma.receipt.findFirst({
@@ -62,7 +67,7 @@ export class ReceiptsService {
 
     // If receipt exists, return it (but update the PDF file to ensure latest data)
     if (existingReceipt) {
-      const template = new PDFReceiptTemplate(brandingName);
+      const template = new PDFReceiptTemplate(brandingName, invoiceSettings);
       const doc = template.generateReceipt(sale);
 
       // Update the PDF file with latest data
@@ -93,7 +98,7 @@ export class ReceiptsService {
     }
 
     // No existing receipt, create a new one
-    const template = new PDFReceiptTemplate(brandingName);
+    const template = new PDFReceiptTemplate(brandingName, invoiceSettings);
     const doc = template.generateReceipt(sale);
 
     // Generate receipt number

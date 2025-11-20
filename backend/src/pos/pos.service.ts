@@ -191,6 +191,9 @@ export class PosService {
       try {
         const result = await tenantClient.$transaction(async (tx) => {
       // Create sale record - filter out non-database fields
+      if (saleData.isCreditSale && !saleData.customerId) {
+        throw new BadRequestException('Credit sales require a customer');
+      }
       const { discountValue, isCreditSale: creditSaleFlag, amountPaid: paidAmount, totalAmount: saleTotal, ...saleDataWithoutExtra } = saleData;
       const sale = await tx.sale.create({
         data: {

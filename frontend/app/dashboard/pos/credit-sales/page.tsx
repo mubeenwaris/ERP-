@@ -83,6 +83,8 @@ export default function CreditSalesPage() {
   const [isLoading, setIsLoading] = useState(false);
   const [currentPage, setCurrentPage] = useState(1);
   const [totalPages, setTotalPages] = useState(1);
+  const [pageSize, setPageSize] = useState(20);
+  const [totalItems, setTotalItems] = useState(0);
   
   // Filters
   const [searchTerm, setSearchTerm] = useState('');
@@ -106,17 +108,29 @@ export default function CreditSalesPage() {
     totalCollected: 0,
     averageOutstanding: 0,
   });
+  const displayedRangeStart =
+    creditSales.length === 0
+      ? 0
+      : totalItems > 0
+      ? Math.min((currentPage - 1) * pageSize + 1, totalItems)
+      : (currentPage - 1) * pageSize + 1;
+  const displayedRangeEnd =
+    creditSales.length === 0
+      ? 0
+      : totalItems > 0
+      ? Math.min((currentPage - 1) * pageSize + creditSales.length, totalItems)
+      : (currentPage - 1) * pageSize + creditSales.length;
 
   useEffect(() => {
     loadCreditSales();
-  }, [currentPage, searchTerm, dateRange, statusFilter, customerFilter]);
+  }, [currentPage, pageSize, searchTerm, dateRange, statusFilter, customerFilter]);
 
   const loadCreditSales = async () => {
     try {
       setIsLoading(true);
       const params = new URLSearchParams({
         page: currentPage.toString(),
-        limit: '20',
+        limit: pageSize.toString(),
         statuses: statusFilter === 'all' ? 'CREDIT,PARTIAL' : statusFilter, // Filter by status
         ...(searchTerm && { saleNumber: searchTerm }),
         ...(dateRange?.from && { startDate: dateRange.from.toISOString().split('T')[0] }),
@@ -128,32 +142,37 @@ export default function CreditSalesPage() {
       const data = response.data;
       
       // Filter for credit sales and calculate outstanding balances
-      const creditSalesData = (data.data || []).map((sale: any) => ({
-        ...sale,
-        outstandingBalance: Number(sale.totalAmount) - Number(sale.amountPaid || 0),
-        customer: sale.customer ? {
-          ...sale.customer,
-          balance: Number(sale.customer.balance || 0),
-        } : {
-          id: '',
-          name: 'Walk-in Customer',
-          email: undefined,
-          phone: undefined,
-          balance: 0,
-        },
-        totalAmount: Number(sale.totalAmount),
-        amountPaid: Number(sale.amountPaid || 0),
-      })).filter((sale: any) => {
-        // Only include sales that have outstanding balance AND are not cancelled/refunded
-        // Also filter out sales without customers (walk-in sales shouldn't be credit sales)
-        return sale.outstandingBalance > 0 && 
-               sale.status !== 'CANCELLED' && 
-               sale.status !== 'REFUNDED' &&
-               sale.customer && sale.customer.id; // Only include sales with a customer
-      });
+      const creditSalesData = (data.data || [])
+        .map((sale: any) => ({
+          ...sale,
+          outstandingBalance: Number(sale.totalAmount) - Number(sale.amountPaid || 0),
+          customer: sale.customer
+            ? {
+                ...sale.customer,
+                balance: Number(sale.customer.balance || 0),
+              }
+            : {
+                id: '',
+                name: 'Walk-in Customer',
+                email: undefined,
+                phone: undefined,
+                balance: 0,
+              },
+          totalAmount: Number(sale.totalAmount),
+          amountPaid: Number(sale.amountPaid || 0),
+        }))
+        .filter((sale: any) => {
+          // Only include sales that have outstanding balance AND are not cancelled/refunded
+          return (
+            sale.outstandingBalance > 0 &&
+            sale.status !== 'CANCELLED' &&
+            sale.status !== 'REFUNDED'
+          );
+        });
       
       setCreditSales(creditSalesData);
       setTotalPages(data.meta?.totalPages || 1);
+      setTotalItems(data.meta?.totalItems || 0);
       
       // Calculate summary stats
       const totalOutstanding = creditSalesData.reduce((sum: any, sale: any) => sum + sale.outstandingBalance, 0);
@@ -453,6 +472,7 @@ export default function CreditSalesPage() {
               <p className="text-gray-500">No outstanding credit sales found</p>
             </div>
           ) : (
+            <>
             <div className="overflow-x-auto">
               <Table>
                 <TableHeader>
@@ -536,6 +556,60 @@ export default function CreditSalesPage() {
                 </TableBody>
               </Table>
             </div>
+            <div className="mt-4 flex flex-col gap-3 md:flex-row md:items-center md:justify-between">
+              <div className="flex items-center gap-2 text-sm text-gray-500">
+                <span>Rows per page:</span>
+                <Select
+                  value={pageSize.toString()}
+                  onValueChange={(value) => {
+                    setPageSize(Number(value));
+                    setCurrentPage(1);
+                  }}
+                >
+                  <SelectTrigger className="w-20">
+                    <SelectValue />
+                  </SelectTrigger>
+                  <SelectContent>
+                    {[10, 20, 50, 100].map((size) => (
+                      <SelectItem key={size} value={size.toString()}>
+                        {size}
+                      </SelectItem>
+                    ))}
+                  </SelectContent>
+                </Select>
+              </div>
+              <div className="flex flex-col gap-2 text-sm text-gray-500 md:flex-row md:items-center md:gap-4">
+                <span>
+                  {creditSales.length === 0
+                    ? 'No records to display'
+                    : `Showing ${displayedRangeStart}-${displayedRangeEnd}${
+                        totalItems ? ` of ${totalItems}` : ''
+                      }`}
+                </span>
+                <div className="flex items-center gap-2">
+                  <Button
+                    variant="outline"
+                    size="sm"
+                    onClick={() => setCurrentPage((prev) => Math.max(1, prev - 1))}
+                    disabled={currentPage === 1}
+                  >
+                    Previous
+                  </Button>
+                  <span>
+                    Page {currentPage} of {Math.max(totalPages, 1)}
+                  </span>
+                  <Button
+                    variant="outline"
+                    size="sm"
+                    onClick={() => setCurrentPage((prev) => Math.min(totalPages, prev + 1))}
+                    disabled={currentPage >= totalPages}
+                  >
+                    Next
+                  </Button>
+                </div>
+              </div>
+            </div>
+            </>
           )}
         </CardContent>
       </Card>

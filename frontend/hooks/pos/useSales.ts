@@ -52,6 +52,10 @@ export const useSales = () => {
     isCreditSale: boolean = false
   ) => {
     // Allow partial payments for credit sales or when customer is selected
+    if (isCreditSale && !selectedCustomer?.id) {
+      toast.error('Credit sale requires selecting a customer');
+      return;
+    }
     if (!isCreditSale && amountPaid < totalAmount && !selectedCustomer) {
       toast.error('Amount paid is less than total amount');
       return;

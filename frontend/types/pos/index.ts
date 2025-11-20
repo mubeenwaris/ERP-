@@ -69,6 +69,12 @@ export interface InvoiceData {
   biltyAddress?: string;
   biltyContact?: string;
   items: CartItem[];
+  payments?: Array<{
+    paymentMethod: string;
+    amount: number;
+    referenceNumber?: string | null;
+    paymentDate?: Date;
+  }>;
   subtotal: number;
   itemDiscounts: number;
   saleDiscount: Discount;

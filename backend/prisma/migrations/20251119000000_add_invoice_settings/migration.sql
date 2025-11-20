@@ -1,0 +1,36 @@
+-- CreateTable
+CREATE TABLE "invoice_settings" (
+    "id" TEXT NOT NULL,
+    "page_size" TEXT NOT NULL DEFAULT 'A4',
+    "page_orientation" TEXT NOT NULL DEFAULT 'portrait',
+    "custom_page_width" DOUBLE PRECISION,
+    "custom_page_height" DOUBLE PRECISION,
+    "margin" DOUBLE PRECISION NOT NULL DEFAULT 16,
+    "show_logo" BOOLEAN NOT NULL DEFAULT false,
+    "logo_size" DOUBLE PRECISION NOT NULL DEFAULT 50,
+    "logo_position" TEXT NOT NULL DEFAULT 'center',
+    "brand_name_font_size" DOUBLE PRECISION NOT NULL DEFAULT 19,
+    "brand_name_color" TEXT NOT NULL DEFAULT '#111827',
+    "receipt_title" TEXT NOT NULL DEFAULT 'SALES RECEIPT',
+    "receipt_title_font_size" DOUBLE PRECISION NOT NULL DEFAULT 11,
+    "show_location_address" BOOLEAN NOT NULL DEFAULT true,
+    "show_customer_info" BOOLEAN NOT NULL DEFAULT true,
+    "customer_info_font_size" DOUBLE PRECISION NOT NULL DEFAULT 11,
+    "show_items_table" BOOLEAN NOT NULL DEFAULT true,
+    "items_table_font_size" DOUBLE PRECISION NOT NULL DEFAULT 9,
+    "show_payments" BOOLEAN NOT NULL DEFAULT true,
+    "payments_font_size" DOUBLE PRECISION NOT NULL DEFAULT 9,
+    "footer_text" TEXT,
+    "show_footer" BOOLEAN NOT NULL DEFAULT true,
+    "footer_font_size" DOUBLE PRECISION NOT NULL DEFAULT 8,
+    "footer_color" TEXT NOT NULL DEFAULT '#9ca3af',
+    "divider_color" TEXT NOT NULL DEFAULT '#d1d5db',
+    "divider_style" TEXT NOT NULL DEFAULT 'dashed',
+    "background_color" TEXT,
+    "text_color" TEXT NOT NULL DEFAULT '#111827',
+    "created_at" TIMESTAMP(3) NOT NULL DEFAULT CURRENT_TIMESTAMP,
+    "updated_at" TIMESTAMP(3) NOT NULL,
+
+    CONSTRAINT "invoice_settings_pkey" PRIMARY KEY ("id")
+);
+

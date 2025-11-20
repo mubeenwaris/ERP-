@@ -129,6 +129,7 @@ const navigation = [
     hasSubmenu: true,
     submenu: [
       { name: 'Account Settings', href: '/settings/account', icon: Settings },
+      { name: 'Invoice Settings', href: '/settings/invoice', icon: Receipt },
       { name: 'Roles & Permissions', href: '/dashboard/settings/roles', icon: Shield },
     ]
   },

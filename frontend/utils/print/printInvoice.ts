@@ -1,12 +1,82 @@
 import { InvoiceData } from '@/types/pos';
 import { formatCurrency, formatBalanceStatus } from '@/lib/currency';
+import { InvoiceSettings } from '@/hooks/useInvoiceSettings';
 
-export const printInvoice = (invoiceData: InvoiceData, brandingName: string = 'Malind Tech') => {
+// Helper to get page size CSS
+const getPageSizeCSS = (settings?: InvoiceSettings | null): string => {
+  if (!settings) {
+    return 'size: 105mm 148mm;';
+  }
+
+  if (settings.pageSize === 'CUSTOM' && settings.customPageWidth && settings.customPageHeight) {
+    return `size: ${settings.customPageWidth}mm ${settings.customPageHeight}mm;`;
+  }
+
+  switch (settings.pageSize) {
+    case 'A5':
+      return settings.pageOrientation === 'landscape' ? 'size: 210mm 148mm;' : 'size: 148mm 210mm;';
+    case 'A6':
+      return settings.pageOrientation === 'landscape' ? 'size: 148mm 105mm;' : 'size: 105mm 148mm;';
+    case 'A4':
+    default:
+      return settings.pageOrientation === 'landscape' ? 'size: 297mm 210mm;' : 'size: 210mm 297mm;';
+  }
+};
+
+// Helper to get divider style CSS
+const getDividerStyleCSS = (style: string): string => {
+  switch (style) {
+    case 'solid':
+      return 'solid';
+    case 'dotted':
+      return 'dotted';
+    case 'dashed':
+    default:
+      return 'dashed';
+  }
+};
+
+export const printInvoice = (
+  invoiceData: InvoiceData,
+  brandingName: string = 'Malind Tech',
+  settings?: InvoiceSettings | null
+) => {
   const printWindow = window.open('', '_blank');
   if (!printWindow) {
     console.error('Failed to open print window');
     return;
   }
+
+  // Use settings or defaults
+  const s = settings || {
+    pageSize: 'A6',
+    pageOrientation: 'portrait',
+    margin: 7,
+    brandNameFontSize: 19,
+    brandNameColor: '#111827',
+    receiptTitle: 'SALES RECEIPT',
+    receiptTitleFontSize: 11,
+    showLocationAddress: true,
+    showCustomerInfo: true,
+    customerInfoFontSize: 11,
+    showItemsTable: true,
+    itemsTableFontSize: 9,
+    showPayments: true,
+    paymentsFontSize: 9,
+    footerText: null,
+    showFooter: true,
+    footerFontSize: 8,
+    footerColor: '#9ca3af',
+    dividerColor: '#d1d5db',
+    dividerStyle: 'dashed',
+    backgroundColor: null,
+    textColor: '#111827',
+  } as InvoiceSettings;
+
+  const margin = s.margin || 7;
+  const marginCSS = `${margin}mm`;
+  const marginDouble = margin * 2;
+  const marginDoubleCSS = `${marginDouble}mm`;
 
   // Format date
   const formatDate = (date: Date) => {
@@ -71,6 +141,10 @@ export const printInvoice = (invoiceData: InvoiceData, brandingName: string = 'M
     </tr>
   `;
 
+  const dividerStyle = getDividerStyleCSS(s.dividerStyle || 'dashed');
+  const backgroundColor = s.backgroundColor || '#ffffff';
+  const footerText = s.footerText || 'Developed by Malind Tech Limited';
+
   const printContent = `
     <!DOCTYPE html>
     <html>
@@ -82,45 +156,57 @@ export const printInvoice = (invoiceData: InvoiceData, brandingName: string = 'M
             .no-print { display: none !important; }
           }
           @page {
-            size: 105mm 148mm;
-            margin: 7mm;
+            ${getPageSizeCSS(s)}
+            margin: ${marginCSS};
           }
           body {
             font-family: 'Helvetica', Arial, sans-serif;
             background: #f5f5f5;
-            font-size: 11px;
-            color: #1f2937;
+            font-size: ${s.customerInfoFontSize || 11}px;
+            color: ${s.textColor || '#111827'};
           }
           .invoice-wrapper {
-            width: calc(100% - 14mm);
-            min-height: calc(100% - 14mm);
+            width: calc(100% - ${marginDoubleCSS});
+            min-height: calc(100% - ${marginDoubleCSS});
             margin: 0 auto;
-            background: white;
-            border: 1px solid #d1d5db;
-            padding: 8mm;
+            background: ${backgroundColor};
+            border: 1px solid ${s.dividerColor || '#d1d5db'};
+            padding: ${marginCSS};
           }
           .invoice-header {
             text-align: center;
-            border-bottom: 1px dashed #9ca3af;
+            border-bottom: 1px ${dividerStyle} ${s.dividerColor || '#d1d5db'};
             padding-bottom: 8px;
             margin-bottom: 10px;
           }
           .invoice-header h1 {
             margin: 0;
-            font-size: 18px;
+            font-size: ${s.brandNameFontSize || 19}px;
             letter-spacing: 1px;
+            color: ${s.brandNameColor || '#111827'};
+          }
+          .invoice-header .receipt-title {
+            margin: 4px 0;
+            font-size: ${s.receiptTitleFontSize || 11}px;
+            letter-spacing: 2px;
+            color: ${s.textColor || '#111827'};
+          }
+          .invoice-header .location-address {
+            margin: 2px 0;
+            font-size: 10px;
+            color: #6b7280;
           }
           .invoice-meta {
             display: flex;
             justify-content: space-between;
             margin-bottom: 8px;
+            font-size: ${s.customerInfoFontSize || 11}px;
           }
           .invoice-meta div {
             width: 48%;
           }
           .invoice-meta p {
             margin: 2px 0;
-            font-size: 11px;
           }
           table {
             width: 100%;
@@ -130,14 +216,14 @@ export const printInvoice = (invoiceData: InvoiceData, brandingName: string = 'M
           table thead th {
             background: #f3f4f6;
             font-weight: 600;
-            font-size: 10px;
+            font-size: ${s.itemsTableFontSize || 9}px;
             padding: 4px 6px;
             border: 1px solid #e5e7eb;
           }
           table td {
             border: 1px solid #e5e7eb;
             padding: 4px 6px;
-            font-size: 10px;
+            font-size: ${s.itemsTableFontSize || 9}px;
           }
           table td:nth-child(2),
           table td:nth-child(3),
@@ -160,29 +246,30 @@ export const printInvoice = (invoiceData: InvoiceData, brandingName: string = 'M
             text-align: right;
           }
           .summary-table .total-row {
-            border-top: 1px solid #9ca3af;
+            border-top: 1px ${dividerStyle} ${s.dividerColor || '#9ca3af'};
             font-weight: 600;
             font-size: 11px;
           }
           .outstanding-box {
-            border: 1px dashed #f59e0b;
+            border: 1px ${dividerStyle} #f59e0b;
             padding: 6px;
             font-size: 10px;
             margin-top: 8px;
             background: #fffbeb;
           }
           .notes {
-            border-top: 1px dashed #d1d5db;
+            border-top: 1px ${dividerStyle} ${s.dividerColor || '#d1d5db'};
             margin-top: 10px;
             padding-top: 8px;
             font-size: 10px;
           }
           .footer {
-            border-top: 1px dashed #d1d5db;
+            border-top: 1px ${dividerStyle} ${s.dividerColor || '#d1d5db'};
             margin-top: 12px;
             padding-top: 8px;
-            font-size: 9px;
+            font-size: ${s.footerFontSize || 8}px;
             text-align: center;
+            color: ${s.footerColor || '#9ca3af'};
           }
         </style>
       </head>
@@ -190,10 +277,13 @@ export const printInvoice = (invoiceData: InvoiceData, brandingName: string = 'M
         <div class="invoice-wrapper">
           <div class="invoice-header">
             <h1>${brandingName?.toUpperCase?.() ?? brandingName}</h1>
-            <p style="margin:2px 0;font-size:11px;letter-spacing:2px;">SALES INVOICE</p>
-            <p style="margin:2px 0;font-size:10px;color:#6b7280;">${invoiceData.location.address ?? ''}</p>
+            ${s.showLocationAddress && invoiceData.location?.address ? `
+            <p class="location-address">${invoiceData.location.address}</p>
+            ` : ''}
+            <p class="receipt-title">${s.receiptTitle || 'SALES RECEIPT'}</p>
           </div>
 
+          ${s.showCustomerInfo ? `
           <div class="invoice-meta">
             <div>
               <p><strong>Invoice #:</strong> ${invoiceData.invoiceNumber}</p>
@@ -206,6 +296,7 @@ export const printInvoice = (invoiceData: InvoiceData, brandingName: string = 'M
               ${invoiceData.customer?.email ? `<p><strong>Email:</strong> ${invoiceData.customer.email}</p>` : ''}
             </div>
           </div>
+          ` : ''}
 
           ${invoiceData.biltyAddress && invoiceData.biltyAddress.trim() !== '' ? `
           <div style="font-size:10px;margin-top:4px;">
@@ -214,6 +305,7 @@ export const printInvoice = (invoiceData: InvoiceData, brandingName: string = 'M
           </div>
           ` : ''}
 
+          ${s.showItemsTable ? `
           <table>
             <thead>
               <tr>
@@ -228,6 +320,7 @@ export const printInvoice = (invoiceData: InvoiceData, brandingName: string = 'M
               ${itemsTableRows || `<tr><td colspan="5" style="text-align:center;padding:10px;color:#9ca3af;">No items</td></tr>`}
             </tbody>
           </table>
+          ` : ''}
 
           <table class="summary-table">
             <tbody>
@@ -249,6 +342,18 @@ export const printInvoice = (invoiceData: InvoiceData, brandingName: string = 'M
           </div>
           ` : ''}
 
+          ${s.showPayments && invoiceData.payments && invoiceData.payments.length > 0 ? `
+          <div style="margin-top:10px;font-size:${s.paymentsFontSize || 9}px;">
+            <strong>Payments:</strong>
+            ${invoiceData.payments.map(payment => `
+              <div style="display:flex;justify-content:space-between;margin-top:4px;">
+                <span>${payment.paymentMethod}</span>
+                <strong>${formatCurrency(payment.amount)}</strong>
+              </div>
+            `).join('')}
+          </div>
+          ` : ''}
+
           ${invoiceData.notes && invoiceData.notes.trim() !== '' ? `
           <div class="notes">
             <strong>Notes:</strong>
@@ -256,10 +361,11 @@ export const printInvoice = (invoiceData: InvoiceData, brandingName: string = 'M
           </div>
           ` : ''}
 
+          ${s.showFooter ? `
           <div class="footer">
-            <p>Thank you for your business</p>
-            <p style="letter-spacing:2px;margin-top:4px;">DEVELOPED BY MALIND TECH</p>
+            <p>${footerText}</p>
           </div>
+          ` : ''}
         </div>
       </body>
     </html>
@@ -274,4 +380,3 @@ export const printInvoice = (invoiceData: InvoiceData, brandingName: string = 'M
     printWindow.print();
   }, 250);
 };
-

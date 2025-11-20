@@ -1,5 +1,5 @@
 import PDFDocument from 'pdfkit';
-import { Sale, Customer, Location, SaleItem, Payment } from '@prisma/client';
+import { Sale, Customer, Location, SaleItem, Payment, InvoiceSettings } from '@prisma/client';
 
 export interface SaleWithRelations extends Sale {
   customer?: Customer | null;
@@ -12,19 +12,27 @@ export interface SaleWithRelations extends Sale {
 
 export class PDFReceiptTemplate {
   private doc: InstanceType<typeof PDFDocument>;
-  private readonly pageSize: [number, number] = [595.28, 841.89]; // explicit A4 portrait (w,h)
+  private pageSize: [number, number];
   private brandingName: string;
-  private margin = 16;
+  private settings: InvoiceSettings;
+  private margin: number;
   private pageWidth: number;
   private pageHeight: number;
   private contentWidth: number;
   private currentY: number;
 
-  constructor(brandingName: string = 'Malind Tech') {
+  constructor(brandingName: string = 'Malind Tech', settings: InvoiceSettings) {
     this.brandingName = brandingName;
+    this.settings = settings;
+    this.margin = settings.margin;
+
+    // Calculate page size based on settings
+    this.pageSize = this.calculatePageSize();
+
     this.doc = new PDFDocument({
       size: this.pageSize,
       margin: this.margin,
+      layout: settings.pageOrientation as 'portrait' | 'landscape',
       info: {
         Title: 'Sales Receipt',
         Author: brandingName,
@@ -38,20 +46,70 @@ export class PDFReceiptTemplate {
     this.currentY = this.margin;
   }
 
+  private calculatePageSize(): [number, number] {
+    // Standard page sizes in points (1 point = 1/72 inch)
+    // For PDFKit, we need to convert mm to points: 1mm = 2.83465 points
+    const mmToPoints = (mm: number) => mm * 2.83465;
+
+    if (this.settings.pageSize === 'CUSTOM' && this.settings.customPageWidth && this.settings.customPageHeight) {
+      return [mmToPoints(this.settings.customPageWidth), mmToPoints(this.settings.customPageHeight)];
+    }
+
+    // Standard sizes
+    switch (this.settings.pageSize) {
+      case 'A5':
+        return this.settings.pageOrientation === 'landscape' 
+          ? [595.28, 420.89] // A5 landscape
+          : [420.89, 595.28]; // A5 portrait
+      case 'A6':
+        return this.settings.pageOrientation === 'landscape'
+          ? [420.89, 297.64] // A6 landscape
+          : [297.64, 420.89]; // A6 portrait
+      case 'A4':
+      default:
+        return this.settings.pageOrientation === 'landscape'
+          ? [841.89, 595.28] // A4 landscape
+          : [595.28, 841.89]; // A4 portrait
+    }
+  }
+
   generateReceipt(sale: SaleWithRelations): InstanceType<typeof PDFDocument> {
+    // Apply background color if set
+    if (this.settings.backgroundColor) {
+      this.doc.rect(0, 0, this.pageWidth, this.pageHeight).fill(this.settings.backgroundColor);
+    }
+
     this.addHeader(sale);
     this.addSaleInfo(sale);
-    this.addCustomerInfo(sale.customer);
-    this.addItemsTable(sale.saleItems);
+    
+    if (this.settings.showCustomerInfo) {
+      this.addCustomerInfo(sale.customer);
+    }
+    
+    if (this.settings.showItemsTable) {
+      this.addItemsTable(sale.saleItems);
+    }
+    
     this.addTotals(sale);
-    this.addPayments(sale.payments);
-    this.addFooter();
+    
+    if (this.settings.showPayments) {
+      this.addPayments(sale.payments);
+    }
+    
+    if (this.settings.showFooter) {
+      this.addFooter();
+    }
+    
     return this.doc;
   }
 
   private ensureSpace(required: number) {
     if (this.currentY + required > this.pageHeight - this.margin) {
-      this.doc.addPage({ size: this.pageSize, margin: this.margin });
+      this.doc.addPage({ 
+        size: this.pageSize, 
+        margin: this.margin,
+        layout: this.settings.pageOrientation as 'portrait' | 'landscape',
+      });
       this.pageWidth = this.doc.page.width;
       this.pageHeight = this.doc.page.height;
       this.contentWidth = this.pageWidth - this.margin * 2;
@@ -60,47 +118,66 @@ export class PDFReceiptTemplate {
   }
 
   private drawDivider() {
+    const dashPattern = this.settings.dividerStyle === 'solid' 
+      ? undefined 
+      : this.settings.dividerStyle === 'dotted'
+      ? { space: 1 }
+      : { space: 2 };
+
+    this.doc.save();
+    
+    if (dashPattern) {
+      this.doc.dash(3, dashPattern);
+    }
+    
     this.doc
-      .save()
-      .strokeColor('#d1d5db')
+      .strokeColor(this.settings.dividerColor)
       .lineWidth(0.8)
-      .dash(3, { space: 2 })
       .moveTo(this.margin, this.currentY)
       .lineTo(this.margin + this.contentWidth, this.currentY)
-      .stroke()
-      .undash()
-      .restore();
+      .stroke();
+    
+    if (dashPattern) {
+      this.doc.undash();
+    }
+    
+    this.doc.restore();
     this.currentY += 6;
   }
 
   private addHeader(sale: SaleWithRelations) {
     const brandLabel = this.brandingName?.toUpperCase?.() || this.brandingName;
 
+    // Brand name
     this.doc
       .font('Helvetica-Bold')
-      .fontSize(19)
-      .fillColor('#111827')
+      .fontSize(this.settings.brandNameFontSize)
+      .fillColor(this.settings.brandNameColor)
       .text(brandLabel, this.margin, this.currentY, {
         width: this.contentWidth,
         align: 'center',
       });
-    this.currentY += 18;
+    this.currentY += this.settings.brandNameFontSize * 0.9;
 
+    // Location address (if enabled)
+    if (this.settings.showLocationAddress && sale?.location?.address) {
+      this.doc
+        .font('Helvetica')
+        .fontSize(9.5)
+        .fillColor('#6b7280')
+        .text(sale.location.address, this.margin, this.currentY, {
+          width: this.contentWidth,
+          align: 'center',
+        });
+      this.currentY += 12;
+    }
+
+    // Receipt title
     this.doc
       .font('Helvetica')
-      .fontSize(9.5)
-      .fillColor('#6b7280')
-      .text(sale?.location?.address ?? '', this.margin, this.currentY, {
-        width: this.contentWidth,
-        align: 'center',
-      });
-    this.currentY += 12;
-
-    this.doc
-      .font('Helvetica')
-      .fontSize(11)
-      .fillColor('#374151')
-      .text('SALES RECEIPT', this.margin, this.currentY, {
+      .fontSize(this.settings.receiptTitleFontSize)
+      .fillColor(this.settings.textColor)
+      .text(this.settings.receiptTitle, this.margin, this.currentY, {
         width: this.contentWidth,
         align: 'center',
       });
@@ -140,7 +217,7 @@ export class PDFReceiptTemplate {
         this.doc
           .font('Helvetica-Bold')
           .fontSize(9)
-          .fillColor('#111827')
+          .fillColor(this.settings.textColor)
           .text(row.value, x + 8, this.currentY + 14, {
             width: cardWidth - 16,
           });
@@ -160,37 +237,51 @@ export class PDFReceiptTemplate {
 
     this.doc
       .font('Helvetica-Bold')
-      .fontSize(11)
-      .fillColor('#111827')
+      .fontSize(this.settings.customerInfoFontSize)
+      .fillColor(this.settings.textColor)
       .text('Buyer Details', this.margin, this.currentY);
     this.currentY += 10;
 
     const name = customer?.name || 'Walk-in Customer';
     const phone = customer?.phone || '';
+    const address = customer?.address || '';
 
     this.doc
       .font('Helvetica-Bold')
-      .fontSize(11)
-      .fillColor('#111827')
+      .fontSize(this.settings.customerInfoFontSize)
+      .fillColor(this.settings.textColor)
       .text(name, this.margin + 12, this.currentY);
 
     this.doc
       .font('Helvetica')
-      .fontSize(10.5)
-      .fillColor('#111827')
+      .fontSize(this.settings.customerInfoFontSize * 0.95)
+      .fillColor(this.settings.textColor)
       .text(phone || '—', this.margin + this.contentWidth / 2, this.currentY, {
         width: this.contentWidth / 2 - 12,
         align: 'right',
       });
 
-    this.currentY += 18;
+    this.currentY += 14;
+
+    if (address.trim()) {
+      this.doc
+        .font('Helvetica')
+        .fontSize(this.settings.customerInfoFontSize * 0.9)
+        .fillColor('#6b7280')
+        .text(address, this.margin + 12, this.currentY, {
+          width: this.contentWidth - 24,
+        });
+      this.currentY += 14;
+    } else {
+      this.currentY += 4;
+    }
 
     const blockHeight = this.currentY - blockStartY + 6;
     this.doc
       .save()
       .roundedRect(this.margin, blockStartY, this.contentWidth, blockHeight, 8)
       .lineWidth(1)
-      .strokeColor('#d1d5db')
+      .strokeColor(this.settings.dividerColor)
       .stroke()
       .restore();
 
@@ -202,7 +293,7 @@ export class PDFReceiptTemplate {
     this.doc
       .font('Helvetica-Bold')
       .fontSize(10)
-      .fillColor('#111827')
+      .fillColor(this.settings.textColor)
       .text('Items', this.margin, this.currentY);
     this.currentY += 10;
 
@@ -220,7 +311,7 @@ export class PDFReceiptTemplate {
       .fill('#f3f4f6')
       .restore();
 
-    this.doc.font('Helvetica-Bold').fontSize(8).fillColor('#111827');
+    this.doc.font('Helvetica-Bold').fontSize(8).fillColor(this.settings.textColor);
     let x = this.margin;
     columns.forEach((col) => {
       this.doc.text(col.label, x + 2, this.currentY + 2, {
@@ -234,7 +325,7 @@ export class PDFReceiptTemplate {
     if (saleItems.length === 0) {
       this.doc
         .font('Helvetica')
-        .fontSize(9)
+        .fontSize(this.settings.itemsTableFontSize)
         .fillColor('#9ca3af')
         .text('No items found', this.margin, this.currentY);
       this.currentY += 12;
@@ -259,8 +350,8 @@ export class PDFReceiptTemplate {
       values.forEach((value, idx) => {
         this.doc
           .font('Helvetica')
-          .fontSize(9)
-          .fillColor('#111827')
+          .fontSize(this.settings.itemsTableFontSize)
+          .fillColor(this.settings.textColor)
           .text(value, x, this.currentY, {
             width: columns[idx].width - 4,
             align: aligns[idx],
@@ -319,7 +410,7 @@ export class PDFReceiptTemplate {
     this.doc
       .font('Helvetica-Bold')
       .fontSize(11)
-      .fillColor('#111827')
+      .fillColor(this.settings.textColor)
       .text('Summary', this.margin + 10, summaryStartY);
     this.currentY += 16;
 
@@ -332,7 +423,7 @@ export class PDFReceiptTemplate {
       this.doc
         .font(row.highlight ? 'Helvetica-Bold' : 'Helvetica')
         .fontSize(row.highlight ? 12 : 10)
-        .fillColor('#111827')
+        .fillColor(this.settings.textColor)
         .text(row.value, this.margin, this.currentY, {
           width: this.contentWidth - 20,
           align: 'right',
@@ -404,7 +495,7 @@ export class PDFReceiptTemplate {
     this.doc
       .font('Helvetica-Bold')
       .fontSize(10)
-      .fillColor('#111827')
+      .fillColor(this.settings.textColor)
       .text('Payments', this.margin, this.currentY);
     this.currentY += 12;
 
@@ -412,13 +503,13 @@ export class PDFReceiptTemplate {
       this.ensureSpace(32);
       this.doc
         .font('Helvetica-Bold')
-        .fontSize(9)
-        .fillColor('#111827')
+        .fontSize(this.settings.paymentsFontSize)
+        .fillColor(this.settings.textColor)
         .text(payment.paymentMethod, this.margin, this.currentY);
       this.doc
         .font('Helvetica-Bold')
-        .fontSize(9)
-        .fillColor('#111827')
+        .fontSize(this.settings.paymentsFontSize)
+        .fillColor(this.settings.textColor)
         .text(`Rs. ${Number(payment.amount).toFixed(2)}`, this.margin, this.currentY, {
           width: this.contentWidth,
           align: 'right',
@@ -448,18 +539,17 @@ export class PDFReceiptTemplate {
   private addFooter() {
     const footerHeight = 34;
     this.ensureSpace(footerHeight);
-    
+
+    const footerText = this.settings.footerText || 'Developed by Malind Tech Limited';
 
     this.doc
       .font('Helvetica')
-      .fontSize(8)
-      .fillColor('#9ca3af')
-      .text('Developed by Malind Tech Limited', this.margin, this.currentY, {
+      .fontSize(this.settings.footerFontSize)
+      .fillColor(this.settings.footerColor)
+      .text(footerText, this.margin, this.currentY, {
         width: this.contentWidth,
         align: 'center',
       });
     this.currentY += 12;
-
-    // Removed automatic generated timestamp per request
   }
 }
