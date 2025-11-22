@@ -18,7 +18,8 @@ export const useSupplierLedger = (supplierId: string, params?: { startDate?: str
     },
     enabled: !!supplierId,
     retry: 1,
-    staleTime: 5 * 60 * 1000,
+    staleTime: 0, // Always consider data stale to ensure fresh data on page visit
+    refetchOnMount: 'always', // Always refetch when component mounts
   });
 };
 

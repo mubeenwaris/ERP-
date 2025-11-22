@@ -1,4 +1,4 @@
-import { useState } from 'react';
+import { useState, useEffect, useRef } from 'react';
 import { apiClient } from '@/lib/api-client';
 import { toast } from 'react-hot-toast';
 import { CartItem } from './useCart';
@@ -27,6 +27,23 @@ export const useSales = () => {
   const [receiptData, setReceiptData] = useState<any>(null);
   const [receiptCartItems, setReceiptCartItems] = useState<CartItem[]>([]);
   const [receiptTotals, setReceiptTotals] = useState<any>(null);
+  
+  // Track if component is mounted to prevent state updates after unmount
+  const isMountedRef = useRef(true);
+  
+  useEffect(() => {
+    isMountedRef.current = true;
+    return () => {
+      isMountedRef.current = false;
+    };
+  }, []);
+  
+  // Safe state setter that checks if component is mounted
+  const safeSetState = <T,>(setter: (value: T) => void, value: T) => {
+    if (isMountedRef.current) {
+      setter(value);
+    }
+  };
 
   // Helper function to round monetary values to 2 decimal places
   const roundToTwoDecimals = (value: number): number => {
@@ -71,7 +88,7 @@ export const useSales = () => {
       return;
     }
 
-    setIsCompletingSale(true);
+    safeSetState(setIsCompletingSale, true);
     
     try {
       // Validate required data
@@ -104,7 +121,8 @@ export const useSales = () => {
         selectedLocation: selectedLocation?.name
       });
       
-      setReceiptCartItems([...cartItems]);
+      // Use safe state setters to prevent updates after unmount
+      safeSetState(setReceiptCartItems, [...cartItems]);
       const previousCustomerBalance = selectedCustomer
         ? Number(selectedCustomer.balance ?? 0)
         : undefined;
@@ -117,7 +135,7 @@ export const useSales = () => {
           ? roundToTwoDecimals(previousCustomerBalance + invoiceOutstanding)
           : undefined;
 
-      setReceiptTotals({
+      safeSetState(setReceiptTotals, {
         subtotal,
         itemDiscounts,
         saleDiscount,
@@ -238,8 +256,8 @@ export const useSales = () => {
 
       // Step 2: Show success message and receipt preview immediately
       toast.success(`Sale completed successfully! Sale #${sale.saleNumber}`, { id: 'sale-processing' });
-      setCompletedSale(sale);
-      setShowReceiptModal(true);
+      safeSetState(setCompletedSale, sale);
+      safeSetState(setShowReceiptModal, true);
 
       // Step 3: Generate receipt in background (non-blocking)
       generateReceiptInBackground(sale.id);
@@ -273,7 +291,7 @@ export const useSales = () => {
       toast.error(`Sale failed: ${errorMessage}`, { duration: 5000 });
       throw error;
     } finally {
-      setIsCompletingSale(false);
+      safeSetState(setIsCompletingSale, false);
     }
   };
 
@@ -285,14 +303,19 @@ export const useSales = () => {
       const receipt = receiptResponse.data;
       console.log('Receipt generated successfully in background:', receipt);
       
-      // Update receipt data when ready
-      setReceiptData(receipt);
-      toast.success('Receipt generated successfully!');
+      // Only update state if component is still mounted
+      if (isMountedRef.current) {
+        safeSetState(setReceiptData, receipt);
+        toast.success('Receipt generated successfully!');
+      }
       
     } catch (receiptError: any) {
       console.error('Error generating receipt in background:', receiptError);
       // Don't show error to user since sale is already complete
-      console.log('Receipt generation failed, but sale was completed successfully');
+      // Only log if component is still mounted
+      if (isMountedRef.current) {
+        console.log('Receipt generation failed, but sale was completed successfully');
+      }
     }
   };
 
@@ -300,17 +323,22 @@ export const useSales = () => {
     try {
       const receiptResponse = await apiClient.post(`/receipts/generate/${saleId}?format=PDF`);
       const receipt = receiptResponse.data;
-      setReceiptData(receipt);
-      toast.success('Receipt generated successfully!');
+      safeSetState(setReceiptData, receipt);
+      if (isMountedRef.current) {
+        toast.success('Receipt generated successfully!');
+      }
       return receipt;
     } catch (error) {
       console.error('Error generating receipt:', error);
-      toast.error('Failed to generate receipt. Please try again.');
+      if (isMountedRef.current) {
+        toast.error('Failed to generate receipt. Please try again.');
+      }
       throw error;
     }
   };
 
   const downloadReceipt = async (receiptId: string) => {
+    let blobUrl: string | null = null;
     try {
       const response = await apiClient.get(`/receipts/${receiptId}/download`, {
         responseType: 'blob'
@@ -318,21 +346,39 @@ export const useSales = () => {
       
       // Create blob URL and trigger download
       const blob = new Blob([response.data], { type: 'application/pdf' });
-      const url = window.URL.createObjectURL(blob);
+      blobUrl = window.URL.createObjectURL(blob);
       const link = document.createElement('a');
-      link.href = url;
+      link.href = blobUrl;
       link.download = `receipt-${receiptId}.pdf`;
       document.body.appendChild(link);
       link.click();
-      document.body.removeChild(link);
-      window.URL.revokeObjectURL(url);
+      
+      // Clean up link element
+      setTimeout(() => {
+        document.body.removeChild(link);
+        // Revoke blob URL after a short delay to ensure download starts
+        if (blobUrl) {
+          window.URL.revokeObjectURL(blobUrl);
+          blobUrl = null;
+        }
+      }, 100);
     } catch (error) {
       console.error('Error downloading receipt:', error);
-      toast.error('Failed to download receipt');
+      // Ensure blob URL is revoked even on error
+      if (blobUrl) {
+        window.URL.revokeObjectURL(blobUrl);
+        blobUrl = null;
+      }
+      if (isMountedRef.current) {
+        toast.error('Failed to download receipt');
+      }
     }
   };
 
   const printReceipt = async (receiptId: string) => {
+    let blobUrl: string | null = null;
+    let printWindow: Window | null = null;
+    
     try {
       const response = await apiClient.get(`/receipts/${receiptId}/download`, {
         responseType: 'blob'
@@ -340,17 +386,65 @@ export const useSales = () => {
       
       // Create blob URL and open in new window for printing
       const blob = new Blob([response.data], { type: 'application/pdf' });
-      const url = window.URL.createObjectURL(blob);
-      const printWindow = window.open(url, '_blank');
+      blobUrl = window.URL.createObjectURL(blob);
+      printWindow = window.open(blobUrl, '_blank');
       
       if (printWindow) {
-        printWindow.onload = () => {
-          printWindow.print();
+        // Handle window close and cleanup blob URL
+        const handleClose = () => {
+          if (blobUrl) {
+            window.URL.revokeObjectURL(blobUrl);
+            blobUrl = null;
+          }
+          if (printWindow) {
+            printWindow.removeEventListener('beforeunload', handleClose);
+          }
         };
+        
+        printWindow.addEventListener('beforeunload', handleClose);
+        
+        // Fallback: revoke blob URL after a timeout if window is still open
+        setTimeout(() => {
+          if (blobUrl) {
+            // Only revoke if window was closed or after 30 seconds
+            try {
+              if (!printWindow || printWindow.closed) {
+                window.URL.revokeObjectURL(blobUrl);
+                blobUrl = null;
+              }
+            } catch (e) {
+              // Window might be cross-origin or closed, revoke anyway
+              if (blobUrl) {
+                window.URL.revokeObjectURL(blobUrl);
+                blobUrl = null;
+              }
+            }
+          }
+        }, 30000);
+        
+        printWindow.onload = () => {
+          printWindow?.print();
+        };
+      } else {
+        // Window was blocked, clean up immediately
+        if (blobUrl) {
+          window.URL.revokeObjectURL(blobUrl);
+          blobUrl = null;
+        }
+        if (isMountedRef.current) {
+          toast.error('Please allow pop-ups to print the receipt');
+        }
       }
     } catch (error) {
       console.error('Error printing receipt:', error);
-      toast.error('Failed to print receipt');
+      // Ensure blob URL is revoked even on error
+      if (blobUrl) {
+        window.URL.revokeObjectURL(blobUrl);
+        blobUrl = null;
+      }
+      if (isMountedRef.current) {
+        toast.error('Failed to print receipt');
+      }
     }
   };
 

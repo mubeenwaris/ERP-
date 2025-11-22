@@ -1,6 +1,6 @@
 import { BadRequestException, Injectable, NotFoundException, ConflictException, Logger } from '@nestjs/common';
-import { PrismaClient } from '@prisma/client';
-import { CreateSupplierDto } from './dto/create-supplier.dto';
+import { OpeningBalanceType, Prisma, PrismaClient } from '@prisma/client';
+import { CreateSupplierDto, SupplierOpeningBalanceDto } from './dto/create-supplier.dto';
 import { UpdateSupplierDto } from './dto/update-supplier.dto';
 import { PaginationDto } from '../common/dto/pagination.dto';
 import { createPaginatedResponse, getPaginationParams } from '../common/utils/pagination.helper';
@@ -31,8 +31,26 @@ export class SuppliersService {
       throw new ConflictException('Supplier with this name already exists');
     }
 
+    const { openingBalance, ...supplierData } = createSupplierDto as Omit<CreateSupplierDto, 'openingBalance'> & {
+      openingBalance?: SupplierOpeningBalanceDto;
+    };
+
+    const data: Prisma.SupplierCreateInput = {
+      ...supplierData,
+    };
+
+    if (openingBalance && openingBalance.amount !== undefined && openingBalance.amount !== null) {
+      const amountDecimal = new Prisma.Decimal(openingBalance.amount);
+      data.openingBalanceAmount = amountDecimal;
+      data.openingBalanceType = openingBalance.type;
+      data.openingBalanceDate = openingBalance.date ? new Date(openingBalance.date) : new Date();
+      data.openingBalanceNote = openingBalance.note;
+
+      // Suppliers don't currently maintain a stored balance column; impact is handled in ledger calculations
+    }
+
     const supplier = await prisma.supplier.create({
-      data: createSupplierDto,
+      data,
     });
 
     this.logger.log(`Supplier created successfully: ${supplier.id}`);
@@ -113,9 +131,39 @@ export class SuppliersService {
       }
     }
 
+    const { openingBalance, ...supplierData } = updateSupplierDto as Omit<UpdateSupplierDto, 'openingBalance'> & {
+      openingBalance?: SupplierOpeningBalanceDto;
+    };
+
+    const data: Prisma.SupplierUpdateInput = {
+      ...supplierData,
+    };
+
+    if (openingBalance) {
+      const purchaseCount = await prisma.purchaseOrder.count({ where: { supplierId: id } });
+      if (purchaseCount > 0) {
+        throw new BadRequestException('Cannot modify opening balance after purchase orders exist.');
+      }
+
+      if (openingBalance.amount === undefined || openingBalance.amount === null) {
+        data.openingBalanceAmount = null;
+        data.openingBalanceType = null;
+        data.openingBalanceDate = null;
+        data.openingBalanceNote = null;
+        data.openingBalanceCreatedBy = null;
+      } else {
+        const amountDecimal = new Prisma.Decimal(openingBalance.amount);
+        data.openingBalanceAmount = amountDecimal;
+        data.openingBalanceType = openingBalance.type;
+        data.openingBalanceDate = openingBalance.date ? new Date(openingBalance.date) : new Date();
+        data.openingBalanceNote = openingBalance.note;
+        // openingBalanceCreatedBy left unchanged intentionally
+      }
+    }
+
     const updatedSupplier = await prisma.supplier.update({
       where: { id },
-      data: updateSupplierDto,
+      data,
     });
 
     this.logger.log(`Supplier updated successfully: ${updatedSupplier.id}`);
@@ -188,5 +236,148 @@ export class SuppliersService {
 
     this.logger.log(`Bulk deleted ${deletedSuppliers.count} suppliers`);
     return { count: deletedSuppliers.count, message: 'Suppliers deleted successfully' };
+  }
+
+  async getLedgerOverview(tenantClient: PrismaClient, search?: string) {
+    const prisma = this.getPrisma(tenantClient);
+
+    const where: Prisma.SupplierWhereInput = {
+      isActive: true,
+    };
+
+    if (search) {
+      where.OR = [
+        { name: { contains: search, mode: 'insensitive' } },
+        { contactPerson: { contains: search, mode: 'insensitive' } },
+        { email: { contains: search, mode: 'insensitive' } },
+        { phone: { contains: search, mode: 'insensitive' } },
+      ];
+    }
+
+    const suppliers = await prisma.supplier.findMany({
+      where,
+      select: {
+        id: true,
+        name: true,
+        contactPerson: true,
+        email: true,
+        phone: true,
+        address: true,
+        createdAt: true,
+        openingBalanceAmount: true,
+        openingBalanceType: true,
+        openingBalanceDate: true,
+        openingBalanceNote: true,
+        purchaseOrders: {
+          select: {
+            id: true,
+            totalAmount: true,
+            amountPaid: true,
+            orderDate: true,
+            status: true,
+            paymentStatus: true,
+            payments: {
+              select: {
+                id: true,
+                amount: true,
+                paymentDate: true,
+              },
+            },
+          },
+        },
+        purchaseReturns: {
+          select: {
+            id: true,
+            totalAmount: true,
+            returnDate: true,
+          },
+        },
+      },
+      orderBy: { name: 'asc' },
+    });
+
+    return suppliers.map((supplier) => {
+      const totalPurchases = supplier.purchaseOrders.reduce(
+        (sum, order) => sum + Number(order.totalAmount),
+        0,
+      );
+
+      const totalPaidFromPayments = supplier.purchaseOrders.reduce((sum, order) => {
+        return (
+          sum +
+          order.payments.reduce((paymentSum, payment) => paymentSum + Number(payment.amount), 0)
+        );
+      }, 0);
+
+      const totalAmountPaid = supplier.purchaseOrders.reduce(
+        (sum, order) => sum + Number(order.amountPaid),
+        0,
+      );
+
+      const totalPaid = Math.max(totalPaidFromPayments, totalAmountPaid);
+
+      const totalReturns = supplier.purchaseReturns.reduce(
+        (sum, purchaseReturn) => sum + Number(purchaseReturn.totalAmount),
+        0,
+      );
+
+      const openingAmount = supplier.openingBalanceAmount ? Number(supplier.openingBalanceAmount) : 0;
+      const openingImpact =
+        supplier.openingBalanceType === OpeningBalanceType.PAYABLE
+          ? openingAmount
+          : supplier.openingBalanceType === OpeningBalanceType.RECEIVABLE
+          ? -openingAmount
+          : 0;
+
+      const currentBalance = openingImpact + totalPurchases - totalPaid - totalReturns;
+
+      const totalPaymentCount = supplier.purchaseOrders.reduce(
+        (sum, order) => sum + order.payments.length,
+        0,
+      );
+      const transactionCount =
+        supplier.purchaseOrders.length +
+        supplier.purchaseReturns.length +
+        totalPaymentCount +
+        (supplier.openingBalanceAmount ? 1 : 0);
+
+      const allDates: Date[] = [
+        ...supplier.purchaseOrders.map((order) => order.orderDate),
+        ...supplier.purchaseReturns.map((purchaseReturn) => purchaseReturn.returnDate),
+        ...supplier.purchaseOrders.flatMap((order) =>
+          order.payments.map((payment) => payment.paymentDate),
+        ),
+      ].filter(Boolean) as Date[];
+
+      if (supplier.openingBalanceDate) {
+        allDates.push(supplier.openingBalanceDate);
+      } else {
+        allDates.push(supplier.createdAt);
+      }
+
+      const lastTransactionDate =
+        allDates.length > 0
+          ? new Date(Math.max(...allDates.map((date) => date.getTime()))).toISOString()
+          : null;
+
+      return {
+        id: supplier.id,
+        name: supplier.name,
+        contactPerson: supplier.contactPerson,
+        email: supplier.email,
+        phone: supplier.phone,
+        address: supplier.address,
+        balance: currentBalance,
+        totalPurchases,
+        totalPaid,
+        totalReturns,
+        transactionCount,
+        lastTransactionDate,
+        openingBalanceAmount: openingAmount,
+        openingBalanceType: supplier.openingBalanceType,
+        openingBalanceDate: supplier.openingBalanceDate,
+        openingBalanceNote: supplier.openingBalanceNote,
+      };
+    });
   }
 }

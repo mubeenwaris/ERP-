@@ -1,5 +1,41 @@
 import { ApiProperty } from '@nestjs/swagger';
-import { IsString, IsEmail, IsOptional, MinLength, MaxLength, IsBoolean } from 'class-validator';
+import {
+  IsString,
+  IsEmail,
+  IsOptional,
+  MinLength,
+  MaxLength,
+  IsBoolean,
+  ValidateNested,
+  IsNumber,
+  Min,
+  IsEnum,
+  IsDateString,
+} from 'class-validator';
+import { Type } from 'class-transformer';
+import { OpeningBalanceType } from '@prisma/client';
+
+export class CustomerOpeningBalanceDto {
+  @ApiProperty({ example: 5000, description: 'Opening balance amount', minimum: 0 })
+  @IsNumber()
+  @Min(0, { message: 'Opening balance amount must be greater than or equal to 0' })
+  amount: number;
+
+  @ApiProperty({ example: OpeningBalanceType.RECEIVABLE, enum: OpeningBalanceType, description: 'Opening balance type' })
+  @IsEnum(OpeningBalanceType, { message: 'Opening balance type must be RECEIVABLE or PAYABLE' })
+  type: OpeningBalanceType;
+
+  @ApiProperty({ example: '2025-11-15', required: false, description: 'Date when this balance was valid' })
+  @IsOptional()
+  @IsDateString({}, { message: 'Opening balance date must be a valid date string' })
+  date?: string;
+
+  @ApiProperty({ example: 'Imported from legacy system', required: false })
+  @IsOptional()
+  @IsString()
+  @MaxLength(200, { message: 'Opening balance note must not exceed 200 characters' })
+  note?: string;
+}
 
 export class CreateCustomerDto {
   @ApiProperty({ example: 'John Doe', description: 'Customer full name' })
@@ -47,4 +83,14 @@ export class CreateCustomerDto {
   @IsOptional()
   @IsBoolean()
   isActive?: boolean;
+
+  @ApiProperty({
+    required: false,
+    description: 'Opening balance details if customer already has a balance',
+    type: () => CustomerOpeningBalanceDto,
+  })
+  @IsOptional()
+  @ValidateNested()
+  @Type(() => CustomerOpeningBalanceDto)
+  openingBalance?: CustomerOpeningBalanceDto;
 }

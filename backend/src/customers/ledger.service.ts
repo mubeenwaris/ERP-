@@ -1,5 +1,5 @@
 import { BadRequestException, Injectable, Logger, NotFoundException } from '@nestjs/common';
-import { PrismaClient } from '@prisma/client';
+import { OpeningBalanceType, PrismaClient } from '@prisma/client';
 import { CustomerLedgerQueryDto } from './dto/ledger-query.dto';
 
 @Injectable()
@@ -29,6 +29,11 @@ export class CustomerLedgerService {
           phone: true,
           customerNumber: true,
           address: true,
+          createdAt: true,
+          openingBalanceAmount: true,
+          openingBalanceType: true,
+          openingBalanceDate: true,
+          openingBalanceNote: true,
         },
       });
 
@@ -128,7 +133,14 @@ export class CustomerLedgerService {
       const totalPaid = Math.max(totalPaidFromPayments, totalAmountPaid);
       
       const totalRefunds = refunds.reduce((sum, refund) => sum + Number(refund.refundAmount), 0);
-      const currentBalance = totalSales - totalPaid - totalRefunds;
+      const openingAmount = customer.openingBalanceAmount ? Number(customer.openingBalanceAmount) : 0;
+      const openingImpact =
+        customer.openingBalanceType === OpeningBalanceType.RECEIVABLE
+          ? openingAmount
+          : customer.openingBalanceType === OpeningBalanceType.PAYABLE
+          ? -openingAmount
+          : 0;
+      const currentBalance = openingImpact + totalSales - totalPaid - totalRefunds;
 
       // Create virtual payment transactions for any missing historical payments
       const virtualPaymentTransactions = sales
@@ -154,8 +166,32 @@ export class CustomerLedgerService {
         })
         .filter(Boolean);
 
+      // Opening balance transaction if present
+      const openingBalanceTransactions =
+        customer.openingBalanceAmount && customer.openingBalanceType
+          ? [
+              {
+                id: `opening-${customer.id}`,
+                date: customer.openingBalanceDate || customer.createdAt,
+                type: 'OPENING_BALANCE' as const,
+                reference: 'OPENING',
+                description: `Opening Balance${customer.openingBalanceNote ? ` - ${customer.openingBalanceNote}` : ''}`,
+                debit:
+                  customer.openingBalanceType === OpeningBalanceType.RECEIVABLE
+                    ? Number(customer.openingBalanceAmount)
+                    : 0,
+                credit:
+                  customer.openingBalanceType === OpeningBalanceType.PAYABLE
+                    ? Number(customer.openingBalanceAmount)
+                    : 0,
+                balance: 0,
+              },
+            ]
+          : [];
+
       // Combine and sort all transactions
       const transactions = [
+        ...openingBalanceTransactions,
         ...sales.map(sale => ({
           id: sale.id,
           date: sale.saleDate,
@@ -216,6 +252,7 @@ export class CustomerLedgerService {
           totalRefunds,
           currentBalance,
           totalTransactions: ledgerEntries.length,
+          openingBalance: openingImpact,
         },
         ledger: ledgerEntries,
       };

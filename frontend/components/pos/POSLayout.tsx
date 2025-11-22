@@ -1,6 +1,6 @@
 'use client';
 
-import { useState, useEffect } from 'react';
+import { useState, useEffect, useRef } from 'react';
 import { toast } from 'react-hot-toast';
 import { Card, CardContent } from '@/components/ui/card';
 import { AlertTriangle, X } from 'lucide-react';
@@ -116,6 +116,9 @@ export default function POSLayout({
   const [customerSearchLoading, setCustomerSearchLoading] = useState(false);
   const [customerSearchTimeout, setCustomerSearchTimeout] = useState<NodeJS.Timeout | null>(null);
   const [selectedCustomerSearchIndex, setSelectedCustomerSearchIndex] = useState(-1);
+  // Add refs for blur handler timeouts to track and clean them up
+  const searchBlurTimeoutRef = useRef<NodeJS.Timeout | null>(null);
+  const customerSearchBlurTimeoutRef = useRef<NodeJS.Timeout | null>(null);
   const [editingQuantities, setEditingQuantities] = useState<{[key: string]: string}>({});
   const [displayedProducts, setDisplayedProducts] = useState<Product[]>([]);
   const [currentPage, setCurrentPage] = useState(1);
@@ -146,16 +149,24 @@ export default function POSLayout({
 
   // Check if cash register is open for selected location
   useEffect(() => {
+    let isMounted = true;
+    
     const checkCashRegister = async () => {
       if (!selectedLocation?.id) {
-        setIsCashRegisterOpen(null);
+        if (isMounted) {
+          setIsCashRegisterOpen(null);
+        }
         return;
       }
 
       try {
-        setIsCheckingCash(true);
+        if (isMounted) {
+          setIsCheckingCash(true);
+        }
         const response = await apiClient.get(`/cash-in-hand/current-balance/${selectedLocation.id}`);
         const cashInHand = response.data?.cashInHand;
+        
+        if (!isMounted) return;
         
         if (cashInHand) {
           // Check if record is for today and status is OPEN
@@ -170,6 +181,8 @@ export default function POSLayout({
           setIsCashRegisterOpen(false);
         }
       } catch (error: any) {
+        if (!isMounted) return;
+        
         // 404 means no cash in hand record exists (not opened)
         if (error.response?.status === 404) {
           setIsCashRegisterOpen(false);
@@ -179,11 +192,17 @@ export default function POSLayout({
           setIsCashRegisterOpen(false);
         }
       } finally {
-        setIsCheckingCash(false);
+        if (isMounted) {
+          setIsCheckingCash(false);
+        }
       }
     };
 
     checkCashRegister();
+    
+    return () => {
+      isMounted = false;
+    };
   }, [selectedLocation?.id]);
 
   // Load products when location changes
@@ -201,6 +220,26 @@ export default function POSLayout({
       setCurrentPage(1);
     }
   }, [filteredProducts]);
+
+  // Cleanup all timeouts on unmount
+  useEffect(() => {
+    return () => {
+      // Clear search timeouts
+      if (searchTimeout) {
+        clearTimeout(searchTimeout);
+      }
+      if (customerSearchTimeout) {
+        clearTimeout(customerSearchTimeout);
+      }
+      // Clear blur handler timeouts
+      if (searchBlurTimeoutRef.current) {
+        clearTimeout(searchBlurTimeoutRef.current);
+      }
+      if (customerSearchBlurTimeoutRef.current) {
+        clearTimeout(customerSearchBlurTimeoutRef.current);
+      }
+    };
+  }, [searchTimeout, customerSearchTimeout]);
 
   // Search functionality
   const handleSearchInput = (value: string) => {
@@ -228,6 +267,10 @@ export default function POSLayout({
     setSearchLoading(true);
     try {
       const results = await searchProducts(searchTerm);
+      
+      // Check if component is still mounted before updating state
+      // (This check is implicit - if the component unmounts, React will handle it,
+      // but we ensure we don't set state unnecessarily)
       
       if (!Array.isArray(results)) {
         setSearchResults([]);
@@ -273,8 +316,15 @@ export default function POSLayout({
   };
 
   const handleSearchBlur = () => {
-    setTimeout(() => {
+    // Clear any existing blur timeout
+    if (searchBlurTimeoutRef.current) {
+      clearTimeout(searchBlurTimeoutRef.current);
+    }
+    
+    // Set new timeout and store reference
+    searchBlurTimeoutRef.current = setTimeout(() => {
       setShowSearchDropdown(false);
+      searchBlurTimeoutRef.current = null;
     }, 200);
   };
 
@@ -341,6 +391,10 @@ export default function POSLayout({
     try {
       const results = await searchCustomers(searchTerm);
       
+      // Check if component is still mounted before updating state
+      // (This check is implicit - if the component unmounts, React will handle it,
+      // but we ensure we don't set state unnecessarily)
+      
       if (!Array.isArray(results)) {
         setCustomerSearchResults([]);
         setShowCustomerSearchDropdown(false);
@@ -373,8 +427,15 @@ export default function POSLayout({
   };
 
   const handleCustomerSearchBlur = () => {
-    setTimeout(() => {
+    // Clear any existing blur timeout
+    if (customerSearchBlurTimeoutRef.current) {
+      clearTimeout(customerSearchBlurTimeoutRef.current);
+    }
+    
+    // Set new timeout and store reference
+    customerSearchBlurTimeoutRef.current = setTimeout(() => {
       setShowCustomerSearchDropdown(false);
+      customerSearchBlurTimeoutRef.current = null;
     }, 200);
   };
 

@@ -18,7 +18,8 @@ export const useCustomerLedger = (customerId: string, params?: { startDate?: str
     },
     enabled: !!customerId,
     retry: 1,
-    staleTime: 5 * 60 * 1000,
+    staleTime: 0, // Always consider data stale to ensure fresh data on page visit
+    refetchOnMount: 'always', // Always refetch when component mounts
   });
 };
 

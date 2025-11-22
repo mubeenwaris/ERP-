@@ -25,6 +25,7 @@ export const useCustomerLedgerOverview = (searchTerm?: string) => {
       });
       return response.data as CustomerLedgerSummary[];
     },
-    staleTime: 5 * 60 * 1000, // 5 minutes
+    staleTime: 0, // Always consider data stale to ensure fresh data on page visit
+    refetchOnMount: 'always', // Always refetch when component mounts
   });
 };

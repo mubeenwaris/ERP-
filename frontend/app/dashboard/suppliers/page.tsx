@@ -6,7 +6,9 @@ import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/com
 import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
 import { Label } from '@/components/ui/label'
+import { Checkbox } from '@/components/ui/checkbox'
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle, DialogTrigger } from '@/components/ui/dialog'
+import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select'
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@/components/ui/table'
 import { Alert, AlertDescription } from '@/components/ui/alert'
 import { apiClient } from '@/lib/api-client'
@@ -25,6 +27,10 @@ interface Supplier {
   isActive: boolean
   createdAt: string
   updatedAt: string
+  openingBalanceAmount?: number
+  openingBalanceType?: 'RECEIVABLE' | 'PAYABLE'
+  openingBalanceDate?: string
+  openingBalanceNote?: string
 }
 
 interface SupplierFormData {
@@ -36,12 +42,30 @@ interface SupplierFormData {
   isActive: boolean
 }
 
+type OpeningBalanceTypeOption = 'RECEIVABLE' | 'PAYABLE'
+
+interface OpeningBalanceFormState {
+  enabled: boolean
+  amount: string
+  type: OpeningBalanceTypeOption
+  date: string
+  note: string
+}
+
 export default function SuppliersPage() {
   const [search, setSearch] = useState('')
   const [isCreateOpen, setIsCreateOpen] = useState(false)
   const [isEditOpen, setIsEditOpen] = useState(false)
   const [editingSupplier, setEditingSupplier] = useState<Supplier | null>(null)
   const [deleteSupplierId, setDeleteSupplierId] = useState<string | null>(null)
+  const getDefaultOpeningBalanceState = (): OpeningBalanceFormState => ({
+    enabled: false,
+    amount: '',
+    type: 'PAYABLE',
+    date: new Date().toISOString().split('T')[0],
+    note: '',
+  })
+  const [openingBalanceForm, setOpeningBalanceForm] = useState<OpeningBalanceFormState>(getDefaultOpeningBalanceState())
   
   const queryClient = useQueryClient()
   const router = useRouter()
@@ -71,9 +95,18 @@ export default function SuppliersPage() {
     ? suppliersResponse 
     : suppliersResponse?.data || []
 
+  type SupplierPayload = SupplierFormData & {
+    openingBalance?: {
+      amount: number | null
+      type: OpeningBalanceTypeOption
+      date?: string
+      note?: string
+    }
+  }
+
   // Create supplier mutation
   const createMutation = useMutation({
-    mutationFn: async (data: SupplierFormData) => {
+    mutationFn: async (data: SupplierPayload) => {
       console.log('➕ Creating supplier:', data)
       try {
         const response = await apiClient.post('/suppliers', data)
@@ -115,7 +148,7 @@ export default function SuppliersPage() {
 
   // Update supplier mutation
   const updateMutation = useMutation({
-    mutationFn: async ({ id, data }: { id: string; data: SupplierFormData }) => {
+    mutationFn: async ({ id, data }: { id: string; data: SupplierPayload }) => {
       console.log('✏️ Updating supplier:', id, data)
       try {
         const response = await apiClient.patch(`/suppliers/${id}`, data)
@@ -251,11 +284,40 @@ export default function SuppliersPage() {
     }
   })
 
+  const resetOpeningBalanceForm = () => setOpeningBalanceForm(getDefaultOpeningBalanceState())
+
+  const buildOpeningBalancePayload = (): SupplierPayload['openingBalance'] => {
+    const amount = parseFloat(openingBalanceForm.amount)
+    if (openingBalanceForm.enabled && !isNaN(amount) && amount > 0) {
+      return {
+        amount,
+        type: openingBalanceForm.type,
+        date: openingBalanceForm.date || undefined,
+        note: openingBalanceForm.note?.trim() || undefined,
+      }
+    }
+
+    if (!openingBalanceForm.enabled) {
+      return {
+        amount: null,
+        type: openingBalanceForm.type,
+      }
+    }
+
+    return undefined
+  }
+
   const onSubmit = (data: SupplierFormData) => {
+    const payload: SupplierPayload = { ...data }
+    const openingPayload = buildOpeningBalancePayload()
+    if (openingPayload) {
+      payload.openingBalance = openingPayload
+    }
+
     if (editingSupplier) {
-      updateMutation.mutate({ id: editingSupplier.id, data })
+      updateMutation.mutate({ id: editingSupplier.id, data: payload })
     } else {
-      createMutation.mutate(data)
+      createMutation.mutate(payload)
     }
   }
 
@@ -267,6 +329,16 @@ export default function SuppliersPage() {
     setValue('phone', supplier.phone || '')
     setValue('address', supplier.address || '')
     setValue('isActive', supplier.isActive)
+    const hasOpening = !!supplier.openingBalanceAmount && Number(supplier.openingBalanceAmount) > 0
+    setOpeningBalanceForm({
+      enabled: hasOpening,
+      amount: hasOpening ? String(supplier.openingBalanceAmount ?? '') : '',
+      type: (supplier.openingBalanceType as OpeningBalanceTypeOption) || 'PAYABLE',
+      date: supplier.openingBalanceDate
+        ? supplier.openingBalanceDate.split('T')[0]
+        : new Date().toISOString().split('T')[0],
+      note: supplier.openingBalanceNote || '',
+    })
     setIsEditOpen(true)
   }
 
@@ -295,6 +367,7 @@ export default function SuppliersPage() {
         address: '',
         isActive: true,
       })
+      resetOpeningBalanceForm()
     }
   }, [isCreateOpen, reset])
 
@@ -309,6 +382,7 @@ export default function SuppliersPage() {
         address: '',
         isActive: true,
       })
+      resetOpeningBalanceForm()
     }
   }, [isEditOpen, reset])
 
@@ -549,6 +623,77 @@ export default function SuppliersPage() {
                 className="rounded"
               />
               <Label htmlFor="edit-isActive">Active</Label>
+            </div>
+            <div className="space-y-4 rounded-lg border border-dashed border-gray-300 p-4">
+              <div className="flex items-center justify-between">
+                <div>
+                  <Label className="text-base font-semibold">Opening Balance</Label>
+                  <p className="text-sm text-gray-500">Record any existing payable/receivable amount for this supplier.</p>
+                </div>
+                <Checkbox
+                  checked={openingBalanceForm.enabled}
+                  onCheckedChange={(checked) =>
+                    setOpeningBalanceForm((prev) => ({ ...prev, enabled: checked === true }))
+                  }
+                />
+              </div>
+              {openingBalanceForm.enabled && (
+                <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
+                  <div>
+                    <Label htmlFor="supplier-opening-amount">Amount</Label>
+                    <Input
+                      id="supplier-opening-amount"
+                      type="number"
+                      min="0"
+                      step="0.01"
+                      value={openingBalanceForm.amount}
+                      onChange={(e) =>
+                        setOpeningBalanceForm((prev) => ({ ...prev, amount: e.target.value }))
+                      }
+                      placeholder="0.00"
+                    />
+                  </div>
+                  <div>
+                    <Label htmlFor="supplier-opening-type">Type</Label>
+                    <Select
+                      value={openingBalanceForm.type}
+                      onValueChange={(value: OpeningBalanceTypeOption) =>
+                        setOpeningBalanceForm((prev) => ({ ...prev, type: value }))
+                      }
+                    >
+                      <SelectTrigger id="supplier-opening-type">
+                        <SelectValue />
+                      </SelectTrigger>
+                      <SelectContent>
+                        <SelectItem value="PAYABLE">Payable (you owe supplier)</SelectItem>
+                        <SelectItem value="RECEIVABLE">Receivable (supplier owes you)</SelectItem>
+                      </SelectContent>
+                    </Select>
+                  </div>
+                  <div>
+                    <Label htmlFor="supplier-opening-date">As of Date</Label>
+                    <Input
+                      id="supplier-opening-date"
+                      type="date"
+                      value={openingBalanceForm.date}
+                      onChange={(e) =>
+                        setOpeningBalanceForm((prev) => ({ ...prev, date: e.target.value }))
+                      }
+                    />
+                  </div>
+                  <div>
+                    <Label htmlFor="supplier-opening-note">Note</Label>
+                    <Input
+                      id="supplier-opening-note"
+                      value={openingBalanceForm.note}
+                      onChange={(e) =>
+                        setOpeningBalanceForm((prev) => ({ ...prev, note: e.target.value }))
+                      }
+                      placeholder="Imported from legacy system..."
+                    />
+                  </div>
+                </div>
+              )}
             </div>
             <DialogFooter>
               <Button type="button" variant="outline" onClick={() => setIsEditOpen(false)}>

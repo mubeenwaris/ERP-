@@ -1,6 +1,6 @@
 import { BadRequestException, ConflictException, Injectable, NotFoundException } from '@nestjs/common';
-import { PrismaClient } from '@prisma/client';
-import { CreateCustomerDto } from './dto/create-customer.dto';
+import { OpeningBalanceType, Prisma, PrismaClient } from '@prisma/client';
+import { CreateCustomerDto, CustomerOpeningBalanceDto } from './dto/create-customer.dto';
 import { UpdateCustomerDto } from './dto/update-customer.dto';
 import { CustomerFiltersDto } from './dto/customer-filters.dto';
 import { CustomerStatsDto } from './dto/customer-stats.dto';
@@ -31,11 +31,33 @@ export class CustomersService {
     // Generate unique customer number
     const customerNumber = await this.generateCustomerNumber(prisma);
 
+    const { openingBalance, ...customerData } = createCustomerDto as Omit<CreateCustomerDto, 'openingBalance'> & {
+      openingBalance?: CustomerOpeningBalanceDto;
+    };
+
+    const data: Prisma.CustomerCreateInput = {
+      ...customerData,
+      customerNumber,
+    };
+
+    if (openingBalance && openingBalance.amount !== undefined && openingBalance.amount !== null) {
+      const amountDecimal = new Prisma.Decimal(openingBalance.amount);
+      data.openingBalanceAmount = amountDecimal;
+      data.openingBalanceType = openingBalance.type;
+      data.openingBalanceDate = openingBalance.date ? new Date(openingBalance.date) : new Date();
+      data.openingBalanceNote = openingBalance.note;
+      data.openingBalanceCreatedBy = userId;
+
+      const numericImpact =
+        openingBalance.type === OpeningBalanceType.RECEIVABLE
+          ? openingBalance.amount
+          : -openingBalance.amount;
+
+      data.balance = new Prisma.Decimal(numericImpact);
+    }
+
     return prisma.customer.create({
-      data: {
-        ...createCustomerDto,
-        customerNumber,
-      },
+      data,
     });
   }
 
@@ -81,6 +103,10 @@ export class CustomersService {
           isActive: true,
           createdAt: true,
           updatedAt: true,
+          openingBalanceAmount: true,
+          openingBalanceType: true,
+          openingBalanceDate: true,
+          openingBalanceNote: true,
         },
       }),
       prisma.customer.count({ where }),
@@ -144,9 +170,46 @@ export class CustomersService {
       }
     }
 
+    const { openingBalance, ...updateData } = updateCustomerDto as Omit<UpdateCustomerDto, 'openingBalance'> & {
+      openingBalance?: CustomerOpeningBalanceDto;
+    };
+
+    const data: Prisma.CustomerUpdateInput = {
+      ...updateData,
+    };
+
+    if (openingBalance) {
+      const salesCount = await prisma.sale.count({ where: { customerId: id } });
+      if (salesCount > 0) {
+        throw new BadRequestException('Cannot modify opening balance after transactions have been recorded.');
+      }
+
+      if (openingBalance.amount === undefined || openingBalance.amount === null) {
+        data.openingBalanceAmount = null;
+        data.openingBalanceType = null;
+        data.openingBalanceDate = null;
+        data.openingBalanceNote = null;
+        data.balance = new Prisma.Decimal(0);
+      } else {
+        const amountDecimal = new Prisma.Decimal(openingBalance.amount);
+        data.openingBalanceAmount = amountDecimal;
+        data.openingBalanceType = openingBalance.type;
+        data.openingBalanceDate = openingBalance.date ? new Date(openingBalance.date) : new Date();
+        data.openingBalanceNote = openingBalance.note;
+        data.openingBalanceCreatedBy = customer.openingBalanceCreatedBy || undefined;
+
+        const numericImpact =
+          openingBalance.type === OpeningBalanceType.RECEIVABLE
+            ? openingBalance.amount
+            : -openingBalance.amount;
+
+        data.balance = new Prisma.Decimal(numericImpact);
+      }
+    }
+
     return prisma.customer.update({
       where: { id },
-      data: updateCustomerDto,
+      data,
     });
   }
 
@@ -329,6 +392,10 @@ export class CustomersService {
         balance: true,
         totalPurchases: true,
         lastPurchaseDate: true,
+        openingBalanceAmount: true,
+        openingBalanceType: true,
+        openingBalanceDate: true,
+        openingBalanceNote: true,
         sales: {
           select: {
             id: true,
@@ -385,7 +452,14 @@ export class CustomersService {
       const totalPaid = Math.max(totalPaidFromPayments, totalAmountPaid);
 
       const totalRefunds = customerIdToRefundTotal.get(customer.id) || 0;
-      const currentBalance = totalSales - totalPaid - totalRefunds;
+      const openingAmount = customer.openingBalanceAmount ? Number(customer.openingBalanceAmount) : 0;
+      const openingImpact =
+        customer.openingBalanceType === OpeningBalanceType.RECEIVABLE
+          ? openingAmount
+          : customer.openingBalanceType === OpeningBalanceType.PAYABLE
+          ? -openingAmount
+          : 0;
+      const currentBalance = openingImpact + totalSales - totalPaid - totalRefunds;
 
       const lastTransactionDate = customer.sales.length > 0 
         ? customer.sales.sort((a, b) => new Date(b.saleDate).getTime() - new Date(a.saleDate).getTime())[0].saleDate
@@ -404,6 +478,10 @@ export class CustomersService {
         totalRefunds,
         lastTransactionDate,
         transactionCount: customer.sales.length,
+        openingBalanceAmount: openingAmount,
+        openingBalanceType: customer.openingBalanceType,
+        openingBalanceDate: customer.openingBalanceDate,
+        openingBalanceNote: customer.openingBalanceNote,
       };
     });
   }

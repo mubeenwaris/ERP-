@@ -1,6 +1,6 @@
 'use client';
 
-import { useState } from 'react';
+import { useState, useEffect } from 'react';
 import { useSearchParams, useRouter } from 'next/navigation';
 import { useQuery } from '@tanstack/react-query';
 import { format } from 'date-fns';
@@ -42,7 +42,7 @@ interface Customer {
 interface LedgerEntry {
   id: string
   date: string
-  type: 'SALE' | 'PAYMENT' | 'REFUND'
+  type: 'SALE' | 'PAYMENT' | 'REFUND' | 'OPENING_BALANCE'
   reference: string
   description: string
   debit: number
@@ -58,6 +58,7 @@ interface CustomerLedger {
     totalRefunds: number
     currentBalance: number
     totalTransactions: number
+    openingBalance?: number
   }
   ledger: LedgerEntry[]
 }
@@ -71,15 +72,24 @@ export default function CustomerLedgerPage() {
   const [selectedCustomer, setSelectedCustomer] = useState<string | null>(customerId);
 
   // Fetch customer ledger overview (all customers)
-  const { data: customers, isLoading: isLoadingOverview, error: overviewError } = useCustomerLedgerOverview(searchTerm);
+  const { data: customers, isLoading: isLoadingOverview, error: overviewError, refetch: refetchOverview } = useCustomerLedgerOverview(searchTerm);
   
   // Fetch specific customer ledger if one is selected
-  const { data: ledger, isLoading: isLoadingLedger, error: ledgerError } = useCustomerLedger(selectedCustomer || '', {
+  const { data: ledger, isLoading: isLoadingLedger, error: ledgerError, refetch: refetchLedger } = useCustomerLedger(selectedCustomer || '', {
     startDate: undefined,
     endDate: undefined,
   });
 
   const exportMutation = useExportCustomerLedger();
+
+  // Refetch data when component mounts or when navigating to the page
+  useEffect(() => {
+    if (selectedCustomer) {
+      refetchLedger();
+    } else {
+      refetchOverview();
+    }
+  }, []); // Empty dependency array means this runs once on mount
 
   const handleViewLedger = (customerId: string) => {
     setSelectedCustomer(customerId);
@@ -115,6 +125,8 @@ export default function CustomerLedgerPage() {
         return <CreditCard className="h-4 w-4 text-green-500" />
       case 'REFUND':
         return <RotateCcw className="h-4 w-4 text-orange-500" />
+      case 'OPENING_BALANCE':
+        return <AlertCircle className="h-4 w-4 text-purple-500" />
       default:
         return <Package className="h-4 w-4 text-gray-500" />
     }
@@ -128,6 +140,8 @@ export default function CustomerLedgerPage() {
         return 'text-green-400'
       case 'REFUND':
         return 'text-orange-400'
+      case 'OPENING_BALANCE':
+        return 'text-purple-400'
       default:
         return 'text-gray-400'
     }
@@ -236,7 +250,7 @@ export default function CustomerLedgerPage() {
           </Card>
 
           {/* Summary Cards */}
-          <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-4 gap-6 mb-8">
+          <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-5 gap-6 mb-8">
             <Card className="bg-gradient-to-r from-blue-600 to-blue-700 border-0">
               <CardContent className="p-6">
                 <div className="flex items-center">
@@ -245,6 +259,25 @@ export default function CustomerLedgerPage() {
                     <p className="text-sm font-medium text-blue-100">Total Sales</p>
                     <p className="text-2xl font-semibold text-white">
                       Rs. {ledger.summary.totalSales.toFixed(2)}
+                    </p>
+                  </div>
+                </div>
+              </CardContent>
+            </Card>
+
+            <Card className="bg-gradient-to-r from-purple-600 to-purple-700 border-0">
+              <CardContent className="p-6">
+                <div className="flex items-center">
+                  <AlertCircle className="h-8 w-8 text-white" />
+                  <div className="ml-4">
+                    <p className="text-sm font-medium text-purple-100">Opening Balance</p>
+                    <p className="text-2xl font-semibold text-white">
+                      Rs. {Math.abs(ledger.summary.openingBalance || 0).toFixed(2)}
+                    </p>
+                    <p className="text-xs text-purple-100/80">
+                      {ledger.summary.openingBalance && ledger.summary.openingBalance < 0
+                        ? 'You owe customer'
+                        : 'Customer owes you'}
                     </p>
                   </div>
                 </div>

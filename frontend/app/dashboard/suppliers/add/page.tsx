@@ -13,6 +13,8 @@ import { apiClient } from '@/lib/api-client'
 import { ArrowLeft, Save } from 'lucide-react'
 import { useForm } from 'react-hook-form'
 import { useSession } from 'next-auth/react'
+import { Checkbox } from '@/components/ui/checkbox'
+import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select'
 
 interface SupplierFormData {
   name: string
@@ -23,14 +25,41 @@ interface SupplierFormData {
   isActive: boolean
 }
 
+type OpeningBalanceTypeOption = 'RECEIVABLE' | 'PAYABLE'
+
+interface OpeningBalanceFormState {
+  enabled: boolean
+  amount: string
+  type: OpeningBalanceTypeOption
+  date: string
+  note: string
+}
+
 export default function AddSupplierPage() {
   const queryClient = useQueryClient()
   const router = useRouter()
   const { data: session, status } = useSession()
+  const getDefaultOpeningBalanceState = (): OpeningBalanceFormState => ({
+    enabled: false,
+    amount: '',
+    type: 'PAYABLE',
+    date: new Date().toISOString().split('T')[0],
+    note: '',
+  })
+  const [openingBalanceForm, setOpeningBalanceForm] = useState<OpeningBalanceFormState>(getDefaultOpeningBalanceState())
 
   // Create supplier mutation
+  type SupplierPayload = SupplierFormData & {
+    openingBalance?: {
+      amount: number | null
+      type: OpeningBalanceTypeOption
+      date?: string
+      note?: string
+    }
+  }
+
   const createMutation = useMutation({
-    mutationFn: async (data: SupplierFormData) => {
+    mutationFn: async (data: SupplierPayload) => {
       console.log('➕ Creating supplier:', data)
       try {
         const response = await apiClient.post('/suppliers', data)
@@ -82,15 +111,29 @@ export default function AddSupplierPage() {
   })
 
   const onSubmit = (data: SupplierFormData) => {
-    // Clean up empty optional fields - convert empty strings to undefined
-    const cleanedData = {
+    const cleanedData: SupplierPayload = {
       ...data,
       contactPerson: data.contactPerson?.trim() || undefined,
       email: data.email?.trim() || undefined,
       phone: data.phone?.trim() || undefined,
       address: data.address?.trim() || undefined,
     }
-    
+
+    const amount = parseFloat(openingBalanceForm.amount)
+    if (openingBalanceForm.enabled && !isNaN(amount) && amount > 0) {
+      cleanedData.openingBalance = {
+        amount,
+        type: openingBalanceForm.type,
+        date: openingBalanceForm.date || undefined,
+        note: openingBalanceForm.note?.trim() || undefined,
+      }
+    } else if (!openingBalanceForm.enabled) {
+      cleanedData.openingBalance = {
+        amount: null,
+        type: openingBalanceForm.type,
+      }
+    }
+
     createMutation.mutate(cleanedData)
   }
 
@@ -209,6 +252,78 @@ export default function AddSupplierPage() {
                   className="rounded"
                 />
                 <Label htmlFor="isActive">Active</Label>
+              </div>
+
+              <div className="space-y-4 rounded-lg border border-dashed border-gray-300 p-4">
+                <div className="flex items-center justify-between">
+                  <div>
+                    <Label className="text-base font-semibold">Opening Balance</Label>
+                    <p className="text-sm text-gray-500">Optional starting balance for this supplier.</p>
+                  </div>
+                  <Checkbox
+                    checked={openingBalanceForm.enabled}
+                    onCheckedChange={(checked) =>
+                      setOpeningBalanceForm((prev) => ({ ...prev, enabled: checked === true }))
+                    }
+                  />
+                </div>
+                {openingBalanceForm.enabled && (
+                  <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
+                    <div>
+                      <Label htmlFor="opening-amount">Amount</Label>
+                      <Input
+                        id="opening-amount"
+                        type="number"
+                        min="0"
+                        step="0.01"
+                        value={openingBalanceForm.amount}
+                        onChange={(e) =>
+                          setOpeningBalanceForm((prev) => ({ ...prev, amount: e.target.value }))
+                        }
+                        placeholder="0.00"
+                      />
+                    </div>
+                    <div>
+                      <Label htmlFor="opening-type">Type</Label>
+                      <Select
+                        value={openingBalanceForm.type}
+                        onValueChange={(value: OpeningBalanceTypeOption) =>
+                          setOpeningBalanceForm((prev) => ({ ...prev, type: value }))
+                        }
+                      >
+                        <SelectTrigger id="opening-type">
+                          <SelectValue />
+                        </SelectTrigger>
+                        <SelectContent>
+                          <SelectItem value="PAYABLE">Payable (you owe supplier)</SelectItem>
+                          <SelectItem value="RECEIVABLE">Receivable (supplier owes you)</SelectItem>
+                        </SelectContent>
+                      </Select>
+                    </div>
+                    <div>
+                      <Label htmlFor="opening-date">As of Date</Label>
+                      <Input
+                        id="opening-date"
+                        type="date"
+                        value={openingBalanceForm.date}
+                        onChange={(e) =>
+                          setOpeningBalanceForm((prev) => ({ ...prev, date: e.target.value }))
+                        }
+                      />
+                    </div>
+                    <div>
+                      <Label htmlFor="opening-note">Note</Label>
+                      <Input
+                        id="opening-note"
+                        value={openingBalanceForm.note}
+                        onChange={(e) =>
+                          setOpeningBalanceForm((prev) => ({ ...prev, note: e.target.value }))
+                        }
+                        placeholder="Imported from legacy system..."
+                      />
+                    </div>
+                  </div>
+                )}
               </div>
 
               {/* Success Message */}

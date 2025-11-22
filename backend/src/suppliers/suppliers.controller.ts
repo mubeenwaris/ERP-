@@ -38,6 +38,15 @@ export class SuppliersController {
     return this.suppliersService.findAll(tenantClient, paginationDto, search);
   }
 
+  @Get('ledger-overview')
+  @RequirePermission('suppliers.read')
+  @ApiOperation({ summary: 'Get ledger overview for all active suppliers' })
+  @ApiQuery({ name: 'search', description: 'Search suppliers by name, contact person, email, or phone', required: false })
+  @ApiResponse({ status: 200, description: 'Supplier ledger overview retrieved successfully' })
+  getLedgerOverview(@TenantClient() tenantClient: PrismaClient, @Query('search') search?: string) {
+    return this.suppliersService.getLedgerOverview(tenantClient, search);
+  }
+
   @Get(':id')
   @RequirePermission('suppliers.read')
   @ApiOperation({ summary: 'Get supplier by ID' })

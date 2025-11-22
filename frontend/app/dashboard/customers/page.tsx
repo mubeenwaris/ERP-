@@ -19,6 +19,7 @@ import { cn } from '@/lib/utils';
 import { apiClient } from '@/lib/api-client';
 import { formatCurrency } from '@/lib/currency';
 import { useRouter } from 'next/navigation';
+import { Checkbox } from '@/components/ui/checkbox';
 
 interface Customer {
   id: string;
@@ -35,6 +36,10 @@ interface Customer {
   isActive: boolean;
   createdAt: string;
   updatedAt: string;
+  openingBalanceAmount?: number;
+  openingBalanceType?: 'RECEIVABLE' | 'PAYABLE';
+  openingBalanceDate?: string;
+  openingBalanceNote?: string;
 }
 
 interface CustomerStats {
@@ -45,6 +50,16 @@ interface CustomerStats {
   loyaltyPoints: number;
   purchasesThisMonth: number;
   spentThisMonth: number;
+}
+
+type OpeningBalanceTypeOption = 'RECEIVABLE' | 'PAYABLE';
+
+interface OpeningBalanceFormState {
+  enabled: boolean;
+  amount: string;
+  type: OpeningBalanceTypeOption;
+  date: string;
+  note: string;
 }
 
 export default function CustomersPage() {
@@ -73,6 +88,14 @@ export default function CustomersPage() {
     notes: '',
     isActive: true,
   });
+  const getDefaultOpeningBalanceState = (): OpeningBalanceFormState => ({
+    enabled: false,
+    amount: '',
+    type: 'RECEIVABLE',
+    date: new Date().toISOString().split('T')[0],
+    note: '',
+  });
+  const [openingBalanceForm, setOpeningBalanceForm] = useState<OpeningBalanceFormState>(getDefaultOpeningBalanceState());
 
   useEffect(() => {
     loadCustomers();
@@ -141,11 +164,23 @@ export default function CustomersPage() {
         isActive: formData.isActive,
       };
       
-      const response = await apiClient.post('/customers', cleanedFormData);
+      const payload: any = { ...cleanedFormData };
+      const openingAmount = parseFloat(openingBalanceForm.amount);
+      if (openingBalanceForm.enabled && !isNaN(openingAmount) && openingAmount > 0) {
+        payload.openingBalance = {
+          amount: openingAmount,
+          type: openingBalanceForm.type,
+          date: openingBalanceForm.date || undefined,
+          note: openingBalanceForm.note?.trim() || undefined,
+        };
+      }
+
+      const response = await apiClient.post('/customers', payload);
       
       toast.success('Customer added successfully');
       setShowAddDialog(false);
       resetForm();
+      resetOpeningBalanceForm();
       loadCustomers();
     } catch (error) {
       toast.error('Error adding customer');
@@ -173,11 +208,28 @@ export default function CustomersPage() {
         isActive: formData.isActive,
       };
       
-      await apiClient.patch(`/customers/${selectedCustomer.id}`, cleanedFormData);
+      const payload: any = { ...cleanedFormData };
+      const openingAmount = parseFloat(openingBalanceForm.amount);
+      if (openingBalanceForm.enabled && !isNaN(openingAmount) && openingAmount > 0) {
+        payload.openingBalance = {
+          amount: openingAmount,
+          type: openingBalanceForm.type,
+          date: openingBalanceForm.date || undefined,
+          note: openingBalanceForm.note?.trim() || undefined,
+        };
+      } else if (!openingBalanceForm.enabled) {
+        payload.openingBalance = {
+          amount: null,
+          type: openingBalanceForm.type,
+        };
+      }
+
+      await apiClient.patch(`/customers/${selectedCustomer.id}`, payload);
       
       toast.success('Customer updated successfully');
       setShowEditDialog(false);
       resetForm();
+      resetOpeningBalanceForm();
       loadCustomers();
     } catch (error) {
       toast.error('Error updating customer');
@@ -215,6 +267,11 @@ export default function CustomersPage() {
       notes: '',
       isActive: true,
     });
+    resetOpeningBalanceForm();
+  };
+
+  const resetOpeningBalanceForm = () => {
+    setOpeningBalanceForm(getDefaultOpeningBalanceState());
   };
 
   const openEditDialog = (customer: Customer) => {
@@ -228,6 +285,14 @@ export default function CustomersPage() {
       postalCode: customer.postalCode || '',
       notes: '',
       isActive: customer.isActive,
+    });
+    const hasOpeningBalance = !!customer.openingBalanceAmount && Number(customer.openingBalanceAmount) > 0;
+    setOpeningBalanceForm({
+      enabled: hasOpeningBalance,
+      amount: hasOpeningBalance ? String(customer.openingBalanceAmount ?? '') : '',
+      type: (customer.openingBalanceType as OpeningBalanceTypeOption) || 'RECEIVABLE',
+      date: customer.openingBalanceDate ? customer.openingBalanceDate.split('T')[0] : new Date().toISOString().split('T')[0],
+      note: customer.openingBalanceNote || '',
     });
     setShowEditDialog(true);
   };
@@ -262,7 +327,7 @@ export default function CustomersPage() {
                 Add Customer
               </Button>
             </DialogTrigger>
-            <DialogContent className="max-w-2xl">
+            <DialogContent className="max-w-2xl max-h-[90vh] overflow-y-auto">
             <DialogHeader>
               <DialogTitle>Add New Customer</DialogTitle>
               <DialogDescription>
@@ -354,6 +419,78 @@ export default function CustomersPage() {
                   onChange={(e) => setFormData({ ...formData, notes: e.target.value })}
                   placeholder="Additional notes"
                 />
+              </div>
+              <Separator />
+              <div className="space-y-4 rounded-lg border border-dashed border-gray-300 p-4">
+                <div className="flex items-center justify-between">
+                  <div>
+                    <Label className="text-base font-semibold">Opening Balance</Label>
+                    <p className="text-sm text-gray-500">Capture any existing balance this customer already has.</p>
+                  </div>
+                  <Checkbox
+                    checked={openingBalanceForm.enabled}
+                    onCheckedChange={(checked) =>
+                      setOpeningBalanceForm((prev) => ({ ...prev, enabled: checked === true }))
+                    }
+                  />
+                </div>
+                {openingBalanceForm.enabled && (
+                  <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
+                    <div>
+                      <Label htmlFor="opening-amount">Amount</Label>
+                      <Input
+                        id="opening-amount"
+                        type="number"
+                        min="0"
+                        step="0.01"
+                        value={openingBalanceForm.amount}
+                        onChange={(e) =>
+                          setOpeningBalanceForm((prev) => ({ ...prev, amount: e.target.value }))
+                        }
+                        placeholder="0.00"
+                      />
+                    </div>
+                    <div>
+                      <Label htmlFor="opening-type">Type</Label>
+                      <Select
+                        value={openingBalanceForm.type}
+                        onValueChange={(value: OpeningBalanceTypeOption) =>
+                          setOpeningBalanceForm((prev) => ({ ...prev, type: value }))
+                        }
+                      >
+                        <SelectTrigger id="opening-type">
+                          <SelectValue />
+                        </SelectTrigger>
+                        <SelectContent>
+                          <SelectItem value="RECEIVABLE">Receivable (customer owes you)</SelectItem>
+                          <SelectItem value="PAYABLE">Payable (you owe customer)</SelectItem>
+                        </SelectContent>
+                      </Select>
+                    </div>
+                    <div>
+                      <Label htmlFor="opening-date">As of Date</Label>
+                      <Input
+                        id="opening-date"
+                        type="date"
+                        value={openingBalanceForm.date}
+                        onChange={(e) =>
+                          setOpeningBalanceForm((prev) => ({ ...prev, date: e.target.value }))
+                        }
+                      />
+                    </div>
+                    <div>
+                      <Label htmlFor="opening-note">Note</Label>
+                      <Input
+                        id="opening-note"
+                        value={openingBalanceForm.note}
+                        onChange={(e) =>
+                          setOpeningBalanceForm((prev) => ({ ...prev, note: e.target.value }))
+                        }
+                        placeholder="Imported from legacy data..."
+                      />
+                    </div>
+                  </div>
+                )}
               </div>
               <div className="flex justify-end space-x-2">
                 <Button variant="outline" onClick={() => setShowAddDialog(false)}>
@@ -543,7 +680,7 @@ export default function CustomersPage() {
 
       {/* Edit Customer Dialog */}
       <Dialog open={showEditDialog} onOpenChange={setShowEditDialog}>
-        <DialogContent className="max-w-2xl">
+        <DialogContent className="max-w-2xl max-h-[90vh] overflow-y-auto">
           <DialogHeader>
             <DialogTitle>Edit Customer</DialogTitle>
             <DialogDescription>
@@ -627,14 +764,90 @@ export default function CustomersPage() {
                 </Select>
               </div>
             </div>
-            <div>
-              <Label htmlFor="edit-notes">Notes</Label>
-              <Input
-                id="edit-notes"
-                value={formData.notes}
-                onChange={(e) => setFormData({ ...formData, notes: e.target.value })}
-                placeholder="Additional notes"
-              />
+            <Separator />
+            <div className="space-y-4 rounded-lg border border-dashed border-gray-300 p-4">
+              <div className="flex items-center justify-between">
+                <div>
+                  <Label className="text-base font-semibold">Opening Balance</Label>
+                  <p className="text-sm text-gray-500">
+                    Can only be changed before any sales or payments exist for this customer.
+                  </p>
+                </div>
+                <Checkbox
+                  checked={openingBalanceForm.enabled}
+                  onCheckedChange={(checked) =>
+                    setOpeningBalanceForm((prev) => ({ ...prev, enabled: checked === true }))
+                  }
+                />
+              </div>
+              {openingBalanceForm.enabled && (
+                <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
+                  <div>
+                    <Label htmlFor="edit-opening-amount">Amount</Label>
+                    <Input
+                      id="edit-opening-amount"
+                      type="number"
+                      min="0"
+                      step="0.01"
+                      value={openingBalanceForm.amount}
+                      onChange={(e) =>
+                        setOpeningBalanceForm((prev) => ({ ...prev, amount: e.target.value }))
+                      }
+                      placeholder="0.00"
+                    />
+                  </div>
+                  <div>
+                    <Label htmlFor="edit-opening-type">Type</Label>
+                    <Select
+                      value={openingBalanceForm.type}
+                      onValueChange={(value: OpeningBalanceTypeOption) =>
+                        setOpeningBalanceForm((prev) => ({ ...prev, type: value }))
+                      }
+                    >
+                      <SelectTrigger id="edit-opening-type">
+                        <SelectValue />
+                      </SelectTrigger>
+                      <SelectContent>
+                        <SelectItem value="RECEIVABLE">Receivable (customer owes you)</SelectItem>
+                        <SelectItem value="PAYABLE">Payable (you owe customer)</SelectItem>
+                      </SelectContent>
+                    </Select>
+                  </div>
+                  <div>
+                    <Label htmlFor="edit-opening-date">As of Date</Label>
+                    <Input
+                      id="edit-opening-date"
+                      type="date"
+                      value={openingBalanceForm.date}
+                      onChange={(e) =>
+                        setOpeningBalanceForm((prev) => ({ ...prev, date: e.target.value }))
+                      }
+                    />
+                  </div>
+                  <div>
+                    <Label htmlFor="edit-opening-note">Note</Label>
+                    <Input
+                      id="edit-opening-note"
+                      value={openingBalanceForm.note}
+                      onChange={(e) =>
+                        setOpeningBalanceForm((prev) => ({ ...prev, note: e.target.value }))
+                      }
+                      placeholder="Imported from legacy data..."
+                    />
+                  </div>
+                </div>
+              )}
+            </div>
+            <div className="space-y-4 rounded-lg border border-dashed border-gray-300 p-4">
+              <div>
+                <Label htmlFor="edit-notes">Notes</Label>
+                <Input
+                  id="edit-notes"
+                  value={formData.notes}
+                  onChange={(e) => setFormData({ ...formData, notes: e.target.value })}
+                  placeholder="Additional notes"
+                />
+              </div>
             </div>
             <div className="flex justify-end space-x-2">
               <Button variant="outline" onClick={() => setShowEditDialog(false)}>
@@ -650,7 +863,7 @@ export default function CustomersPage() {
 
       {/* Customer Details Dialog */}
       <Dialog open={showDetailsDialog} onOpenChange={setShowDetailsDialog}>
-        <DialogContent className="max-w-4xl">
+        <DialogContent className="max-w-4xl max-h-[90vh] overflow-y-auto">
           <DialogHeader>
             <DialogTitle>Customer Details</DialogTitle>
             <DialogDescription>
@@ -666,7 +879,7 @@ export default function CustomersPage() {
               </TabsList>
               
               <TabsContent value="overview" className="space-y-4">
-                <div className="grid grid-cols-2 gap-6">
+                <div className="grid grid-cols-1 md:grid-cols-2 gap-6">
                   <Card>
                     <CardHeader>
                       <CardTitle>Personal Information</CardTitle>
@@ -694,32 +907,68 @@ export default function CustomersPage() {
                       )}
                     </CardContent>
                   </Card>
-                  
-                  <Card>
-                    <CardHeader>
-                      <CardTitle>Address</CardTitle>
-                    </CardHeader>
-                    <CardContent className="space-y-3">
-                      {selectedCustomer.address && (
-                        <div>
-                          <Label className="text-sm font-medium">Address</Label>
-                          <p className="text-sm text-gray-600">{selectedCustomer.address}</p>
-                        </div>
-                      )}
-                      {selectedCustomer.city && (
-                        <div>
-                          <Label className="text-sm font-medium">City</Label>
-                          <p className="text-sm text-gray-600">{selectedCustomer.city}</p>
-                        </div>
-                      )}
-                      {selectedCustomer.postalCode && (
-                        <div>
-                          <Label className="text-sm font-medium">Postal Code</Label>
-                          <p className="text-sm text-gray-600">{selectedCustomer.postalCode}</p>
-                        </div>
-                      )}
-                    </CardContent>
-                  </Card>
+                  <div className="grid grid-cols-1 gap-6">
+                    <Card>
+                      <CardHeader>
+                        <CardTitle>Address</CardTitle>
+                      </CardHeader>
+                      <CardContent className="space-y-3">
+                        {selectedCustomer.address && (
+                          <div>
+                            <Label className="text-sm font-medium">Address</Label>
+                            <p className="text-sm text-gray-600">{selectedCustomer.address}</p>
+                          </div>
+                        )}
+                        {selectedCustomer.city && (
+                          <div>
+                            <Label className="text-sm font-medium">City</Label>
+                            <p className="text-sm text-gray-600">{selectedCustomer.city}</p>
+                          </div>
+                        )}
+                        {selectedCustomer.postalCode && (
+                          <div>
+                            <Label className="text-sm font-medium">Postal Code</Label>
+                            <p className="text-sm text-gray-600">{selectedCustomer.postalCode}</p>
+                          </div>
+                        )}
+                      </CardContent>
+                    </Card>
+                    <Card>
+                      <CardHeader>
+                        <CardTitle>Opening Balance</CardTitle>
+                      </CardHeader>
+                      <CardContent className="space-y-3">
+                        {selectedCustomer.openingBalanceAmount ? (
+                          <>
+                            <div>
+                              <Label className="text-sm font-medium">Amount</Label>
+                              <p className="text-sm text-gray-600">
+                                {formatCurrency(Math.abs(selectedCustomer.openingBalanceAmount))}
+                                {' '}
+                                ({selectedCustomer.openingBalanceType === 'PAYABLE' ? 'You owe customer' : 'Customer owes you'})
+                              </p>
+                            </div>
+                            <div>
+                              <Label className="text-sm font-medium">As of Date</Label>
+                              <p className="text-sm text-gray-600">
+                                {selectedCustomer.openingBalanceDate
+                                  ? formatDate(selectedCustomer.openingBalanceDate)
+                                  : '—'}
+                              </p>
+                            </div>
+                            {selectedCustomer.openingBalanceNote && (
+                              <div>
+                                <Label className="text-sm font-medium">Note</Label>
+                                <p className="text-sm text-gray-600">{selectedCustomer.openingBalanceNote}</p>
+                              </div>
+                            )}
+                          </>
+                        ) : (
+                          <p className="text-sm text-gray-500">No opening balance captured.</p>
+                        )}
+                      </CardContent>
+                    </Card>
+                  </div>
                 </div>
               </TabsContent>
               

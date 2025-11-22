@@ -1,5 +1,5 @@
 import { BadRequestException, Injectable, NotFoundException } from '@nestjs/common';
-import { PrismaClient } from '@prisma/client';
+import { OpeningBalanceType, PrismaClient } from '@prisma/client';
 import { LedgerQueryDto } from './dto/ledger-query.dto';
 
 @Injectable()
@@ -25,6 +25,11 @@ export class SupplierLedgerService {
         contactPerson: true,
         email: true,
         phone: true,
+        openingBalanceAmount: true,
+        openingBalanceType: true,
+        openingBalanceDate: true,
+        openingBalanceNote: true,
+        createdAt: true,
       },
     });
 
@@ -144,8 +149,31 @@ export class SupplierLedgerService {
       })
       .filter(Boolean);
 
+    const openingBalanceTransactions =
+      supplier.openingBalanceAmount && supplier.openingBalanceType
+        ? [
+            {
+              id: `opening-${supplier.id}`,
+              date: supplier.openingBalanceDate || supplier.createdAt,
+              type: 'OPENING_BALANCE' as const,
+              reference: 'OPENING',
+              description: `Opening Balance${supplier.openingBalanceNote ? ` - ${supplier.openingBalanceNote}` : ''}`,
+              debit:
+                supplier.openingBalanceType === OpeningBalanceType.PAYABLE
+                  ? Number(supplier.openingBalanceAmount)
+                  : 0,
+              credit:
+                supplier.openingBalanceType === OpeningBalanceType.RECEIVABLE
+                  ? Number(supplier.openingBalanceAmount)
+                  : 0,
+              balance: 0,
+            },
+          ]
+        : [];
+
     // Combine and sort all transactions
     const transactions = [
+      ...openingBalanceTransactions,
       ...purchaseOrders.map(order => ({
         id: order.id,
         date: order.orderDate,
@@ -205,7 +233,14 @@ export class SupplierLedgerService {
     const totalPaid = Math.max(totalPaidFromPayments, totalAmountPaid);
     
     const totalReturns = purchaseReturns.reduce((sum, returnItem) => sum + Number(returnItem.totalAmount), 0);
-    const currentBalance = totalPurchases - totalPaid - totalReturns;
+    const openingAmount = supplier.openingBalanceAmount ? Number(supplier.openingBalanceAmount) : 0;
+    const openingImpact =
+      supplier.openingBalanceType === OpeningBalanceType.PAYABLE
+        ? openingAmount
+        : supplier.openingBalanceType === OpeningBalanceType.RECEIVABLE
+        ? -openingAmount
+        : 0;
+    const currentBalance = openingImpact + totalPurchases - totalPaid - totalReturns;
 
     return {
       supplier,
@@ -215,6 +250,7 @@ export class SupplierLedgerService {
         totalReturns,
         currentBalance,
         totalTransactions: ledgerEntries.length,
+        openingBalance: openingImpact,
       },
       ledger: ledgerEntries,
     };
