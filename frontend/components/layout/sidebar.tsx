@@ -106,6 +106,18 @@ const navigation = [
       { name: 'Supplier Ledger', href: '/dashboard/purchases/supplier-ledger', icon: FileText },
     ]
   },
+  { 
+    name: 'Expenses', 
+    href: '/dashboard/expenses', 
+    icon: Receipt,
+    hasSubmenu: true,
+    submenu: [
+      { name: 'All Expenses', href: '/dashboard/expenses', icon: Receipt },
+      { name: 'Add Expense', href: '/dashboard/expenses/add', icon: Plus },
+      { name: 'Categories', href: '/dashboard/expenses/categories', icon: Tag },
+      { name: 'Reports', href: '/dashboard/expenses/reports', icon: BarChart3 },
+    ]
+  },
   { name: 'Locations', href: '/dashboard/locations', icon: MapPin },
   { 
     name: 'Stock', 

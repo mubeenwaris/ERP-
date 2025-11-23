@@ -24,6 +24,7 @@ import { ReceiptsModule } from './receipts/receipts.module';
 import { PurchaseModule } from './purchases/purchase.module';
 import { CompaniesModule } from './companies/companies.module';
 import { CashInHandModule } from './cash-in-hand/cash-in-hand.module';
+import { ExpensesModule } from './expenses/expenses.module';
 import { InvoiceSettingsModule } from './invoice-settings/invoice-settings.module';
 import { SuperAdminModule } from './super-admin/super-admin.module';
 import { MasterPrismaModule } from './master-prisma/master-prisma.module';
@@ -63,6 +64,7 @@ import { TenantContextMiddleware } from './common/middleware/tenant-context.midd
     PurchaseModule,
     CompaniesModule,
     CashInHandModule,
+    ExpensesModule,
     InvoiceSettingsModule,
     MasterPrismaModule,
     MultiTenantPrismaModule,

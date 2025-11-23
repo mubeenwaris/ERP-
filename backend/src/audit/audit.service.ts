@@ -84,7 +84,7 @@ export class AuditService {
     userId: string,
     entityName: string,
     entityId: string,
-    action: 'CREATE' | 'UPDATE' | 'DELETE' | 'UPDATE_PAYMENT' | 'MARK_RECEIVED' | 'CREATE_RETURN' | 'BULK_ADJUST' | 'BULK_TRANSFER',
+    action: 'CREATE' | 'UPDATE' | 'DELETE' | 'UPDATE_PAYMENT' | 'MARK_RECEIVED' | 'CREATE_RETURN' | 'BULK_ADJUST' | 'BULK_TRANSFER' | 'APPROVE' | 'PAY',
     oldValue?: any,
     newValue?: any,
   ) {

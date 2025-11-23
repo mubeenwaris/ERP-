@@ -141,6 +141,38 @@ export const PERMISSIONS = {
     description: 'Receive stock from purchase orders',
   },
 
+  // Expenses
+  'expenses.create': {
+    module: 'expenses',
+    action: 'create',
+    description: 'Create expenses',
+  },
+  'expenses.read': {
+    module: 'expenses',
+    action: 'read',
+    description: 'View expenses',
+  },
+  'expenses.update': {
+    module: 'expenses',
+    action: 'update',
+    description: 'Update expenses',
+  },
+  'expenses.delete': {
+    module: 'expenses',
+    action: 'delete',
+    description: 'Delete expenses',
+  },
+  'expenses.approve': {
+    module: 'expenses',
+    action: 'approve',
+    description: 'Approve/reject expenses',
+  },
+  'expenses.reports': {
+    module: 'expenses',
+    action: 'reports',
+    description: 'View expense reports',
+  },
+
   // Customers
   'customers.create': {
     module: 'customers',

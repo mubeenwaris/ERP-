@@ -7,14 +7,13 @@ import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/com
 import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
 import { Label } from '@/components/ui/label'
-import { Alert, AlertDescription } from '@/components/ui/alert'
-import { CheckCircle } from 'lucide-react'
 import { apiClient } from '@/lib/api-client'
 import { ArrowLeft, Save } from 'lucide-react'
 import { useForm } from 'react-hook-form'
 import { useSession } from 'next-auth/react'
 import { Checkbox } from '@/components/ui/checkbox'
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select'
+import { toast } from 'react-hot-toast'
 
 interface SupplierFormData {
   name: string
@@ -74,13 +73,24 @@ export default function AddSupplierPage() {
         if (error.response?.status === 409) {
           errorMessage = 'A supplier with this name already exists. Please choose a different name.'
         } else if (error.response?.status === 400) {
-          errorMessage = error.response.data?.message || 'Please check your input and try again.'
+          const backendMessage = error.response.data?.message || ''
+          if (backendMessage.includes('name') && backendMessage.includes('required')) {
+            errorMessage = 'Supplier name is required. Please enter a supplier name.'
+          } else if (backendMessage.includes('email') && backendMessage.includes('invalid')) {
+            errorMessage = 'Please enter a valid email address.'
+          } else if (backendMessage.includes('phone') && backendMessage.includes('invalid')) {
+            errorMessage = 'Please enter a valid phone number.'
+          } else {
+            errorMessage = backendMessage || 'Please check your input and try again.'
+          }
         } else if (error.response?.status === 401) {
           errorMessage = 'You are not authorized to perform this action. Please log in again.'
+        } else if (error.response?.status === 403) {
+          errorMessage = 'You do not have permission to create suppliers. Please contact your administrator.'
         } else if (error.response?.status === 500) {
-          errorMessage = 'Server error. Please try again later.'
+          errorMessage = 'Server error occurred. Please try again later or contact support if the problem persists.'
         } else if (error.code === 'NETWORK_ERROR' || !error.response) {
-          errorMessage = 'Network error. Please check your connection and try again.'
+          errorMessage = 'Network error. Please check your internet connection and try again.'
         } else if (error.response?.data?.message) {
           errorMessage = error.response.data.message
         }
@@ -94,12 +104,19 @@ export default function AddSupplierPage() {
     onSuccess: () => {
       console.log('🔄 Invalidating queries after supplier creation')
       queryClient.invalidateQueries({ queryKey: ['suppliers'] })
-      router.push('/dashboard/suppliers')
+      toast.success('Supplier created successfully!')
+      setTimeout(() => {
+        router.push('/dashboard/suppliers')
+      }, 1000)
+    },
+    onError: (error: any) => {
+      console.error('❌ Error creating supplier:', error)
+      toast.error(error.message || 'Failed to create supplier. Please try again.')
     },
   })
 
   // Form handling
-  const { register, handleSubmit, reset, formState: { errors } } = useForm<SupplierFormData>({
+  const { register, handleSubmit, reset, watch, setValue, formState: { errors } } = useForm<SupplierFormData>({
     defaultValues: {
       name: '',
       contactPerson: '',
@@ -119,20 +136,19 @@ export default function AddSupplierPage() {
       address: data.address?.trim() || undefined,
     }
 
-    const amount = parseFloat(openingBalanceForm.amount)
-    if (openingBalanceForm.enabled && !isNaN(amount) && amount > 0) {
-      cleanedData.openingBalance = {
-        amount,
-        type: openingBalanceForm.type,
-        date: openingBalanceForm.date || undefined,
-        note: openingBalanceForm.note?.trim() || undefined,
-      }
-    } else if (!openingBalanceForm.enabled) {
-      cleanedData.openingBalance = {
-        amount: null,
-        type: openingBalanceForm.type,
+    // Only include openingBalance if enabled and has valid amount
+    if (openingBalanceForm.enabled) {
+      const amount = parseFloat(openingBalanceForm.amount)
+      if (!isNaN(amount) && amount >= 0) {
+        cleanedData.openingBalance = {
+          amount,
+          type: openingBalanceForm.type,
+          date: openingBalanceForm.date || undefined,
+          note: openingBalanceForm.note?.trim() || undefined,
+        }
       }
     }
+    // If opening balance is not enabled, don't include it in the payload at all
 
     createMutation.mutate(cleanedData)
   }
@@ -168,8 +184,8 @@ export default function AddSupplierPage() {
             Back
           </Button>
           <div>
-            <h1 className="text-2xl font-bold text-gray-900">Add New Supplier</h1>
-            <p className="mt-1 text-sm text-gray-500">
+            <h1 className="text-2xl font-bold text-white">Add New Supplier</h1>
+            <p className="mt-1 text-sm text-gray-400">
               Create a new supplier in your system
             </p>
           </div>
@@ -178,10 +194,10 @@ export default function AddSupplierPage() {
 
       {/* Form */}
       <div className="max-w-2xl">
-        <Card>
+        <Card className="bg-gray-800 border-gray-700">
           <CardHeader>
-            <CardTitle>Supplier Information</CardTitle>
-            <CardDescription>
+            <CardTitle className="text-white">Supplier Information</CardTitle>
+            <CardDescription className="text-gray-400">
               Fill in the details to create a new supplier
             </CardDescription>
           </CardHeader>
@@ -189,76 +205,87 @@ export default function AddSupplierPage() {
             <form onSubmit={handleSubmit(onSubmit)} className="space-y-6">
               {/* Basic Information */}
               <div>
-                <Label htmlFor="name">Supplier Name *</Label>
+                <Label htmlFor="name" className="text-gray-300">Supplier Name *</Label>
                 <Input
                   id="name"
                   {...register('name', { required: 'Supplier name is required' })}
                   placeholder="Enter supplier name"
+                  className="bg-gray-700 border-gray-600 text-white"
                 />
                 {errors.name && (
-                  <p className="text-sm text-red-500 mt-1">{errors.name.message}</p>
+                  <p className="text-sm text-red-400 mt-1">{errors.name.message}</p>
                 )}
               </div>
 
               <div>
-                <Label htmlFor="contactPerson">Contact Person</Label>
+                <Label htmlFor="contactPerson" className="text-gray-300">Contact Person</Label>
                 <Input
                   id="contactPerson"
                   {...register('contactPerson')}
                   placeholder="Enter contact person name"
+                  className="bg-gray-700 border-gray-600 text-white"
                 />
               </div>
 
               {/* Contact Information */}
               <div className="grid grid-cols-1 md:grid-cols-2 gap-6">
                 <div>
-                  <Label htmlFor="email">Email</Label>
+                  <Label htmlFor="email" className="text-gray-300">Email</Label>
                   <Input
                     id="email"
                     type="email"
-                    {...register('email')}
+                    {...register('email', {
+                      pattern: {
+                        value: /^[A-Z0-9._%+-]+@[A-Z0-9.-]+\.[A-Z]{2,}$/i,
+                        message: 'Please enter a valid email address'
+                      }
+                    })}
                     placeholder="Enter email address"
+                    className="bg-gray-700 border-gray-600 text-white"
                   />
+                  {errors.email && (
+                    <p className="text-sm text-red-400 mt-1">{errors.email.message}</p>
+                  )}
                 </div>
 
                 <div>
-                  <Label htmlFor="phone">Phone</Label>
+                  <Label htmlFor="phone" className="text-gray-300">Phone</Label>
                   <Input
                     id="phone"
                     {...register('phone')}
                     placeholder="Enter phone number"
+                    className="bg-gray-700 border-gray-600 text-white"
                   />
                 </div>
               </div>
 
               {/* Address */}
               <div>
-                <Label htmlFor="address">Address</Label>
+                <Label htmlFor="address" className="text-gray-300">Address</Label>
                 <textarea
                   id="address"
                   {...register('address')}
                   placeholder="Enter address"
-                  className="w-full px-3 py-2 border border-gray-300 rounded-md focus:outline-none focus:ring-2 focus:ring-blue-500"
+                  className="w-full px-3 py-2 bg-gray-700 border border-gray-600 text-white rounded-md focus:outline-none focus:ring-2 focus:ring-blue-500"
                   rows={3}
                 />
               </div>
 
               {/* Status */}
               <div className="flex items-center space-x-2">
-                <input
-                  type="checkbox"
+                <Checkbox
                   id="isActive"
-                  {...register('isActive')}
-                  className="rounded"
+                  checked={watch('isActive') ?? true}
+                  onCheckedChange={(checked) => setValue('isActive', checked === true)}
                 />
-                <Label htmlFor="isActive">Active</Label>
+                <Label htmlFor="isActive" className="text-gray-300 font-normal cursor-pointer">Active</Label>
               </div>
 
-              <div className="space-y-4 rounded-lg border border-dashed border-gray-300 p-4">
+              <div className="space-y-4 rounded-lg border border-dashed border-gray-600 p-4">
                 <div className="flex items-center justify-between">
                   <div>
-                    <Label className="text-base font-semibold">Opening Balance</Label>
-                    <p className="text-sm text-gray-500">Optional starting balance for this supplier.</p>
+                    <Label className="text-base font-semibold text-gray-300">Opening Balance</Label>
+                    <p className="text-sm text-gray-400">Optional starting balance for this supplier.</p>
                   </div>
                   <Checkbox
                     checked={openingBalanceForm.enabled}
@@ -270,7 +297,7 @@ export default function AddSupplierPage() {
                 {openingBalanceForm.enabled && (
                   <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
                     <div>
-                      <Label htmlFor="opening-amount">Amount</Label>
+                      <Label htmlFor="opening-amount" className="text-gray-300">Amount</Label>
                       <Input
                         id="opening-amount"
                         type="number"
@@ -281,27 +308,28 @@ export default function AddSupplierPage() {
                           setOpeningBalanceForm((prev) => ({ ...prev, amount: e.target.value }))
                         }
                         placeholder="0.00"
+                        className="bg-gray-700 border-gray-600 text-white"
                       />
                     </div>
                     <div>
-                      <Label htmlFor="opening-type">Type</Label>
+                      <Label htmlFor="opening-type" className="text-gray-300">Type</Label>
                       <Select
                         value={openingBalanceForm.type}
                         onValueChange={(value: OpeningBalanceTypeOption) =>
                           setOpeningBalanceForm((prev) => ({ ...prev, type: value }))
                         }
                       >
-                        <SelectTrigger id="opening-type">
+                        <SelectTrigger id="opening-type" className="bg-gray-700 border-gray-600 text-white">
                           <SelectValue />
                         </SelectTrigger>
-                        <SelectContent>
-                          <SelectItem value="PAYABLE">Payable (you owe supplier)</SelectItem>
-                          <SelectItem value="RECEIVABLE">Receivable (supplier owes you)</SelectItem>
+                        <SelectContent className="bg-gray-800 border-gray-700">
+                          <SelectItem value="PAYABLE" className="text-white">Payable (you owe supplier)</SelectItem>
+                          <SelectItem value="RECEIVABLE" className="text-white">Receivable (supplier owes you)</SelectItem>
                         </SelectContent>
                       </Select>
                     </div>
                     <div>
-                      <Label htmlFor="opening-date">As of Date</Label>
+                      <Label htmlFor="opening-date" className="text-gray-300">As of Date</Label>
                       <Input
                         id="opening-date"
                         type="date"
@@ -309,10 +337,11 @@ export default function AddSupplierPage() {
                         onChange={(e) =>
                           setOpeningBalanceForm((prev) => ({ ...prev, date: e.target.value }))
                         }
+                        className="bg-gray-700 border-gray-600 text-white"
                       />
                     </div>
                     <div>
-                      <Label htmlFor="opening-note">Note</Label>
+                      <Label htmlFor="opening-note" className="text-gray-300">Note</Label>
                       <Input
                         id="opening-note"
                         value={openingBalanceForm.note}
@@ -320,30 +349,12 @@ export default function AddSupplierPage() {
                           setOpeningBalanceForm((prev) => ({ ...prev, note: e.target.value }))
                         }
                         placeholder="Imported from legacy system..."
+                        className="bg-gray-700 border-gray-600 text-white"
                       />
                     </div>
                   </div>
                 )}
               </div>
-
-              {/* Success Message */}
-              {createMutation.isSuccess && (
-                <Alert className="border-green-200 bg-green-50">
-                  <CheckCircle className="h-4 w-4 text-green-600" />
-                  <AlertDescription className="text-green-800">
-                    Supplier created successfully! Redirecting...
-                  </AlertDescription>
-                </Alert>
-              )}
-
-              {/* Error Messages */}
-              {createMutation.error && (
-                <Alert variant="destructive">
-                  <AlertDescription>
-                    {createMutation.error.message}
-                  </AlertDescription>
-                </Alert>
-              )}
 
               {/* Form Actions */}
               <div className="flex gap-4 pt-6">
@@ -351,7 +362,7 @@ export default function AddSupplierPage() {
                   type="button"
                   variant="outline"
                   onClick={() => router.back()}
-                  className="flex-1"
+                  className="flex-1 border-gray-600 text-gray-300 hover:bg-gray-700"
                 >
                   Cancel
                 </Button>
