@@ -199,7 +199,7 @@ export default function OrderSummary({
           <Button 
             onClick={onCompleteSale}
             disabled={cartItemsCount === 0 || isCompletingSale}
-            className="w-full bg-blue-600 hover:bg-blue-700 text-white py-2 text-sm font-semibold disabled:bg-gray-400 disabled:cursor-not-allowed"
+            className="w-full bg-gradient-to-r from-emerald-600 via-emerald-500 to-sky-500 hover:from-emerald-500 hover:to-sky-400 text-white py-2 text-sm font-semibold shadow-lg disabled:bg-gray-400 disabled:cursor-not-allowed"
           >
             {isCompletingSale ? 'Processing...' : 'Complete'}
           </Button>

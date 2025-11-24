@@ -44,7 +44,7 @@ export default function CartItems({
     <div className="h-80 overflow-y-auto overflow-x-hidden">
       <table className="w-full border-collapse table-fixed">
         <colgroup>
-          <col className="w-[20%]" />
+          <col className="w-[18%]" />
           <col className="w-[10%]" />
           <col className="w-[12%]" />
           <col className="w-[12%]" />
@@ -135,8 +135,8 @@ export default function CartItems({
               </td>
               <td className={`py-1.5 px-1.5 text-right border-r ${darkMode ? "border-gray-700" : "border-gray-200"}`}>
                 {onUpdateItemDiscount ? (
-                  <div className="flex items-center justify-end space-x-0.5">
-                    <span className={`text-[10px] ${darkMode ? "text-gray-400" : "text-gray-500"}`}>Rs.</span>
+                  <div className="flex flex-col items-end space-y-0.5">
+                    <span className={`text-[10px] uppercase tracking-wide ${darkMode ? "text-gray-400" : "text-gray-500"}`}>Rs.</span>
                     <Input
                       type="number"
                       value={editingDiscounts[item.id] !== undefined ? editingDiscounts[item.id] : (item.itemDiscountAmount || 0).toFixed(2)}
@@ -181,8 +181,8 @@ export default function CartItems({
               </td>
               <td className={`py-1.5 px-1.5 text-right border-r ${darkMode ? "border-gray-700" : "border-gray-200"}`}>
                 {onUpdateUnitPrice ? (
-                  <div className="flex items-center justify-end space-x-0.5">
-                    <span className={`text-[10px] ${darkMode ? "text-gray-400" : "text-gray-500"}`}>Rs.</span>
+                  <div className="flex flex-col items-end space-y-0.5">
+                    <span className={`text-[10px] uppercase tracking-wide ${darkMode ? "text-gray-400" : "text-gray-500"}`}>Rs.</span>
                     <Input
                       type="number"
                       value={editingUnitPrices[item.id] !== undefined ? editingUnitPrices[item.id] : Number(item.unitPrice || 0).toFixed(2)}

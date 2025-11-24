@@ -114,10 +114,22 @@ export default function POSPage(): JSX.Element {
   // Show loading while checking session
   if (session === undefined) {
     return (
-      <div className="h-screen w-full bg-gray-900 flex items-center justify-center">
-        <div className="text-center">
-          <div className="animate-spin rounded-full h-12 w-12 border-b-2 border-blue-600 mx-auto mb-4"></div>
-          <p className="text-gray-600">Loading POS system...</p>
+      <div className="min-h-screen w-full bg-gradient-to-br from-emerald-50 via-white to-sky-50 flex items-center justify-center px-4">
+        <div className="relative max-w-lg w-full bg-white/70 backdrop-blur-xl border border-emerald-100 rounded-3xl shadow-2xl overflow-hidden p-8 text-center">
+          <div className="absolute inset-0 bg-gradient-to-br from-emerald-100/30 via-transparent to-sky-100/40 pointer-events-none" />
+          <div className="relative z-10 flex flex-col items-center space-y-4">
+            <div className="h-14 w-14 rounded-full bg-white shadow-inner flex items-center justify-center">
+              <div className="h-8 w-8 border-4 border-emerald-400 border-t-transparent rounded-full animate-spin-slow" />
+            </div>
+            <p className="text-xs uppercase tracking-[0.4em] text-emerald-500 font-semibold">POS Workspace</p>
+            <h2 className="text-2xl font-semibold text-slate-900">Loading your experience</h2>
+            <p className="text-slate-600 text-sm md:text-base">
+              Authenticating your session and restoring your workspace preferences...
+            </p>
+            <div className="w-full bg-white/60 rounded-full h-2 border border-emerald-100 overflow-hidden">
+              <div className="h-full bg-gradient-to-r from-emerald-500 via-emerald-400 to-sky-400 animate-loading-bar" />
+            </div>
+          </div>
         </div>
       </div>
     );
@@ -126,13 +138,18 @@ export default function POSPage(): JSX.Element {
   // Show access denied for non-admin users
   if (session && session.user?.role !== 'ADMIN') {
     return (
-      <div className="h-screen w-full bg-gray-900 flex items-center justify-center">
-        <div className="text-center">
-          <div className="text-red-500 text-6xl mb-4">🚫</div>
-          <h2 className="text-2xl font-bold text-gray-900 mb-2">Access Denied</h2>
-          <p className="text-gray-600 mb-4">Admin privileges required to access POS system.</p>
-          <Button onClick={() => router.push('/dashboard')} className="bg-blue-600 hover:bg-blue-700 text-white">
-            Go to Dashboard
+      <div className="min-h-screen w-full bg-gradient-to-br from-slate-50 via-sky-50 to-indigo-50 flex items-center justify-center px-4">
+        <div className="max-w-md w-full bg-white/80 backdrop-blur rounded-2xl shadow-xl p-8 text-center border border-slate-200">
+          <div className="text-red-500 text-5xl mb-3">🚫</div>
+          <h2 className="text-2xl font-semibold text-slate-900 mb-2">Access denied</h2>
+          <p className="text-slate-600 mb-6 text-sm">
+            Admin privileges are required to access the POS workspace.
+          </p>
+          <Button
+            onClick={() => router.push('/dashboard')}
+            className="bg-sky-600 hover:bg-sky-700 text-white px-6"
+          >
+            Go to dashboard
           </Button>
         </div>
       </div>
@@ -142,10 +159,22 @@ export default function POSPage(): JSX.Element {
   // Loading screens
   if (locationsLoading) {
     return (
-      <div className="h-screen flex items-center justify-center bg-gray-50">
-        <div className="text-center">
-          <div className="animate-spin rounded-full h-12 w-12 border-b-2 border-blue-600 mx-auto mb-4"></div>
-          <p className="text-gray-600">Loading POS system...</p>
+      <div className="min-h-screen flex items-center justify-center bg-gradient-to-br from-emerald-50 via-white to-sky-50 px-4">
+        <div className="relative max-w-lg w-full bg-white/70 backdrop-blur-xl border border-emerald-100 rounded-3xl shadow-2xl overflow-hidden p-8 text-center">
+          <div className="absolute inset-0 bg-gradient-to-br from-emerald-100/30 via-transparent to-sky-100/40 pointer-events-none" />
+          <div className="relative z-10 flex flex-col items-center space-y-4">
+            <div className="flex items-center space-x-2 text-emerald-700 font-semibold text-sm uppercase tracking-[0.3em]">
+              <span className="h-1.5 w-1.5 rounded-full bg-emerald-400 animate-pulse" />
+              <span>Preparing Workspace</span>
+            </div>
+            <h2 className="text-2xl font-semibold text-slate-900">Syncing inventory & layouts</h2>
+            <p className="text-slate-600 text-sm md:text-base">
+              Fetching locations, customers, and held invoices so everything is ready when you arrive.
+            </p>
+            <div className="w-full bg-white/60 rounded-full h-2 border border-emerald-100 overflow-hidden">
+              <div className="h-full bg-gradient-to-r from-emerald-500 via-emerald-400 to-sky-400 animate-loading-bar" />
+            </div>
+          </div>
         </div>
       </div>
     );
@@ -161,12 +190,19 @@ export default function POSPage(): JSX.Element {
           onClose={handleLocationModalClose}
         />
         {!selectedLocation && !showLocationModal && (
-          <div className="h-screen flex items-center justify-center bg-gray-50">
-            <div className="text-center">
-              <div className="text-red-500 text-6xl mb-4">⚠️</div>
-              <h2 className="text-2xl font-bold text-gray-900 mb-2">No Locations Available</h2>
-              <p className="text-gray-600 mb-4">Please add a location before using the POS system.</p>
-              <Button onClick={() => router.push('/dashboard/locations')}>Go to Locations</Button>
+          <div className="min-h-screen flex items-center justify-center bg-gradient-to-br from-slate-50 via-sky-50 to-indigo-50 px-4">
+            <div className="max-w-md w-full bg-white/80 backdrop-blur rounded-2xl shadow-xl p-8 text-center border border-slate-200">
+              <div className="text-amber-500 text-5xl mb-3">⚠️</div>
+              <h2 className="text-2xl font-semibold text-slate-900 mb-2">No locations configured</h2>
+              <p className="text-slate-600 mb-6 text-sm">
+                Add at least one location to start using the POS system.
+              </p>
+              <Button
+                onClick={() => router.push('/dashboard/locations')}
+                className="bg-sky-600 hover:bg-sky-700 text-white px-6"
+              >
+                Go to locations
+              </Button>
             </div>
           </div>
         )}
@@ -182,7 +218,7 @@ export default function POSPage(): JSX.Element {
         onLocationSelect={handleLocationSelect}
         onClose={handleLocationModalClose}
       />
-      <div className="h-screen w-full bg-gray-900">
+      <div className="min-h-screen w-full bg-gradient-to-br from-slate-50 via-sky-50 to-indigo-50">
         <POSLayout
           selectedLocation={selectedLocation}
           onLocationSwitch={handleLocationSwitch}

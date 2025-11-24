@@ -89,29 +89,30 @@ export default function PaymentModal({
   if (!isOpen) return null;
 
   return (
-    <div className="fixed inset-0 bg-black bg-opacity-50 flex items-center justify-center z-50 p-4">
-      <div className="bg-white rounded-lg shadow-xl max-w-md w-full">
+    <div className="fixed inset-0 bg-slate-900/60 backdrop-blur-sm flex items-center justify-center z-50 p-4">
+      <div className="bg-gradient-to-br from-white via-emerald-50 to-slate-50 border border-emerald-100 rounded-3xl shadow-2xl max-w-md w-full overflow-hidden">
         {/* Header */}
-        <div className="flex items-center justify-between p-6 border-b border-gray-200">
+        <div className="flex items-center justify-between px-6 py-5 border-b border-emerald-100 bg-white/60 backdrop-blur">
           <div>
-            <h2 className="text-xl font-semibold text-gray-900">Complete Payment</h2>
-            <p className="text-sm text-gray-600 mt-1">Total Amount: Rs. {totalAmount.toFixed(2)}</p>
+            <p className="text-xs uppercase tracking-[0.3em] text-emerald-500 font-semibold">Payment</p>
+            <h2 className="text-xl font-semibold text-slate-900">Complete Payment</h2>
+            <p className="text-sm text-emerald-600 mt-1">Total Amount: Rs. {totalAmount.toFixed(2)}</p>
           </div>
           <Button
             variant="ghost"
             size="sm"
             onClick={handleClose}
-            className="text-gray-400 hover:text-gray-600"
+            className="text-slate-500 hover:text-slate-700 rounded-full"
           >
             <X className="w-5 h-5" />
           </Button>
         </div>
 
         {/* Content */}
-        <div className="p-6 space-y-4">
+        <div className="px-6 py-5 space-y-4">
           {/* Payment Method */}
           <div>
-            <label className="block text-sm font-medium text-gray-900 mb-2">Payment Method</label>
+            <label className="block text-sm font-medium text-slate-900 mb-2">Payment Method</label>
             <Select value={paymentMethod} onValueChange={(value: any) => setPaymentMethod(value)}>
               <SelectTrigger>
                 <SelectValue />
@@ -130,7 +131,7 @@ export default function PaymentModal({
 
           {/* Amount Paid */}
           <div>
-            <label className="block text-sm font-medium text-gray-900 mb-2">
+            <label className="block text-sm font-medium text-slate-900 mb-2">
               {isCreditSale ? 'Amount Paid (Optional)' : 'Amount Paid'}
             </label>
             <div className="flex space-x-2">
@@ -192,19 +193,19 @@ export default function PaymentModal({
 
           {/* Change Given */}
           {changeGiven > 0 && (
-            <div className="bg-green-50 border border-green-200 rounded-md p-3">
+            <div className="bg-emerald-50 border border-emerald-200 rounded-2xl p-3 shadow-inner">
               <div className="flex justify-between items-center">
-                <span className="text-sm font-medium text-green-800">Change Given:</span>
-                <span className="text-lg font-bold text-green-900">Rs. {changeGiven.toFixed(2)}</span>
+                <span className="text-sm font-medium text-emerald-700">Change Given:</span>
+                <span className="text-lg font-bold text-emerald-900">Rs. {changeGiven.toFixed(2)}</span>
               </div>
             </div>
           )}
 
           {/* Sale Notes */}
           <div>
-            <label className="block text-sm font-medium text-gray-900 mb-2">Sale Notes (Optional)</label>
+            <label className="block text-sm font-medium text-slate-900 mb-2">Sale Notes (Optional)</label>
             <textarea
-              className="w-full p-2 border border-gray-300 rounded-md"
+              className="w-full p-3 border border-emerald-100 rounded-2xl bg-white/80 focus:border-emerald-300 focus:ring-2 focus:ring-emerald-200 text-sm text-slate-800 placeholder:text-slate-400"
               rows={3}
               placeholder="Add notes for this sale..."
               value={saleNotes}
@@ -214,10 +215,10 @@ export default function PaymentModal({
         </div>
 
         {/* Footer */}
-        <div className="flex items-center justify-end space-x-3 p-6 border-t border-gray-200 bg-gray-50">
+        <div className="flex items-center justify-end space-x-3 px-6 py-5 border-t border-emerald-100 bg-white/70 backdrop-blur">
           <Button
             onClick={handleClose}
-            className="bg-gray-100 hover:bg-gray-200 text-gray-700 border border-gray-300 hover:border-gray-400 px-6 py-2 font-medium transition-colors"
+            className="bg-white hover:bg-emerald-50 text-slate-700 border border-emerald-100 hover:border-emerald-200 px-6 py-2 font-medium rounded-xl transition-colors shadow-sm"
           >
             Cancel
           </Button>
@@ -231,10 +232,10 @@ export default function PaymentModal({
               const isAmountSufficient = isCreditSale || roundedAmountPaid >= roundedTotalAmount - 0.01;
               return !isAmountSufficient || isProcessing || roundedAmountPaid < 0;
             })()}
-            className={`px-6 py-2 ${
+            className={`px-6 py-2 rounded-xl shadow-lg ${
               isCreditSale 
-                ? 'bg-orange-600 hover:bg-orange-700 text-white' 
-                : 'bg-blue-600 hover:bg-blue-700 text-white'
+                ? 'bg-gradient-to-r from-orange-500 to-rose-500 hover:from-orange-400 hover:to-rose-400 text-white' 
+                : 'bg-gradient-to-r from-emerald-600 via-emerald-500 to-sky-500 hover:from-emerald-500 hover:to-sky-400 text-white'
             } disabled:bg-gray-300 disabled:cursor-not-allowed`}
           >
             {isProcessing ? 'Processing...' : isCreditSale ? 'Complete Credit Sale' : 'Complete Sale'}

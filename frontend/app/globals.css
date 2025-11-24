@@ -139,3 +139,48 @@
         background: rgb(107 114 128);
     }
 }
+
+@keyframes loading-bar {
+    0% {
+        transform: translateX(-100%);
+    }
+    100% {
+        transform: translateX(100%);
+    }
+}
+
+.animate-loading-bar {
+    animation: loading-bar 1.8s ease-in-out infinite;
+}
+
+.animate-spin-slow {
+    animation: spin 1.5s linear infinite;
+}
+
+.pos-theme input,
+.pos-theme textarea,
+.pos-theme select {
+    @apply bg-gradient-to-r from-emerald-50 via-white to-emerald-50 border border-emerald-200 text-slate-900 placeholder:text-slate-600 shadow-inner rounded-xl;
+}
+
+.pos-theme input:focus,
+.pos-theme textarea:focus,
+.pos-theme select:focus {
+    @apply border-emerald-400 ring-2 ring-emerald-200 outline-none;
+}
+
+.pos-theme [role="combobox"] {
+    @apply bg-gradient-to-r from-emerald-50 via-white to-emerald-50 border border-emerald-200 text-slate-900 shadow-inner rounded-xl placeholder:text-slate-600;
+}
+
+.pos-theme [role="combobox"]:focus {
+    @apply border-emerald-400 ring-2 ring-emerald-200 outline-none;
+}
+
+.radix-select-content {
+    @apply bg-gradient-to-br from-emerald-50 via-white to-sky-50 border border-emerald-200 shadow-2xl rounded-xl;
+}
+
+.radix-select-item {
+    @apply rounded-lg text-slate-800 data-[state=checked]:bg-emerald-500 data-[state=checked]:text-white hover:bg-gradient-to-r hover:from-emerald-500 hover:to-sky-500 hover:text-white;
+}

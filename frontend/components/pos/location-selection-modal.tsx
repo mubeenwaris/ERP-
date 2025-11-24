@@ -79,63 +79,64 @@ export default function LocationSelectionModal({
   const getLocationTypeColor = (type?: string) => {
     switch (type) {
       case 'WAREHOUSE':
-        return 'bg-blue-50 border-blue-200 hover:bg-blue-100';
+        return 'bg-gradient-to-r from-sky-50 to-white border border-sky-100 hover:shadow-md';
       case 'STORE':
-        return 'bg-green-50 border-green-200 hover:bg-green-100';
+        return 'bg-gradient-to-r from-emerald-50 to-white border border-emerald-100 hover:shadow-md';
       default:
-        return 'bg-gray-50 border-gray-200 hover:bg-gray-100';
+        return 'bg-gradient-to-r from-slate-50 to-white border border-slate-100 hover:shadow-md';
     }
   };
 
   if (!isOpen) return null;
 
   return (
-    <div className="fixed inset-0 bg-black bg-opacity-50 flex items-center justify-center z-50 p-4">
-      <div className="bg-white rounded-lg shadow-xl max-w-2xl w-full max-h-[90vh] flex flex-col">
+    <div className="fixed inset-0 bg-slate-900/70 backdrop-blur-sm flex items-center justify-center z-50 p-4">
+      <div className="bg-gradient-to-br from-white via-emerald-50 to-slate-50 border border-emerald-100 rounded-3xl shadow-2xl max-w-2xl w-full max-h-[90vh] flex flex-col overflow-hidden">
         {/* Header */}
-        <div className="flex items-center justify-between p-6 border-b border-gray-200">
+        <div className="flex items-center justify-between px-6 py-5 border-b border-emerald-100 bg-white/70 backdrop-blur">
           <div>
-            <h2 className="text-xl font-semibold text-gray-900">Select Location for POS</h2>
-            <p className="text-sm text-gray-600 mt-1">Choose the location to operate from</p>
+            <p className="text-xs uppercase tracking-[0.4em] text-emerald-500 font-semibold">Locations</p>
+            <h2 className="text-2xl font-semibold text-slate-900">Select Location for POS</h2>
+            <p className="text-sm text-slate-600 mt-1">Choose where you want to operate from</p>
           </div>
           <Button
             variant="ghost"
             size="sm"
             onClick={onClose}
-            className="text-gray-400 hover:text-gray-600"
+            className="text-slate-500 hover:text-slate-700 rounded-full"
           >
             <X className="w-5 h-5" />
           </Button>
         </div>
 
         {/* Content */}
-        <div className="flex-1 overflow-hidden flex flex-col">
-          <div className="p-6 flex-1 overflow-y-auto scrollbar-thin scrollbar-thumb-gray-300 scrollbar-track-gray-100">
+        <div className="flex-1 overflow-hidden flex flex-col bg-white/40">
+          <div className="px-6 py-5 flex-1 overflow-y-auto scrollbar-thin scrollbar-thumb-emerald-200 scrollbar-track-transparent">
             {isLoading ? (
               <div className="flex items-center justify-center py-8">
-                <div className="animate-spin rounded-full h-8 w-8 border-b-2 border-blue-600"></div>
-                <span className="ml-3 text-gray-600">Loading locations...</span>
+                <div className="h-10 w-10 border-4 border-emerald-400 border-t-transparent rounded-full animate-spin-slow"></div>
+                <span className="ml-3 text-emerald-600 font-medium">Loading locations...</span>
               </div>
             ) : locations.length === 0 ? (
               <div className="text-center py-8">
-                <MapPin className="w-12 h-12 text-gray-400 mx-auto mb-4" />
-                <h3 className="text-lg font-medium text-gray-900 mb-2">No Locations Available</h3>
-                <p className="text-gray-600 mb-4">Please add a location before using the POS system.</p>
+                <MapPin className="w-12 h-12 text-emerald-400 mx-auto mb-4" />
+                <h3 className="text-lg font-medium text-slate-900 mb-2">No Locations Available</h3>
+                <p className="text-slate-600 mb-4">Please add a location before using the POS system.</p>
                 <Button 
                   onClick={() => window.open('/dashboard/locations', '_blank')}
-                  className="bg-blue-600 hover:bg-blue-700 text-white"
+                  className="bg-gradient-to-r from-emerald-600 to-sky-500 hover:from-emerald-500 hover:to-sky-400 text-white shadow-lg"
                 >
                   Go to Locations
                 </Button>
               </div>
             ) : (
-              <div className="space-y-3 pb-2">
+              <div className="space-y-4 pb-2">
               {locations.map((location) => (
                 <Card
                   key={location.id}
-                  className={`cursor-pointer transition-all duration-200 ${
+                  className={`cursor-pointer transition-all duration-300 border-2 rounded-2xl shadow-sm ${
                     selectedLocationId === location.id
-                      ? 'ring-2 ring-blue-500 bg-blue-50'
+                      ? 'border-emerald-500 bg-gradient-to-r from-emerald-50 to-sky-50 shadow-lg scale-[1.01]'
                       : getLocationTypeColor(location.type)
                   }`}
                   onClick={() => setSelectedLocationId(location.id)}
@@ -144,9 +145,9 @@ export default function LocationSelectionModal({
                     <div className="flex items-center space-x-3">
                       {getLocationIcon(location.type)}
                       <div className="flex-1">
-                        <h3 className="font-medium text-gray-900">{location.name}</h3>
+                        <h3 className="font-semibold text-slate-900 text-lg">{location.name}</h3>
                         {location.address && (
-                          <p className="text-sm text-gray-600 mt-1">{location.address}</p>
+                          <p className="text-sm text-slate-600 mt-1">{location.address}</p>
                         )}
                         {location.type && (
                           <span className={`inline-block px-2 py-1 text-xs font-medium rounded-full mt-2 ${
@@ -158,13 +159,13 @@ export default function LocationSelectionModal({
                           </span>
                         )}
                       </div>
-                      <div className={`w-4 h-4 rounded-full border-2 ${
+                      <div className={`w-5 h-5 rounded-full border-2 flex items-center justify-center ${
                         selectedLocationId === location.id
-                          ? 'bg-blue-600 border-blue-600'
-                          : 'border-gray-300'
+                          ? 'border-emerald-500 bg-emerald-500'
+                          : 'border-slate-200'
                       }`}>
                         {selectedLocationId === location.id && (
-                          <div className="w-full h-full rounded-full bg-white scale-50"></div>
+                          <div className="w-2 h-2 rounded-full bg-white"></div>
                         )}
                       </div>
                     </div>
@@ -175,30 +176,25 @@ export default function LocationSelectionModal({
             )}
             {/* Scroll hint when there are many locations */}
             {locations.length > 3 && (
-              <div className="text-center text-xs text-gray-500 mt-2 pb-2">
-                <div className="flex items-center justify-center space-x-1">
-                  <div className="w-1 h-1 bg-gray-400 rounded-full"></div>
-                  <div className="w-1 h-1 bg-gray-400 rounded-full"></div>
-                  <div className="w-1 h-1 bg-gray-400 rounded-full"></div>
-                </div>
-                <span>Scroll to see more locations</span>
+              <div className="text-center text-xs text-slate-500 mt-3 pb-2">
+                <span className="inline-flex items-center px-2 py-1 rounded-full border border-emerald-100 bg-white/70 text-[10px] uppercase tracking-[0.2em] text-emerald-500">Scroll for more</span>
               </div>
             )}
           </div>
         </div>
 
         {/* Footer */}
-        <div className="flex items-center justify-end space-x-3 p-6 border-t border-gray-200 bg-gray-50 flex-shrink-0">
+        <div className="flex items-center justify-end space-x-3 px-6 py-5 border-t border-emerald-100 bg-white/80 backdrop-blur flex-shrink-0">
           <Button
             onClick={onClose}
-            className="bg-gray-100 hover:bg-gray-200 text-gray-700 border border-gray-300 hover:border-gray-400 px-6 py-2 font-medium transition-colors"
+            className="bg-white hover:bg-emerald-50 text-slate-700 border border-emerald-100 hover:border-emerald-200 px-6 py-2 font-medium rounded-xl transition-colors shadow-sm"
           >
             Cancel
           </Button>
           <Button
             onClick={handleLocationSelect}
             disabled={!selectedLocationId}
-            className="bg-blue-600 hover:bg-blue-700 text-white disabled:bg-gray-300 disabled:cursor-not-allowed px-6 py-2"
+            className="bg-gradient-to-r from-emerald-600 via-emerald-500 to-sky-500 hover:from-emerald-500 hover:to-sky-400 text-white disabled:bg-gray-300 disabled:cursor-not-allowed px-6 py-2 rounded-xl shadow-lg"
           >
             Select Location
           </Button>

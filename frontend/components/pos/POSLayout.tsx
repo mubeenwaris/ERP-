@@ -847,7 +847,7 @@ export default function POSLayout({
   };
 
   return (
-    <div className="relative">
+    <div className="relative min-h-screen pos-theme">
       <POSHeader
         selectedLocation={selectedLocation}
         onLocationSwitch={onLocationSwitch}
@@ -862,56 +862,60 @@ export default function POSLayout({
         }}
         onViewInvoice={handleViewInvoice}
       />
-    <div className="p-2 relative">
-      {/* Cash Register Warning Banner */}
-      {selectedLocation && isCashRegisterOpen === false && showCashWarning && (
-        <div className="mb-2 bg-yellow-50 border-l-4 border-yellow-400 p-4 rounded-md relative">
-          <div className="flex items-start">
-            <AlertTriangle className="h-5 w-5 text-yellow-600 mr-3 mt-0.5 flex-shrink-0" />
-            <div className="flex-1">
-              <h3 className="text-sm font-semibold text-yellow-800 mb-1">
-                Cash Register Not Opened
-              </h3>
-              <p className="text-sm text-yellow-700">
-                The cash register has not been opened for today at <strong>{selectedLocation.name}</strong>. 
-                You can still make sales, and all cash transactions will be tracked. 
-                When you open the cash register later, the system will automatically adjust the opening balance 
-                to account for any sales already made.
-              </p>
+      <main className="mx-auto max-w-7xl px-3 py-3 sm:px-4 sm:py-4 lg:px-6 lg:py-6">
+        {/* Cash Register Warning Banner */}
+        {selectedLocation && isCashRegisterOpen === false && showCashWarning && (
+          <div className="mb-4 rounded-2xl border border-amber-200 bg-gradient-to-r from-amber-50 via-amber-100 to-rose-50 px-5 py-4 shadow-lg">
+            <div className="flex items-start gap-4">
+              <div className="h-10 w-10 rounded-full bg-white/80 border border-amber-100 flex items-center justify-center shadow">
+                <AlertTriangle className="h-5 w-5 text-amber-500" />
+              </div>
+              <div className="flex-1 text-sm">
+                <h3 className="font-semibold text-amber-900 mb-1 tracking-wide uppercase text-sm">
+                  Cash register not opened
+                </h3>
+                <p className="text-amber-800 leading-snug text-sm">
+                  The cash register hasn&apos;t been opened today at <strong>{selectedLocation.name}</strong>.
+                  Sales are still allowed and will be tracked, and the opening balance will be adjusted automatically once the register is opened.
+                </p>
+              </div>
+              <button
+                onClick={() => setShowCashWarning(false)}
+                className="ml-2 text-amber-500 hover:text-amber-600 transition-colors flex-shrink-0"
+                aria-label="Dismiss warning"
+              >
+                <X className="h-5 w-5" />
+              </button>
             </div>
-            <button
-              onClick={() => setShowCashWarning(false)}
-              className="ml-4 text-yellow-600 hover:text-yellow-800 flex-shrink-0"
-              aria-label="Dismiss warning"
-            >
-              <X className="h-5 w-5" />
-            </button>
           </div>
-        </div>
-      )}
+        )}
 
-      {/* Loading Overlay */}
-      {isCompletingSale && (
-        <div className="absolute inset-0 bg-black bg-opacity-50 flex items-center justify-center z-50">
-          <div className="bg-white rounded-lg p-6 shadow-xl">
-            <div className="flex items-center space-x-3">
-              <div className="animate-spin rounded-full h-8 w-8 border-b-2 border-blue-600"></div>
-              <div>
-                <h3 className="text-lg font-semibold text-gray-900">Processing Sale</h3>
-                <p className="text-sm text-gray-600">Please wait while we complete your sale...</p>
+        {/* Loading Overlay */}
+        {isCompletingSale && (
+          <div className="fixed inset-0 bg-slate-900/40 flex items-center justify-center z-40">
+            <div className="bg-white/90 backdrop-blur rounded-2xl p-6 shadow-2xl border border-slate-100 max-w-sm w-full mx-4">
+              <div className="flex items-center space-x-3">
+                <div className="animate-spin rounded-full h-8 w-8 border-b-2 border-sky-500"></div>
+                <div>
+                  <h3 className="text-base font-semibold text-slate-900">Processing sale</h3>
+                  <p className="text-xs text-slate-600">
+                    Please wait while we complete your sale...
+                  </p>
+                </div>
               </div>
             </div>
           </div>
-        </div>
-      )}
-      
-      <div className="grid grid-cols-12 gap-2 h-full">
-        {/* Left Panel - Product Search */}
-        <div className="col-span-4 flex flex-col gap-2">
-          {/* Product Search Card */}
-          <Card className="bg-white shadow-lg">
-            <CardContent className="p-3">
-              <h3 className="text-base font-semibold mb-2 text-gray-900">Search Product By Name/Barcode</h3>
+        )}
+
+        <div className="grid grid-cols-1 gap-4 lg:grid-cols-12 lg:gap-5">
+          {/* Left Panel - Product Search */}
+          <section className="lg:col-span-4 flex flex-col gap-3">
+            {/* Product Search Card */}
+            <Card className="bg-gradient-to-br from-emerald-50 via-white to-sky-50 border border-emerald-200 shadow-lg rounded-2xl hover:border-emerald-300 hover:shadow-xl transition-all">
+              <CardContent className="p-4">
+                <h3 className="text-sm font-semibold mb-3 text-slate-900">
+                  Search product by name / barcode
+                </h3>
               <ProductSearch
                 searchTerm={searchTerm}
                 onSearchChange={handleSearchInput}
@@ -925,159 +929,168 @@ export default function POSLayout({
                 onSearchKeyDown={handleSearchKeyDown}
                 getProductStockQuantity={getProductStockQuantity}
               />
-              <ServiceForm onAddService={handleAddService} />
-            </CardContent>
-          </Card>
+                <ServiceForm onAddService={handleAddService} />
+              </CardContent>
+            </Card>
 
-          {/* Product List */}
-          <Card className="bg-white shadow-lg">
-            <CardContent className="p-3">
-              <h3 className="text-base font-semibold mb-2 text-gray-900">Available Products</h3>
-              <ProductList
-                products={filteredProducts}
-                displayedProducts={displayedProducts}
-                onAddToCart={(product) => addToCart(product, getProductStockQuantity)}
-                getProductStockQuantity={getProductStockQuantity}
-                canAddProductToCart={canAddProductToCart}
-                onLoadMore={loadMoreProducts}
-                isLoadingMore={isLoadingMore}
-                hasMoreProducts={displayedProducts.length < filteredProducts.length}
-              />
-            </CardContent>
-          </Card>
-        </div>
-
-        {/* Middle Panel - Customer and Bilty Address Cards */}
-        <div className="col-span-3 flex flex-col gap-2">
-          {/* Customer Details Card */}
-          <Card className="bg-white shadow-lg">
-            <CardContent className="p-3">
-              <h3 className="text-base font-semibold mb-2 text-gray-900">Customer</h3>
-              <CustomerForm
-                customers={customers}
-                selectedCustomer={selectedCustomer}
-                onCustomerSelect={handleCustomerSelect}
-                onCreateCustomer={createCustomer}
-                customerSearchTerm={customerSearchTerm}
-                onCustomerSearchChange={handleCustomerSearchInput}
-                customerSearchResults={customerSearchResults}
-                showCustomerSearchDropdown={showCustomerSearchDropdown}
-                customerSearchLoading={customerSearchLoading}
-                selectedCustomerSearchIndex={selectedCustomerSearchIndex}
-                onCustomerSearchFocus={handleCustomerSearchFocus}
-                onCustomerSearchBlur={handleCustomerSearchBlur}
-                onCustomerSearchKeyDown={handleCustomerSearchKeyDown}
-              />
-            </CardContent>
-          </Card>
-
-          {/* Bilty Address Card */}
-          <Card className="bg-white shadow-lg">
-            <CardContent className="p-3">
-              <h3 className="text-base font-semibold mb-2 text-gray-900">Bilty Address</h3>
-              <BiltyForm onDataChange={handleBiltyDataChange} />
-            </CardContent>
-          </Card>
-        </div>
-
-        {/* Right Panel - Order Summary */}
-        <div className="col-span-5">
-          <Card className="bg-white shadow-lg">
-            <CardContent className="p-3">
-              {/* Item List */}
-              <div className="mb-4">
-                <h3 className="text-base font-semibold mb-2 text-gray-900">Item List</h3>
-                <CartItems
-                  cartItems={cartItems}
-                  onUpdateQuantity={(itemId, newQuantity) => updateQuantity(itemId, newQuantity, getProductStockQuantity, products)}
-                  onRemoveItem={removeFromCart}
-                  editingQuantities={editingQuantities}
-                  onQuantityEdit={handleQuantityEdit}
-                  onQuantityEditFocus={handleQuantityEditFocus}
-                  onQuantityEditBlur={handleQuantityEditBlur}
-                  onQuantityEditKeyDown={handleQuantityEditKeyDown}
+            {/* Product List */}
+            <Card className="bg-gradient-to-br from-emerald-50 via-white to-sky-50 border border-emerald-200 shadow-lg rounded-2xl hover:border-emerald-300 hover:shadow-xl transition-all">
+              <CardContent className="p-4">
+                <h3 className="text-sm font-semibold mb-3 text-slate-900">Available products</h3>
+                <ProductList
+                  products={filteredProducts}
+                  displayedProducts={displayedProducts}
+                  onAddToCart={(product) => addToCart(product, getProductStockQuantity)}
                   getProductStockQuantity={getProductStockQuantity}
-                  products={products}
-                  onUpdateUnitPrice={updateUnitPrice}
-                  onUpdateItemDiscount={updateItemDiscount}
+                  canAddProductToCart={canAddProductToCart}
+                  onLoadMore={loadMoreProducts}
+                  isLoadingMore={isLoadingMore}
+                  hasMoreProducts={displayedProducts.length < filteredProducts.length}
                 />
-              </div>
+              </CardContent>
+            </Card>
+          </section>
 
-              {/* Order Summary */}
-              <div>
-                <h3 className="text-base font-semibold mb-3 text-gray-900">Order Summary</h3>
-                <OrderSummary
-                  subtotal={subtotal}
-                  discount={discount}
-                  onDiscountChange={setDiscount}
-                  totalAmount={totalAmount}
-                  taxAmount={taxAmount}
-                  taxRate={taxRate}
-                  onTaxRateChange={setTaxRate}
-                  onCompleteSale={handleCompleteSale}
-                  isCompletingSale={isCompletingSale}
-                  cartItemsCount={cartItems.length}
+          {/* Middle Panel - Customer and Bilty Address Cards */}
+          <section className="lg:col-span-3 flex flex-col gap-3">
+            {/* Customer Details Card */}
+            <Card className="bg-gradient-to-br from-emerald-50 via-white to-sky-50 border border-emerald-200 shadow-lg rounded-2xl hover:border-emerald-300 hover:shadow-xl transition-all">
+              <CardContent className="p-4">
+                <h3 className="text-sm font-semibold mb-3 text-slate-900">Customer</h3>
+                <CustomerForm
+                  customers={customers}
+                  selectedCustomer={selectedCustomer}
+                  onCustomerSelect={handleCustomerSelect}
+                  onCreateCustomer={createCustomer}
+                  customerSearchTerm={customerSearchTerm}
+                  onCustomerSearchChange={handleCustomerSearchInput}
+                  customerSearchResults={customerSearchResults}
+                  showCustomerSearchDropdown={showCustomerSearchDropdown}
+                  customerSearchLoading={customerSearchLoading}
+                  selectedCustomerSearchIndex={selectedCustomerSearchIndex}
+                  onCustomerSearchFocus={handleCustomerSearchFocus}
+                  onCustomerSearchBlur={handleCustomerSearchBlur}
+                  onCustomerSearchKeyDown={handleCustomerSearchKeyDown}
                 />
-              </div>
-            </CardContent>
-          </Card>
+              </CardContent>
+            </Card>
+
+            {/* Bilty Address Card */}
+            <Card className="bg-gradient-to-br from-emerald-50 via-white to-sky-50 border border-emerald-200 shadow-lg rounded-2xl hover:border-emerald-300 hover:shadow-xl transition-all">
+              <CardContent className="p-4">
+                <h3 className="text-sm font-semibold mb-3 text-slate-900">Bilty address</h3>
+                <BiltyForm onDataChange={handleBiltyDataChange} />
+              </CardContent>
+            </Card>
+          </section>
+
+          {/* Right Panel - Item List & Order Summary */}
+          <section className="lg:col-span-5 flex flex-col">
+            <Card className="flex-1 bg-gradient-to-br from-emerald-50 via-white to-sky-50 border border-emerald-200 shadow-lg rounded-2xl hover:border-emerald-300 hover:shadow-xl transition-all">
+              <CardContent className="p-4 flex flex-col gap-4 h-full">
+                {/* Item List */}
+                <div className="flex-1 min-h-[12rem]">
+                  <div className="flex items-center justify-between mb-3">
+                    <h3 className="text-sm font-semibold text-slate-900">Item list</h3>
+                    {cartItems.length > 0 && (
+                      <span className="text-[11px] px-2 py-0.5 rounded-full bg-slate-100 text-slate-600 font-medium">
+                        {cartItems.length} item{cartItems.length > 1 ? 's' : ''}
+                      </span>
+                    )}
+                  </div>
+                  <CartItems
+                    cartItems={cartItems}
+                    onUpdateQuantity={(itemId, newQuantity) =>
+                      updateQuantity(itemId, newQuantity, getProductStockQuantity, products)
+                    }
+                    onRemoveItem={removeFromCart}
+                    editingQuantities={editingQuantities}
+                    onQuantityEdit={handleQuantityEdit}
+                    onQuantityEditFocus={handleQuantityEditFocus}
+                    onQuantityEditBlur={handleQuantityEditBlur}
+                    onQuantityEditKeyDown={handleQuantityEditKeyDown}
+                    getProductStockQuantity={getProductStockQuantity}
+                    products={products}
+                    onUpdateUnitPrice={updateUnitPrice}
+                    onUpdateItemDiscount={updateItemDiscount}
+                  />
+                </div>
+
+                {/* Order Summary */}
+                <div className="border-t border-slate-100 pt-3">
+                  <h3 className="text-sm font-semibold mb-3 text-slate-900">Order summary</h3>
+                  <OrderSummary
+                    subtotal={subtotal}
+                    discount={discount}
+                    onDiscountChange={setDiscount}
+                    totalAmount={totalAmount}
+                    taxAmount={taxAmount}
+                    taxRate={taxRate}
+                    onTaxRateChange={setTaxRate}
+                    onCompleteSale={handleCompleteSale}
+                    isCompletingSale={isCompletingSale}
+                    cartItemsCount={cartItems.length}
+                  />
+                </div>
+              </CardContent>
+            </Card>
+          </section>
         </div>
-      </div>
 
-      {/* Payment Modal */}
-      <PaymentModal
-        isOpen={showPaymentModal}
-        onClose={() => setShowPaymentModal(false)}
-        onProcessPayment={handleProcessPayment}
-        totalAmount={totalAmount}
-        isProcessing={isCompletingSale}
-        selectedCustomer={selectedCustomer}
-      />
+        {/* Payment Modal */}
+        <PaymentModal
+          isOpen={showPaymentModal}
+          onClose={() => setShowPaymentModal(false)}
+          onProcessPayment={handleProcessPayment}
+          totalAmount={totalAmount}
+          isProcessing={isCompletingSale}
+          selectedCustomer={selectedCustomer}
+        />
 
-      {/* Receipt Preview Modal */}
-      <ReceiptPreviewModal
-        isOpen={showReceiptModal}
-        onClose={() => setShowReceiptModal(false)}
-        completedSale={completedSale}
-        receiptData={receiptData}
-        receiptCartItems={receiptCartItems}
-        receiptTotals={receiptTotals}
-        paymentMethod={paymentMethod}
-        saleNotes={saleNotes}
-        onDownloadReceipt={handleDownloadReceipt}
-        onPrintReceipt={handlePrintReceipt}
-        onGenerateReceipt={handleGenerateReceipt}
-      />
+        {/* Receipt Preview Modal */}
+        <ReceiptPreviewModal
+          isOpen={showReceiptModal}
+          onClose={() => setShowReceiptModal(false)}
+          completedSale={completedSale}
+          receiptData={receiptData}
+          receiptCartItems={receiptCartItems}
+          receiptTotals={receiptTotals}
+          paymentMethod={paymentMethod}
+          saleNotes={saleNotes}
+          onDownloadReceipt={handleDownloadReceipt}
+          onPrintReceipt={handlePrintReceipt}
+          onGenerateReceipt={handleGenerateReceipt}
+        />
 
-      {/* Hold Invoice Modal */}
-      <HoldInvoiceModal
-        isOpen={showHoldInvoiceModal}
-        onClose={() => {
-          console.log('Closing Hold Invoice modal');
-          setShowHoldInvoiceModal(false);
-        }}
-        onConfirm={handleHoldInvoice}
-        cartItemsCount={cartItems.length}
-        totalAmount={totalAmount}
-      />
+        {/* Hold Invoice Modal */}
+        <HoldInvoiceModal
+          isOpen={showHoldInvoiceModal}
+          onClose={() => {
+            console.log('Closing Hold Invoice modal');
+            setShowHoldInvoiceModal(false);
+          }}
+          onConfirm={handleHoldInvoice}
+          cartItemsCount={cartItems.length}
+          totalAmount={totalAmount}
+        />
 
-      {/* Held Invoices List Modal */}
-      <HeldInvoicesListModal
-        isOpen={showHeldInvoicesListModal}
-        onClose={() => setShowHeldInvoicesListModal(false)}
-        locationId={selectedLocation?.id}
-        onRestore={handleRestoreHeldInvoice}
-      />
+        {/* Held Invoices List Modal */}
+        <HeldInvoicesListModal
+          isOpen={showHeldInvoicesListModal}
+          onClose={() => setShowHeldInvoicesListModal(false)}
+          locationId={selectedLocation?.id}
+          onRestore={handleRestoreHeldInvoice}
+        />
 
-      {/* Invoice Preview Modal */}
-      <InvoicePreviewModal
-        isOpen={showInvoicePreviewModal}
-        onClose={() => setShowInvoicePreviewModal(false)}
-        invoiceData={generateInvoiceData()}
-        onSaveInvoice={handleSaveInvoice}
-        isSaving={isSavingInvoice}
-      />
-      </div>
+        {/* Invoice Preview Modal */}
+        <InvoicePreviewModal
+          isOpen={showInvoicePreviewModal}
+          onClose={() => setShowInvoicePreviewModal(false)}
+          invoiceData={generateInvoiceData()}
+          onSaveInvoice={handleSaveInvoice}
+          isSaving={isSavingInvoice}
+        />
+      </main>
     </div>
   );
 }
