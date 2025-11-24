@@ -301,6 +301,12 @@ export default function EditPurchaseOrderPage() {
   }
 
   const handleSubmitForm = (data: PurchaseOrderForm) => {
+    const payloadPreview = {
+      supplierId: data.supplierId,
+      orderDate: data.orderDate,
+      itemsCount: data.items?.length ?? 0,
+    }
+    console.log('Submitting purchase order update:', payloadPreview)
     updateMutation.mutate(data)
   }
 
@@ -342,6 +348,7 @@ export default function EditPurchaseOrderPage() {
 
   const supplierIdFromOrder = purchaseOrder?.supplier?.id || purchaseOrder?.supplierId || ''
   const supplierIdValue = (form.watch('supplierId') || supplierIdFromOrder) || undefined
+  const isReadOnly = purchaseOrder?.status === 'RECEIVED'
 
   return (
     <div className="space-y-6">
@@ -360,8 +367,18 @@ export default function EditPurchaseOrderPage() {
         </div>
       </div>
 
-      <form onSubmit={form.handleSubmit(handleSubmitForm)} className="space-y-6">
-        <Card className="bg-gray-800/50 border-gray-700">
+      <form className="space-y-6">
+        {isReadOnly && (
+          <Alert>
+            <AlertDescription>
+              This purchase order has status <span className="font-semibold">RECEIVED</span> and
+              cannot be edited. To change payments, use the dedicated payment workflow instead.
+            </AlertDescription>
+          </Alert>
+        )}
+
+        <fieldset disabled={isReadOnly} className="space-y-6">
+        <Card>
           <CardHeader>
             <CardTitle className="text-white">Order Information</CardTitle>
             <CardDescription className="text-gray-400">
@@ -468,15 +485,29 @@ export default function EditPurchaseOrderPage() {
                   type="number"
                   step="0.01"
                   min="0"
-                  {...form.register('amountPaid', { valueAsNumber: true })}
+                  {...form.register('amountPaid', {
+                    valueAsNumber: true,
+                    setValueAs: (value) => {
+                      if (value === '' || value === null || value === undefined) {
+                        return 0
+                      }
+                      const parsed = Number(value)
+                      return Number.isNaN(parsed) ? 0 : parsed
+                    },
+                  })}
                   className="bg-gray-700 border-gray-600 text-white"
                 />
+                {form.formState.errors.amountPaid && (
+                  <p className="text-sm text-red-400">
+                    {form.formState.errors.amountPaid.message}
+                  </p>
+                )}
               </div>
             </div>
           </CardContent>
         </Card>
 
-        <Card className="bg-gray-800/50 border-gray-700">
+        <Card>
           <CardHeader>
             <CardTitle className="text-white">Order Items</CardTitle>
             <CardDescription className="text-gray-400">
@@ -662,6 +693,7 @@ export default function EditPurchaseOrderPage() {
             {form.formState.errors.items.message}
           </div>
         )}
+        </fieldset>
 
         <div className="flex justify-end gap-3">
           <Button
@@ -673,8 +705,13 @@ export default function EditPurchaseOrderPage() {
             Cancel
           </Button>
           <Button
-            type="submit"
-            disabled={updateMutation.isPending}
+            type="button"
+            disabled={isReadOnly || updateMutation.isPending}
+            onClick={
+              isReadOnly
+                ? () => toast.error('Cannot update a received purchase order')
+                : form.handleSubmit(handleSubmitForm)
+            }
           >
             {updateMutation.isPending ? 'Saving...' : 'Save Changes'}
           </Button>

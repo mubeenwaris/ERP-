@@ -7,6 +7,8 @@ import { AddPaymentDto } from './dto/add-payment.dto';
 import { RefundSaleDto } from './dto/refund-sale.dto';
 import { SaleFiltersDto } from './dto/sale-filters.dto';
 import { UpdateSaleStatusDto } from './dto/update-sale-status.dto';
+import { UpdateSaleDto } from './dto/update-sale.dto';
+import { CancelSaleDto } from './dto/cancel-sale.dto';
 import { HoldInvoiceDto, RestoreHeldInvoiceDto } from './dto/hold-invoice.dto';
 import {
   CreateSaleReturnDto,
@@ -140,6 +142,36 @@ export class PosController {
     @Request() req,
   ) {
     return this.posService.updateSaleStatus(tenantClient, id, updateSaleStatusDto, req.user.id);
+  }
+
+  @Patch('sales/:id')
+  @RequirePermission('pos.update_sale')
+  @ApiOperation({ summary: 'Edit an existing sale' })
+  @ApiResponse({ status: 200, description: 'Sale updated successfully' })
+  @ApiResponse({ status: 400, description: 'Bad request - validation failed or sale cannot be edited' })
+  @ApiResponse({ status: 404, description: 'Sale not found' })
+  updateSale(
+    @TenantClient() tenantClient: PrismaClient,
+    @Param('id') id: string,
+    @Body() updateSaleDto: UpdateSaleDto,
+    @Request() req,
+  ) {
+    return this.posService.updateSale(tenantClient, id, updateSaleDto, req.user.id);
+  }
+
+  @Post('sales/:id/cancel')
+  @RequirePermission('pos.cancel_sale')
+  @ApiOperation({ summary: 'Cancel a sale (complete rollback)' })
+  @ApiResponse({ status: 200, description: 'Sale cancelled successfully' })
+  @ApiResponse({ status: 400, description: 'Sale cannot be cancelled' })
+  @ApiResponse({ status: 404, description: 'Sale not found' })
+  cancelSale(
+    @TenantClient() tenantClient: PrismaClient,
+    @Param('id') id: string,
+    @Body() cancelSaleDto: CancelSaleDto,
+    @Request() req,
+  ) {
+    return this.posService.cancelSale(tenantClient, id, cancelSaleDto, req.user.id);
   }
 
   @Post('sales/:id/payments')

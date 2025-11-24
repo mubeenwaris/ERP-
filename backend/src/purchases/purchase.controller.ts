@@ -9,8 +9,10 @@ import {
   Query,
   UseGuards,
   Request,
+  Res,
 } from '@nestjs/common';
 import { ApiTags, ApiOperation, ApiResponse, ApiBearerAuth } from '@nestjs/swagger';
+import { Response } from 'express';
 import { PurchaseService } from './purchase.service';
 import { CreatePurchaseOrderDto } from './dto/create-purchase-order.dto';
 import { UpdatePurchaseOrderDto } from './dto/update-purchase-order.dto';
@@ -18,7 +20,7 @@ import { CreatePurchaseReturnDto } from './dto/create-purchase-return.dto';
 import { MarkReceivedDto } from './dto/mark-received.dto';
 import { PurchaseQueryDto } from './dto/purchase-query.dto';
 import { JwtAuthGuard } from '../auth/guards/jwt-auth.guard';
-import { TenantClient } from '../common/decorators/tenant-client.decorator';
+import { TenantClient, TenantId } from '../common/decorators/tenant-client.decorator';
 import { PrismaClient } from '@prisma/client';
 import { PermissionsGuard } from '../users/guards/permissions.guard';
 import { RequirePermission } from '../users/decorators/permissions.decorator';
@@ -60,6 +62,24 @@ export class PurchaseController {
   @ApiResponse({ status: 200, description: 'Purchase returns retrieved successfully' })
   findAllReturns(@TenantClient() tenantClient: PrismaClient, @Query() queryDto: any) {
     return this.purchaseService.findAllReturns(tenantClient, queryDto);
+  }
+
+  @Get(':id/pdf')
+  @RequirePermission('purchases.read')
+  @ApiOperation({ summary: 'Generate PDF for a purchase order' })
+  @ApiResponse({ status: 200, description: 'PDF generated successfully' })
+  @ApiResponse({ status: 404, description: 'Purchase order not found' })
+  async generatePDF(
+    @TenantClient() tenantClient: PrismaClient,
+    @TenantId() tenantId: string,
+    @Param('id') id: string,
+    @Res() res: Response,
+  ) {
+    const pdfBuffer = await this.purchaseService.generatePDF(tenantClient, tenantId, id);
+    
+    res.setHeader('Content-Type', 'application/pdf');
+    res.setHeader('Content-Disposition', `attachment; filename=purchase-order-${id}.pdf`);
+    res.send(pdfBuffer);
   }
 
   @Get(':id')

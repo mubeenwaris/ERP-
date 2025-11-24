@@ -38,6 +38,7 @@ import {
   Shield,
 } from 'lucide-react'
 import { Button } from '@/components/ui/button'
+import { Badge } from '@/components/ui/badge'
 import { signOut } from 'next-auth/react'
 import { useState, useEffect, useRef } from 'react'
 import { useSidebar } from '@/contexts/sidebar-context'
@@ -48,12 +49,11 @@ const STORAGE_KEY = 'sidebar-expanded-items'
 const navigation = [
   { name: 'Dashboard', href: '/dashboard', icon: BarChart3 },
   { 
-    name: 'POS', 
+    name: 'Sales', 
     href: '/dashboard/pos', 
     icon: CreditCard,
     hasSubmenu: true,
     submenu: [
-      { name: 'Point of Sale', href: '/pos', icon: ShoppingCart },
       { name: 'Sales History', href: '/dashboard/pos/history', icon: Receipt },
       { name: 'Credit Sales', href: '/dashboard/pos/credit-sales', icon: CreditCard },
       { name: 'Daily Reports', href: '/dashboard/pos/daily-reports', icon: BarChart3 },
@@ -78,23 +78,34 @@ const navigation = [
     href: '/dashboard/products', 
     icon: Package,
     hasSubmenu: true,
-        submenu: [
-          { name: 'Products', href: '/dashboard/products', icon: Package },
-          { name: 'Add Product', href: '/dashboard/products/add', icon: Plus },
-          { name: 'Bulk Import', href: '/dashboard/products/bulk-import', icon: Upload },
-          { name: 'Import History', href: '/dashboard/products/bulk-import-history', icon: FileText },
-          { name: 'Companies', href: '/dashboard/products/companies', icon: Tag },
-          { name: 'Categories', href: '/dashboard/products/categories', icon: Tag },
-          { name: 'UOMs', href: '/dashboard/products/uoms', icon: Ruler },
-          { name: 'Deleted Products', href: '/dashboard/products/deleted', icon: Trash2 },
-        ]
+    submenu: [
+      { name: 'Products', href: '/dashboard/products', icon: Package },
+      { name: 'Add Product', href: '/dashboard/products/add', icon: Plus },
+      { name: 'Bulk Import', href: '/dashboard/products/bulk-import', icon: Upload },
+      { name: 'Import History', href: '/dashboard/products/bulk-import-history', icon: FileText },
+      { name: 'Companies', href: '/dashboard/products/companies', icon: Tag },
+      { name: 'Categories', href: '/dashboard/products/categories', icon: Tag },
+      { name: 'UOMs', href: '/dashboard/products/uoms', icon: Ruler },
+      { name: 'Deleted Products', href: '/dashboard/products/deleted', icon: Trash2 },
+    ]
   },
-  { name: 'Suppliers', href: '/dashboard/suppliers', icon: Truck },
+  { 
+    name: 'Suppliers', 
+    href: '/dashboard/suppliers', 
+    icon: Truck,
+    badge: 'Dev',
+    hasSubmenu: true,
+    submenu: [
+      { name: 'Supplier List', href: '/dashboard/suppliers', icon: Truck },
+      { name: 'Supplier Ledger', href: '/dashboard/suppliers/ledger', icon: FileText },
+    ]
+  },
   { 
     name: 'Purchases', 
     href: '/dashboard/purchases', 
     icon: Package,
     hasSubmenu: true,
+    badge: 'Dev',
     submenu: [
       { name: 'Dashboard', href: '/dashboard/purchases/dashboard', icon: LayoutDashboard },
       { name: 'Purchase Orders', href: '/dashboard/purchases', icon: PackageSearch },
@@ -103,7 +114,6 @@ const navigation = [
       { name: 'Purchase Returns', href: '/dashboard/purchases/returns', icon: RotateCcw },
       { name: 'Return List', href: '/dashboard/purchases/returns/list', icon: RotateCcw },
       { name: 'Purchase Reports', href: '/dashboard/purchases/reports', icon: BarChart3 },
-      { name: 'Supplier Ledger', href: '/dashboard/purchases/supplier-ledger', icon: FileText },
     ]
   },
   { 
@@ -111,6 +121,7 @@ const navigation = [
     href: '/dashboard/expenses', 
     icon: Receipt,
     hasSubmenu: true,
+    badge: 'Dev',
     submenu: [
       { name: 'All Expenses', href: '/dashboard/expenses', icon: Receipt },
       { name: 'Add Expense', href: '/dashboard/expenses/add', icon: Plus },
@@ -276,8 +287,8 @@ export function Sidebar() {
                               isActive
                                 ? 'bg-green-500/20 text-green-400 border border-green-400/30'
                                 : 'text-gray-300 hover:text-green-400 hover:bg-white/10',
-                              'group flex w-full items-center rounded-xl text-sm leading-6 font-semibold transition-all duration-300 backdrop-blur-sm',
-                              isOpen ? 'gap-x-3 p-3' : 'justify-center p-2'
+                              'group flex w-full items-center rounded-xl text-sm leading-6 font-semibold transition-all duration-300 backdrop-blur-sm overflow-hidden',
+                              isOpen ? 'gap-x-2 p-3' : 'justify-center p-2'
                             )}
                           >
                             <item.icon
@@ -289,11 +300,21 @@ export function Sidebar() {
                               aria-hidden="true"
                             />
                             <span className={cn(
-                              "flex-1 text-left transition-all duration-300 whitespace-nowrap",
-                              isOpen ? "opacity-100 max-w-full" : "opacity-0 w-0 overflow-hidden"
+                              "text-left transition-all duration-300 whitespace-nowrap min-w-0",
+                              isOpen ? "opacity-100 flex-1 truncate" : "opacity-0 w-0 overflow-hidden"
                             )}>{item.name}</span>
+                            {isOpen && item.badge && (
+                              <Badge 
+                                variant="secondary" 
+                                title="This module is currently under development. Please avoid heavy use until the final release."
+                                aria-label="Module under development"
+                                className="text-[10px] leading-tight px-1.5 py-0.5 bg-yellow-500/20 text-yellow-400 border border-yellow-400/30 hover:bg-yellow-500/30 transition-all duration-300 shrink-0 font-medium whitespace-nowrap"
+                              >
+                                {item.badge}
+                              </Badge>
+                            )}
                             {isOpen && (
-                              <div className="transition-opacity duration-300">
+                              <div className="transition-opacity duration-300 shrink-0 ml-1">
                                 {isExpanded ? (
                                   <ChevronDown className="h-4 w-4" />
                                 ) : (

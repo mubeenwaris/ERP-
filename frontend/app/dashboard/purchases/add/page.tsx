@@ -233,7 +233,7 @@ export default function AddPurchasePage() {
 
       <form onSubmit={form.handleSubmit(onSubmit)} className="space-y-6">
         {/* Order Information */}
-        <Card className="bg-gray-800/50 border-gray-700">
+        <Card>
           <CardHeader>
             <CardTitle className="text-white">Order Information</CardTitle>
             <CardDescription className="text-gray-400">
@@ -312,7 +312,7 @@ export default function AddPurchasePage() {
         </Card>
 
         {/* Add Products */}
-        <Card className="bg-gray-800/50 border-gray-700">
+        <Card>
           <CardHeader>
             <CardTitle className="text-white">Order Items</CardTitle>
             <CardDescription className="text-gray-400">
@@ -470,7 +470,7 @@ export default function AddPurchasePage() {
 
         {/* Order Summary */}
         {fields.length > 0 && (
-          <Card className="bg-gray-800/50 border-gray-700">
+          <Card>
             <CardHeader>
               <CardTitle className="text-white">Order Summary</CardTitle>
             </CardHeader>

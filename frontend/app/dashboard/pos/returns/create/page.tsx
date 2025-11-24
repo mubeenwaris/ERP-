@@ -1,8 +1,8 @@
 'use client'
 
-import { useEffect, useMemo, useState } from 'react'
+import { useEffect, useMemo, useState, useCallback } from 'react'
 import Link from 'next/link'
-import { useRouter } from 'next/navigation'
+import { useRouter, useSearchParams } from 'next/navigation'
 import { toast } from 'react-hot-toast'
 import { Button } from '@/components/ui/button'
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card'
@@ -59,6 +59,7 @@ const PAYMENT_METHODS: PaymentMethod[] = ['CASH', 'CARD', 'MOBILE_PAYMENT', 'BAN
 
 export default function CreateSaleReturnPage() {
   const router = useRouter()
+  const searchParams = useSearchParams()
   const [saleNumberInput, setSaleNumberInput] = useState('')
   const [isSearchingSale, setIsSearchingSale] = useState(false)
   const [selectedSale, setSelectedSale] = useState<SaleDetails | null>(null)
@@ -66,9 +67,41 @@ export default function CreateSaleReturnPage() {
   const [notes, setNotes] = useState('')
   const [refundMethod, setRefundMethod] = useState<PaymentMethod>('CASH')
   const [quantities, setQuantities] = useState<Record<string, number | ''>>({})
+  const [isInitialLoad, setIsInitialLoad] = useState(true)
 
   const { data: returnableItems, isLoading: isLoadingReturnable } = useReturnableItems(selectedSale?.id)
   const createSaleReturn = useCreateSaleReturn()
+
+  const loadSaleById = useCallback(async (saleId: string) => {
+    try {
+      setIsSearchingSale(true)
+      const detailResponse = await apiClient.get(`/pos/sales/${saleId}`)
+      const detailedSale = detailResponse.data as SaleDetails
+      setSelectedSale(detailedSale)
+      setSaleNumberInput(detailedSale.saleNumber)
+      setRefundMethod('CASH')
+      setReason('')
+      setNotes('')
+      toast.success(`Loaded sale ${detailedSale.saleNumber}`)
+    } catch (error: any) {
+      console.error(error)
+      const message = error.response?.data?.message || 'Failed to fetch sale'
+      toast.error(message)
+      // If sale not found, clear the saleId from URL
+      router.replace('/dashboard/pos/returns/create')
+    } finally {
+      setIsSearchingSale(false)
+    }
+  }, [router])
+
+  // Load sale from URL parameter on mount
+  useEffect(() => {
+    const saleId = searchParams.get('saleId')
+    if (saleId && isInitialLoad) {
+      setIsInitialLoad(false)
+      loadSaleById(saleId)
+    }
+  }, [searchParams, isInitialLoad, loadSaleById])
 
   useEffect(() => {
     if (returnableItems) {
@@ -122,6 +155,9 @@ export default function CreateSaleReturnPage() {
     setReason('')
     setNotes('')
     setSaleNumberInput('')
+    setIsInitialLoad(true)
+    // Clear saleId from URL
+    router.replace('/dashboard/pos/returns/create')
   }
 
   const selectedItems = useMemo(() => {
@@ -225,7 +261,7 @@ export default function CreateSaleReturnPage() {
         </Link>
       </div>
 
-      <Card className="bg-gray-800/50 border-gray-700">
+      <Card>
         <CardHeader>
           <CardTitle className="text-white">Find sale</CardTitle>
           <CardDescription className="text-gray-400">
@@ -303,7 +339,7 @@ export default function CreateSaleReturnPage() {
       </Card>
 
       {selectedSale && (
-        <Card className="bg-gray-800/50 border-gray-700">
+        <Card>
           <CardHeader>
             <CardTitle className="text-white">Returnable items</CardTitle>
             <CardDescription className="text-gray-400">
@@ -387,7 +423,7 @@ export default function CreateSaleReturnPage() {
 
       {selectedSale && (
         <div className="grid gap-4 md:grid-cols-2">
-          <Card className="bg-gray-800/50 border-gray-700">
+          <Card>
             <CardHeader>
               <CardTitle className="text-white">Return summary</CardTitle>
               <CardDescription className="text-gray-400">
@@ -414,7 +450,7 @@ export default function CreateSaleReturnPage() {
             </CardContent>
           </Card>
 
-          <Card className="bg-gray-800/50 border-gray-700">
+          <Card>
             <CardHeader>
               <CardTitle className="text-white">Return details</CardTitle>
             </CardHeader>

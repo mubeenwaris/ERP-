@@ -31,6 +31,7 @@ import {
   DialogTitle,
   DialogTrigger,
 } from '@/components/ui/dialog'
+import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigger, DropdownMenuSeparator } from '@/components/ui/dropdown-menu'
 import { 
   Plus, 
   Search, 
@@ -42,8 +43,9 @@ import {
   Calendar,
   DollarSign,
   User,
-  MoreHorizontal,
-  CreditCard
+  MoreVertical,
+  CreditCard,
+  Printer
 } from 'lucide-react'
 import PaymentModal from './components/payment-modal'
 import { apiClient } from '@/lib/api-client'
@@ -122,6 +124,7 @@ export default function PurchasesPage() {
   const [showDetails, setShowDetails] = useState(false)
   const [showPaymentModal, setShowPaymentModal] = useState(false)
   const [selectedPurchaseForPayment, setSelectedPurchaseForPayment] = useState<PurchaseOrder | null>(null)
+  const [confirmAction, setConfirmAction] = useState<{ type: 'mark-received' | 'delete'; orderId: string } | null>(null)
  
 
   // Fetch purchases
@@ -173,15 +176,11 @@ export default function PurchasesPage() {
   })
 
   const handleMarkReceived = (id: string) => {
-    if (confirm('Are you sure you want to mark this order as received?')) {
-      markReceivedMutation.mutate(id)
-    }
+    setConfirmAction({ type: 'mark-received', orderId: id })
   }
 
   const handleDelete = (id: string) => {
-    if (confirm('Are you sure you want to delete this purchase order?')) {
-      deleteMutation.mutate(id)
-    }
+    setConfirmAction({ type: 'delete', orderId: id })
   }
 
   const handleViewDetails = (purchase: PurchaseOrder) => {
@@ -199,6 +198,11 @@ export default function PurchasesPage() {
     setSelectedPurchaseForPayment(null)
   }
 
+  const handlePrint = (purchase: PurchaseOrder) => {
+    // Navigate to invoice page with print parameter
+    router.push(`/dashboard/purchases/invoice/${purchase.id}?print=true`)
+  }
+
   if (isLoading) {
     return (
       <div className="flex items-center justify-center min-h-96">
@@ -214,6 +218,14 @@ export default function PurchasesPage() {
       </div>
     )
   }
+
+  const confirmActionTitle =
+    confirmAction?.type === 'delete' ? 'Delete Purchase Order' : 'Mark Order as Received'
+
+  const confirmActionDescription =
+    confirmAction?.type === 'delete'
+      ? 'This will permanently remove the purchase order. This action cannot be undone.'
+      : 'Receiving the order will finalize quantities and prevent further edits.'
 
   return (
     <div className="space-y-6">
@@ -294,7 +306,7 @@ export default function PurchasesPage() {
       </div>
 
       {/* Filters */}
-      <Card className="bg-gray-800/50 border-gray-700">
+      <Card>
         <CardContent className="p-6">
           <div className="flex flex-col sm:flex-row gap-4">
             <div className="flex-1">
@@ -336,7 +348,7 @@ export default function PurchasesPage() {
       </Card>
 
       {/* Purchase Orders Table */}
-      <Card className="bg-gray-800/50 border-gray-700">
+      <Card>
         <CardHeader>
           <CardTitle className="text-white">Purchase Orders</CardTitle>
           <CardDescription className="text-gray-400">
@@ -358,7 +370,12 @@ export default function PurchasesPage() {
                 </TableRow>
               </TableHeader>
               <TableBody>
-                {Array.isArray(purchases?.data) ? purchases.data.map((purchase) => (
+                {Array.isArray(purchases?.data) ? purchases.data.map((purchase) => {
+                  const canDelete =
+                    purchase.status === 'PENDING' &&
+                    Number(purchase.amountPaid ?? 0) === 0;
+
+                  return (
                   <TableRow key={purchase.id} className="border-gray-700 hover:bg-gray-700/50">
                     <TableCell className="text-white font-medium">
                       {purchase.orderNumber}
@@ -395,60 +412,52 @@ export default function PurchasesPage() {
                       Rs. {Number(purchase.totalAmount).toFixed(2)}
                     </TableCell>
                     <TableCell>
-                      <div className="flex items-center gap-2">
-                        <Button
-                          variant="ghost"
-                          size="sm"
-                          onClick={() => handleViewDetails(purchase)}
-                          className="text-gray-400 hover:text-white"
-                          title="View purchase order details"
-                        >
-                          <Eye className="h-4 w-4" />
-                        </Button>
-                        <Button
-                          variant="ghost"
-                          size="sm"
-                          onClick={() => router.push(`/dashboard/purchases/${purchase.id}/edit`)}
-                          className="text-indigo-400 hover:text-indigo-300"
-                          title="Edit purchase order"
-                        >
-                          <Edit className="h-4 w-4" />
-                        </Button>
-                        {purchase.status === 'PENDING' && (
-                          <Button
-                            variant="ghost"
-                            size="sm"
-                            onClick={() => handleMarkReceived(purchase.id)}
-                            className="text-green-400 hover:text-green-300"
-                            disabled={markReceivedMutation.isPending}
-                            title="Mark order as received"
-                          >
-                            <Package className="h-4 w-4" />
+                      <DropdownMenu>
+                        <DropdownMenuTrigger asChild>
+                          <Button variant="ghost" className="h-8 w-8 p-0">
+                            <span className="sr-only">Open menu</span>
+                            <MoreVertical className="h-4 w-4" />
                           </Button>
-                        )}
-                        <Button
-                          variant="ghost"
-                          size="sm"
-                          onClick={() => handleUpdatePayment(purchase)}
-                          className="text-blue-400 hover:text-blue-300"
-                          title="Update Payment"
-                        >
-                          <CreditCard className="h-4 w-4" />
-                        </Button>
-                        <Button
-                          variant="ghost"
-                          size="sm"
-                          onClick={() => handleDelete(purchase.id)}
-                          className="text-red-400 hover:text-red-300"
-                          disabled={deleteMutation.isPending}
-                          title="Delete purchase order"
-                        >
-                          <Trash2 className="h-4 w-4" />
-                        </Button>
-                      </div>
+                        </DropdownMenuTrigger>
+                        <DropdownMenuContent align="end" className="w-48">
+                          <DropdownMenuItem onClick={() => handleViewDetails(purchase)}>
+                            <Eye className="mr-2 h-4 w-4" /> View Details
+                          </DropdownMenuItem>
+                          <DropdownMenuItem onClick={() => handlePrint(purchase)}>
+                            <Printer className="mr-2 h-4 w-4" /> Print Order
+                          </DropdownMenuItem>
+                          <DropdownMenuItem onClick={() => router.push(`/dashboard/purchases/${purchase.id}/edit`)} className="text-blue-600">
+                            <Edit className="mr-2 h-4 w-4" /> Edit Order
+                          </DropdownMenuItem>
+                          {purchase.status === 'PENDING' && (
+                          <DropdownMenuItem 
+                            onClick={() => handleMarkReceived(purchase.id)}
+                            disabled={markReceivedMutation.isPending}
+                            className="text-green-600"
+                          >
+                              <Package className="mr-2 h-4 w-4" /> Mark as Received
+                            </DropdownMenuItem>
+                          )}
+                          <DropdownMenuItem onClick={() => handleUpdatePayment(purchase)} className="text-indigo-600">
+                            <CreditCard className="mr-2 h-4 w-4" /> Update Payment
+                          </DropdownMenuItem>
+                          {canDelete && (
+                            <>
+                              <DropdownMenuSeparator />
+                              <DropdownMenuItem 
+                                onClick={() => handleDelete(purchase.id)}
+                                disabled={deleteMutation.isPending}
+                                className="text-red-600"
+                              >
+                                <Trash2 className="mr-2 h-4 w-4" /> Delete Order
+                              </DropdownMenuItem>
+                            </>
+                          )}
+                        </DropdownMenuContent>
+                      </DropdownMenu>
                     </TableCell>
                   </TableRow>
-                )) : (
+                  )}) : (
                   <TableRow>
                     <TableCell colSpan={7} className="text-center text-gray-400 py-8">
                       {isLoading ? 'Loading purchases...' : 'No purchases found'}
@@ -591,6 +600,36 @@ export default function PurchasesPage() {
           purchaseOrder={selectedPurchaseForPayment}
         />
       )}
+
+      {/* Confirmation Modal */}
+      <Dialog open={!!confirmAction} onOpenChange={(open) => !open && setConfirmAction(null)}>
+        <DialogContent>
+          <DialogHeader>
+            <DialogTitle>{confirmActionTitle}</DialogTitle>
+            <DialogDescription>{confirmActionDescription}</DialogDescription>
+          </DialogHeader>
+          <div className="flex justify-end gap-2 mt-6">
+            <Button variant="outline" onClick={() => setConfirmAction(null)}>
+              Cancel
+            </Button>
+            <Button
+              variant={confirmAction?.type === 'delete' ? 'destructive' : 'default'}
+              disabled={markReceivedMutation.isPending || deleteMutation.isPending}
+              onClick={() => {
+                if (!confirmAction) return
+                if (confirmAction.type === 'delete') {
+                  deleteMutation.mutate(confirmAction.orderId)
+                } else {
+                  markReceivedMutation.mutate(confirmAction.orderId)
+                }
+                setConfirmAction(null)
+              }}
+            >
+              {confirmAction?.type === 'delete' ? 'Delete Order' : 'Mark as Received'}
+            </Button>
+          </div>
+        </DialogContent>
+      </Dialog>
     </div>
   )
 }

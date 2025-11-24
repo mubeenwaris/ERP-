@@ -83,6 +83,11 @@ export const PERMISSIONS = {
     action: 'cancel_sale',
     description: 'Cancel sales',
   },
+  'pos.update_sale': {
+    module: 'pos',
+    action: 'update_sale',
+    description: 'Edit existing sales',
+  },
   'pos.credit_sale': {
     module: 'pos',
     action: 'credit_sale',

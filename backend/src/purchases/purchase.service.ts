@@ -11,6 +11,9 @@ import { PaginationDto } from '../common/dto/pagination.dto';
 import { createPaginatedResponse } from '../common/utils/pagination.helper';
 import { UpdatePaymentDto } from './dto/update-payment.dto';
 import { CashInHandService } from '../cash-in-hand/cash-in-hand.service';
+import PDFDocument from 'pdfkit';
+import { MasterPrismaService } from '../master-prisma/master-prisma.service';
+import { InvoiceSettingsService } from '../invoice-settings/invoice-settings.service';
 
 @Injectable()
 export class PurchaseService {
@@ -20,6 +23,8 @@ export class PurchaseService {
     private stockTransactionsService: StockTransactionsService,
     private auditService: AuditService,
     private cashInHandService: CashInHandService,
+    private masterPrisma: MasterPrismaService,
+    private invoiceSettingsService: InvoiceSettingsService,
   ) {}
 
   private getPrisma(tenantClient?: PrismaClient): PrismaClient {
@@ -573,14 +578,45 @@ export class PurchaseService {
     const prisma = this.getPrisma(tenantClient);
     const purchaseOrder = await prisma.purchaseOrder.findUnique({
       where: { id },
+      include: {
+        payments: true,
+        returns: true,
+        stockTransactions: true,
+      },
     });
 
     if (!purchaseOrder) {
       throw new NotFoundException('Purchase order not found');
     }
 
-    if (purchaseOrder.status === 'RECEIVED') {
-      throw new BadRequestException('Cannot delete received purchase order');
+    // Disallow deleting orders that have already affected stock flow
+    if (purchaseOrder.status === 'RECEIVED' || purchaseOrder.status === 'PARTIAL') {
+      throw new BadRequestException('Cannot delete a received or partially received purchase order');
+    }
+
+    // Disallow deleting orders that have any payments recorded
+    const hasPayments =
+      Number(purchaseOrder.amountPaid ?? 0) > 0 ||
+      (purchaseOrder.payments?.length ?? 0) > 0;
+
+    if (hasPayments) {
+      throw new BadRequestException(
+        'Cannot delete a purchase order that has payments. Reverse or adjust payments instead.',
+      );
+    }
+
+    // Disallow deleting orders that have purchase returns
+    if ((purchaseOrder.returns?.length ?? 0) > 0) {
+      throw new BadRequestException(
+        'Cannot delete a purchase order that has purchase returns. Delete or void the returns first.',
+      );
+    }
+
+    // Extra safety: ensure there are no linked stock transactions
+    if ((purchaseOrder.stockTransactions?.length ?? 0) > 0) {
+      throw new BadRequestException(
+        'Cannot delete a purchase order that has linked stock transactions. Use returns or stock adjustments instead.',
+      );
     }
 
     await prisma.purchaseOrder.delete({
@@ -1103,5 +1139,183 @@ export class PurchaseService {
     });
 
     return fallbackLocation?.id ?? null;
+  }
+
+  async generatePDF(tenantClient: PrismaClient, tenantId: string, purchaseOrderId: string): Promise<Buffer> {
+    const prisma = this.getPrisma(tenantClient);
+    
+    // Get purchase order with all relations
+    const purchaseOrder = await prisma.purchaseOrder.findUnique({
+      where: { id: purchaseOrderId },
+      include: {
+        supplier: true,
+        items: {
+          include: {
+            product: {
+              include: {
+                uom: true,
+              },
+            },
+          },
+        },
+        creator: {
+          select: {
+            id: true,
+            name: true,
+            email: true,
+          },
+        },
+      },
+    });
+
+    if (!purchaseOrder) {
+      throw new NotFoundException('Purchase order not found');
+    }
+
+    // Get branding name and invoice settings
+    let brandingName = 'Malind Tech';
+    try {
+      const tenant = await this.masterPrisma.tenant.findUnique({
+        where: { id: tenantId },
+        select: { brandingName: true, name: true },
+      });
+      brandingName = tenant?.brandingName?.trim() || tenant?.name || 'Malind Tech';
+    } catch (error) {
+      this.logger.warn('Failed to get branding name, using default');
+    }
+
+    const invoiceSettings = await this.invoiceSettingsService.getSettings(tenantClient);
+
+    // Create PDF document
+    const doc = new PDFDocument({
+      size: 'A4',
+      margin: 50,
+      info: {
+        Title: 'Purchase Order Invoice',
+        Author: brandingName,
+        Subject: `Purchase Order ${purchaseOrder.orderNumber}`,
+      },
+    });
+
+    const chunks: Buffer[] = [];
+    doc.on('data', (chunk) => chunks.push(chunk));
+
+    // Header
+    doc.fontSize(24).font('Helvetica-Bold').text(brandingName, { align: 'center' });
+    doc.moveDown(0.5);
+    doc.fontSize(14).font('Helvetica').text('Purchase Order Invoice', { align: 'center' });
+    doc.moveDown(1);
+
+    // Company info and order details
+    const startY = doc.y;
+    doc.fontSize(10).font('Helvetica-Bold').text('From:', 50, startY);
+    doc.font('Helvetica').text(brandingName, 50, startY + 15);
+    doc.text('Inventory Management System', 50, startY + 30);
+
+    // Order details on the right
+    doc.font('Helvetica-Bold').text('Order Details:', 350, startY);
+    doc.font('Helvetica').text(`Order #: ${purchaseOrder.orderNumber}`, 350, startY + 15);
+    doc.text(`Date: ${new Date(purchaseOrder.orderDate).toLocaleDateString()}`, 350, startY + 30);
+    if (purchaseOrder.expectedDate) {
+      doc.text(`Expected: ${new Date(purchaseOrder.expectedDate).toLocaleDateString()}`, 350, startY + 45);
+    }
+    doc.text(`Status: ${purchaseOrder.status}`, 350, startY + 60);
+    doc.text(`Payment: ${purchaseOrder.paymentStatus}`, 350, startY + 75);
+
+    doc.moveDown(2);
+
+    // Supplier info
+    doc.font('Helvetica-Bold').fontSize(12).text('Bill To:', 50);
+    doc.moveDown(0.5);
+    doc.font('Helvetica').fontSize(10);
+    doc.text(purchaseOrder.supplier.name, 50);
+    if (purchaseOrder.supplier.contactPerson) {
+      doc.text(`Contact: ${purchaseOrder.supplier.contactPerson}`, 50);
+    }
+    if (purchaseOrder.supplier.email) {
+      doc.text(`Email: ${purchaseOrder.supplier.email}`, 50);
+    }
+    if (purchaseOrder.supplier.phone) {
+      doc.text(`Phone: ${purchaseOrder.supplier.phone}`, 50);
+    }
+    if (purchaseOrder.supplier.address) {
+      doc.text(`Address: ${purchaseOrder.supplier.address}`, 50);
+    }
+
+    doc.moveDown(1.5);
+
+    // Items table
+    doc.font('Helvetica-Bold').fontSize(12).text('Order Items:', 50);
+    doc.moveDown(0.5);
+
+    // Table header
+    const tableTop = doc.y;
+    doc.font('Helvetica-Bold').fontSize(9);
+    doc.text('#', 50, tableTop);
+    doc.text('Product', 70, tableTop);
+    doc.text('SKU', 250, tableTop);
+    doc.text('Qty', 320, tableTop);
+    doc.text('Cost Price', 370, tableTop);
+    doc.text('Total', 450, tableTop);
+
+    // Draw line under header
+    doc.moveTo(50, tableTop + 15).lineTo(550, tableTop + 15).stroke();
+
+    // Table rows
+    let currentY = tableTop + 25;
+    purchaseOrder.items.forEach((item, index) => {
+      if (currentY > 700) {
+        doc.addPage();
+        currentY = 50;
+      }
+
+      doc.font('Helvetica').fontSize(9);
+      doc.text(String(index + 1), 50, currentY);
+      doc.text(item.product.name, 70, currentY, { width: 170 });
+      doc.text(item.product.sku, 250, currentY, { width: 60 });
+      doc.text(`${item.quantity} ${item.product.uom.symbol}`, 320, currentY, { width: 40 });
+      doc.text(`Rs. ${Number(item.costPrice).toFixed(2)}`, 370, currentY, { width: 70, align: 'right' });
+      doc.text(`Rs. ${Number(item.totalPrice).toFixed(2)}`, 450, currentY, { width: 100, align: 'right' });
+      
+      currentY += 20;
+    });
+
+    doc.moveDown(1);
+
+    // Summary
+    const summaryY = doc.y;
+    doc.font('Helvetica-Bold').fontSize(12).text('Order Summary:', 350, summaryY);
+    doc.moveDown(0.5);
+
+    const subtotal = purchaseOrder.items.reduce((sum, item) => sum + Number(item.totalPrice), 0);
+    doc.font('Helvetica').fontSize(10);
+    doc.text(`Subtotal: Rs. ${subtotal.toFixed(2)}`, 350, doc.y, { align: 'right' });
+    
+    const amountPaid = Number(purchaseOrder.amountPaid);
+    if (amountPaid > 0) {
+      doc.text(`Amount Paid: Rs. ${amountPaid.toFixed(2)}`, 350, doc.y + 15, { align: 'right' });
+      const balance = subtotal - amountPaid;
+      if (balance > 0) {
+        doc.font('Helvetica-Bold').text(`Balance Due: Rs. ${balance.toFixed(2)}`, 350, doc.y + 15, { align: 'right' });
+      }
+    }
+
+    doc.font('Helvetica-Bold').fontSize(12);
+    doc.text(`Total: Rs. ${subtotal.toFixed(2)}`, 350, doc.y + 15, { align: 'right' });
+
+    // Footer
+    doc.font('Helvetica').fontSize(8);
+    const footerY = 750;
+    doc.text('Thank you for your business!', 50, footerY, { align: 'center', width: 500 });
+    doc.text(`Generated on ${new Date().toLocaleString()}`, 50, footerY + 15, { align: 'center', width: 500 });
+
+    doc.end();
+
+    return new Promise<Buffer>((resolve, reject) => {
+      doc.on('end', () => {
+        resolve(Buffer.concat(chunks));
+      });
+      doc.on('error', reject);
+    });
   }
 }

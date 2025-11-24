@@ -5,15 +5,17 @@ import { DateRange } from 'react-day-picker';
 import Link from 'next/link';
 import { useRouter } from 'next/navigation';
 import { toast } from 'react-hot-toast';
-import { Search, Filter, Download, Eye, Receipt, RefreshCw, Calendar, User, MapPin, CreditCard, DollarSign, ShoppingCart, Undo2, RotateCcw } from 'lucide-react';
+import { Search, Filter, Download, Eye, Receipt, RefreshCw, Calendar, User, MapPin, CreditCard, DollarSign, ShoppingCart, Undo2, RotateCcw, Edit, X, MoreVertical } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
 import { Badge } from '@/components/ui/badge';
-import { Dialog, DialogContent, DialogHeader, DialogTitle } from '@/components/ui/dialog';
+import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogDescription, DialogFooter } from '@/components/ui/dialog';
 import { Label } from '@/components/ui/label';
+import { Textarea } from '@/components/ui/textarea';
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@/components/ui/table';
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select';
+import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigger, DropdownMenuSeparator } from '@/components/ui/dropdown-menu';
 import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs';
 import { Separator } from '@/components/ui/separator';
 import { ScrollArea } from '@/components/ui/scroll-area';
@@ -22,6 +24,7 @@ import { cn } from '@/lib/utils';
 import { apiClient } from '@/lib/api-client';
 import { formatCurrency } from '@/lib/currency';
 import RefundModal, { RefundData } from '@/components/pos/RefundModal';
+import { useCancelSale } from '@/hooks/pos/useSaleMutations';
 
 interface Sale {
   id: string;
@@ -49,7 +52,7 @@ interface Sale {
   amountPaid: number;
   changeGiven: number;
   paymentStatus: 'PENDING' | 'PARTIAL' | 'PAID' | 'REFUNDED' | 'CANCELLED';
-  status: 'DRAFT' | 'COMPLETED' | 'CANCELLED' | 'REFUNDED';
+  status: 'DRAFT' | 'COMPLETED' | 'CANCELLED' | 'REFUNDED' | 'CREDIT' | 'PARTIAL';
   _count: {
     saleItems: number;
     payments: number;
@@ -88,7 +91,7 @@ interface SaleDetails {
   amountPaid: number;
   changeGiven: number;
   paymentStatus: 'PENDING' | 'PARTIAL' | 'PAID' | 'REFUNDED' | 'CANCELLED';
-  status: 'DRAFT' | 'COMPLETED' | 'CANCELLED' | 'REFUNDED';
+  status: 'DRAFT' | 'COMPLETED' | 'CANCELLED' | 'REFUNDED' | 'CREDIT' | 'PARTIAL';
   notes?: string;
   customerNotes?: string;
   saleItems: Array<{
@@ -166,6 +169,10 @@ export default function SalesHistoryPage() {
   const [showRefundModal, setShowRefundModal] = useState(false);
   const [saleToRefund, setSaleToRefund] = useState<Sale | null>(null);
   const [isProcessingRefund, setIsProcessingRefund] = useState(false);
+  const [showCancelDialog, setShowCancelDialog] = useState(false);
+  const [saleToCancel, setSaleToCancel] = useState<Sale | null>(null);
+  const [cancelReason, setCancelReason] = useState('');
+  const cancelSaleMutation = useCancelSale();
   
   // Filters
   const [searchTerm, setSearchTerm] = useState('');
@@ -202,6 +209,11 @@ export default function SalesHistoryPage() {
       : totalItems > 0
       ? Math.min((currentPage - 1) * pageSize + sales.length, totalItems)
       : (currentPage - 1) * pageSize + sales.length;
+
+  // Reset to page 1 when search term or filters change
+  useEffect(() => {
+    setCurrentPage(1);
+  }, [searchTerm, dateRange, locationFilter, customerFilter, userFilter, statusFilter, paymentStatusFilter, saleTypeFilter]);
 
   useEffect(() => {
     loadSales();
@@ -912,49 +924,90 @@ export default function SalesHistoryPage() {
                         </div>
                       </TableCell>
                       <TableCell>
-                        <div className="flex items-center justify-end gap-3 whitespace-nowrap">
-                          <Button
-                            variant="ghost"
-                            size="sm"
-                            onClick={() => loadSaleDetails(sale.id)}
-                            title="View details"
-                          >
-                            <Eye className="h-4 w-4" />
-                          </Button>
-                          <Button
-                            variant="ghost"
-                            size="sm"
-                            onClick={() => handlePrintReceipt(sale.id, 'PDF')}
-                            title="Download receipt"
-                          >
-                            <Receipt className="h-4 w-4" />
-                          </Button>
-                          {(sale.status === 'COMPLETED' || sale.status === 'REFUNDED') &&
-                            sale.paymentStatus !== 'CANCELLED' && (
+                        <div className="flex items-center justify-end">
+                          <DropdownMenu>
+                            <DropdownMenuTrigger asChild>
                               <Button
                                 variant="ghost"
                                 size="sm"
-                                onClick={() => handleRefund(sale)}
-                                className="text-red-600 hover:text-red-700"
-                                title={
-                                  sale.paymentStatus === 'REFUNDED'
-                                    ? 'This sale has been fully refunded'
-                                    : 'Process refund for this sale'
-                                }
+                                className="h-8 w-8 p-0"
+                                title="Actions"
                               >
-                                {sale.paymentStatus === 'REFUNDED' ? 'Refunded' : 'Refund'}
+                                <MoreVertical className="h-4 w-4" />
                               </Button>
-                            )}
-                          {(sale.status === 'COMPLETED' || sale.status === 'REFUNDED') && (
-                            <Button
-                              variant="ghost"
-                              size="sm"
-                              onClick={() => router.push(`/dashboard/pos/returns/create?saleId=${sale.id}`)}
-                              title="Create sale return"
-                            >
-                              <RotateCcw className="h-4 w-4" />
-                            </Button>
-                          )}
+                            </DropdownMenuTrigger>
+                            <DropdownMenuContent align="end" className="w-48">
+                              <DropdownMenuItem
+                                onClick={() => loadSaleDetails(sale.id)}
+                                className="cursor-pointer"
+                              >
+                                <Eye className="h-4 w-4 mr-2" />
+                                View Details
+                              </DropdownMenuItem>
+                              <DropdownMenuItem
+                                onClick={() => handlePrintReceipt(sale.id, 'PDF')}
+                                className="cursor-pointer"
+                              >
+                                <Receipt className="h-4 w-4 mr-2" />
+                                Download Receipt
+                              </DropdownMenuItem>
+                              {/* Edit - Show for editable sales */}
+                              {sale.status !== 'REFUNDED' && 
+                               sale.status !== 'CANCELLED' && 
+                               sale.paymentStatus !== 'CANCELLED' && (
+                                <>
+                                  <DropdownMenuSeparator />
+                                  <DropdownMenuItem
+                                    onClick={() => router.push(`/dashboard/pos/sales/${sale.id}/edit`)}
+                                    className="cursor-pointer text-blue-600"
+                                  >
+                                    <Edit className="h-4 w-4 mr-2" />
+                                    Edit Sale
+                                  </DropdownMenuItem>
+                                </>
+                              )}
+                              {/* Cancel - Show for cancellable sales */}
+                              {sale.status !== 'CANCELLED' && 
+                               sale.status !== 'REFUNDED' && 
+                               sale.paymentStatus !== 'CANCELLED' && (
+                                <DropdownMenuItem
+                                  onClick={() => {
+                                    setSaleToCancel(sale);
+                                    setShowCancelDialog(true);
+                                  }}
+                                  className="cursor-pointer text-red-600"
+                                >
+                                  <X className="h-4 w-4 mr-2" />
+                                  Cancel Sale
+                                </DropdownMenuItem>
+                              )}
+                              {/* Refund - Show for completed/refunded sales */}
+                              {(sale.status === 'COMPLETED' || sale.status === 'REFUNDED') &&
+                               sale.paymentStatus !== 'CANCELLED' && (
+                                <>
+                                  <DropdownMenuSeparator />
+                                  <DropdownMenuItem
+                                    onClick={() => handleRefund(sale)}
+                                    className="cursor-pointer text-red-600"
+                                    disabled={sale.paymentStatus === 'REFUNDED'}
+                                  >
+                                    <Undo2 className="h-4 w-4 mr-2" />
+                                    {sale.paymentStatus === 'REFUNDED' ? 'Refunded' : 'Process Refund'}
+                                  </DropdownMenuItem>
+                                </>
+                              )}
+                              {/* Create Return - Show for completed/refunded/credit sales */}
+                              {(sale.status === 'COMPLETED' || sale.status === 'REFUNDED' || sale.status === 'CREDIT' || sale.status === 'PARTIAL') && (
+                                <DropdownMenuItem
+                                  onClick={() => router.push(`/dashboard/pos/returns/create?saleId=${sale.id}`)}
+                                  className="cursor-pointer"
+                                >
+                                  <RotateCcw className="h-4 w-4 mr-2" />
+                                  Create Sale Return
+                                </DropdownMenuItem>
+                              )}
+                            </DropdownMenuContent>
+                          </DropdownMenu>
                         </div>
                       </TableCell>
                     </TableRow>
@@ -1024,7 +1077,65 @@ export default function SalesHistoryPage() {
       <Dialog open={showDetailsDialog} onOpenChange={setShowDetailsDialog}>
         <DialogContent className="max-w-6xl max-h-[90vh] overflow-hidden">
           <DialogHeader>
-            <DialogTitle>Sale Details</DialogTitle>
+            <div className="flex items-center justify-between">
+              <DialogTitle>Sale Details</DialogTitle>
+              <div className="flex items-center gap-2">
+                {/* Edit Button */}
+                {selectedSale && selectedSale.status !== 'REFUNDED' && 
+                 selectedSale.status !== 'CANCELLED' && 
+                 selectedSale.paymentStatus !== 'CANCELLED' && (
+                  <Button
+                    variant="outline"
+                    size="sm"
+                    onClick={() => {
+                      setShowDetailsDialog(false);
+                      router.push(`/dashboard/pos/sales/${selectedSale.id}/edit`);
+                    }}
+                    className="text-blue-600 hover:text-blue-700"
+                  >
+                    <Edit className="h-4 w-4 mr-2" />
+                    Edit Sale
+                  </Button>
+                )}
+                {/* Cancel Button */}
+                {selectedSale && selectedSale.status !== 'CANCELLED' && 
+                 selectedSale.status !== 'REFUNDED' && 
+                 selectedSale.paymentStatus !== 'CANCELLED' && (
+                  <Button
+                    variant="outline"
+                    size="sm"
+                    onClick={() => {
+                      setShowDetailsDialog(false);
+                      const saleForCancel: Sale = {
+                        id: selectedSale.id,
+                        saleNumber: selectedSale.saleNumber,
+                        saleDate: selectedSale.saleDate,
+                        customer: selectedSale.customer,
+                        location: selectedSale.location,
+                        creator: selectedSale.creator,
+                        saleType: selectedSale.saleType,
+                        subtotal: selectedSale.subtotal,
+                        taxAmount: selectedSale.taxAmount,
+                        discountAmount: selectedSale.discountAmount,
+                        totalAmount: selectedSale.totalAmount,
+                        amountPaid: selectedSale.amountPaid,
+                        changeGiven: 0,
+                        paymentStatus: selectedSale.paymentStatus,
+                        status: selectedSale.status,
+                        _count: { saleItems: selectedSale.saleItems.length, payments: selectedSale.payments.length },
+                        createdAt: selectedSale.saleDate,
+                      };
+                      setSaleToCancel(saleForCancel);
+                      setShowCancelDialog(true);
+                    }}
+                    className="text-red-600 hover:text-red-700"
+                  >
+                    <X className="h-4 w-4 mr-2" />
+                    Cancel Sale
+                  </Button>
+                )}
+              </div>
+            </div>
           </DialogHeader>
           {selectedSale && (
             <ScrollArea className="max-h-[70vh]">
@@ -1303,6 +1414,76 @@ export default function SalesHistoryPage() {
           isProcessing={isProcessingRefund}
         />
       )}
+
+      {/* Cancel Sale Dialog */}
+      <Dialog open={showCancelDialog} onOpenChange={setShowCancelDialog}>
+        <DialogContent>
+          <DialogHeader>
+            <DialogTitle>Cancel Sale</DialogTitle>
+            <DialogDescription>
+              Are you sure you want to cancel this sale? This action will reverse all impacts including stock, customer balance, and cash transactions.
+            </DialogDescription>
+          </DialogHeader>
+          <div className="space-y-4">
+            {saleToCancel && (
+              <div className="bg-gray-50 p-4 rounded">
+                <p className="text-sm font-medium">Sale #{saleToCancel.saleNumber}</p>
+                <p className="text-sm text-gray-600">Total: {formatCurrency(saleToCancel.totalAmount)}</p>
+              </div>
+            )}
+            <div>
+              <Label>Reason for Cancellation *</Label>
+              <Textarea
+                value={cancelReason}
+                onChange={(e) => setCancelReason(e.target.value)}
+                placeholder="e.g., Customer requested cancellation, duplicate sale..."
+                rows={3}
+                required
+              />
+            </div>
+            <div className="bg-red-50 border border-red-200 rounded p-3">
+              <p className="text-sm text-red-800">
+                <strong>Warning:</strong> This action cannot be undone. All stock will be restored, customer balance will be adjusted, and cash transactions will be reversed.
+              </p>
+            </div>
+          </div>
+          <DialogFooter>
+            <Button variant="outline" onClick={() => {
+              setShowCancelDialog(false);
+              setSaleToCancel(null);
+              setCancelReason('');
+            }}>
+              Cancel
+            </Button>
+            <Button
+              onClick={async () => {
+                if (!saleToCancel || !cancelReason.trim()) return;
+                try {
+                  await cancelSaleMutation.mutateAsync({
+                    id: saleToCancel.id,
+                    data: {
+                      reason: cancelReason,
+                      reverseStock: true,
+                      reverseCustomerBalance: true,
+                      reverseCashTransaction: true,
+                    },
+                  });
+                  setShowCancelDialog(false);
+                  setSaleToCancel(null);
+                  setCancelReason('');
+                  await loadSales();
+                } catch (error) {
+                  // Error handled by mutation hook
+                }
+              }}
+              disabled={!cancelReason.trim() || cancelSaleMutation.isPending}
+              className="bg-red-600 hover:bg-red-700"
+            >
+              {cancelSaleMutation.isPending ? 'Cancelling...' : 'Confirm Cancellation'}
+            </Button>
+          </DialogFooter>
+        </DialogContent>
+      </Dialog>
     </div>
   );
 }

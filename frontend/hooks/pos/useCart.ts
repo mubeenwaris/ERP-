@@ -6,6 +6,7 @@ export interface CartItem {
   productId?: string;
   itemType: 'PRODUCT' | 'SERVICE';
   itemName: string;
+  itemDescription?: string;
   sku?: string;
   barcode?: string;
   quantity: number;
@@ -14,6 +15,7 @@ export interface CartItem {
   itemTaxAmount: number;
   itemDiscountAmount: number;
   lineTotal: number;
+  originalItemDiscountType?: 'PERCENTAGE' | 'FIXED'; // For preserving original discount type when editing
 }
 
 export interface Discount {

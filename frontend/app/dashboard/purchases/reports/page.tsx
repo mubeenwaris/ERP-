@@ -186,7 +186,7 @@ export default function PurchaseReportsPage() {
       </div>
 
       {/* Filters */}
-      <Card className="bg-gray-800/50 border-gray-700">
+      <Card>
         <CardContent className="p-6">
           <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-5 gap-4">
             <Input
@@ -324,7 +324,7 @@ export default function PurchaseReportsPage() {
 
       <div className="grid grid-cols-1 lg:grid-cols-2 gap-6">
         {/* Top Products */}
-        <Card className="bg-gray-800/50 border-gray-700">
+        <Card>
           <CardHeader>
             <CardTitle className="text-white">Top Purchased Products</CardTitle>
             <CardDescription className="text-gray-400">
@@ -355,7 +355,7 @@ export default function PurchaseReportsPage() {
         </Card>
 
         {/* Top Suppliers */}
-        <Card className="bg-gray-800/50 border-gray-700">
+        <Card>
           <CardHeader>
             <CardTitle className="text-white">Top Suppliers</CardTitle>
             <CardDescription className="text-gray-400">
@@ -387,7 +387,7 @@ export default function PurchaseReportsPage() {
       </div>
 
       {/* Monthly Comparison Chart Placeholder */}
-      <Card className="bg-gray-800/50 border-gray-700">
+      <Card>
         <CardHeader>
           <CardTitle className="text-white">Monthly Purchase vs Return Comparison</CardTitle>
           <CardDescription className="text-gray-400">
@@ -406,7 +406,7 @@ export default function PurchaseReportsPage() {
       </Card>
 
       {/* Recent Purchase Orders */}
-      <Card className="bg-gray-800/50 border-gray-700">
+      <Card>
         <CardHeader>
           <CardTitle className="text-white">Recent Purchase Orders</CardTitle>
           <CardDescription className="text-gray-400">

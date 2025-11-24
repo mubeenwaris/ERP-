@@ -217,7 +217,7 @@ export default function PurchaseReturnsPage() {
 
       <form onSubmit={form.handleSubmit(onSubmit)} className="space-y-6">
         {/* Return Information */}
-        <Card className="bg-gray-800/50 border-gray-700">
+        <Card>
           <CardHeader>
             <CardTitle className="text-white">Return Information</CardTitle>
             <CardDescription className="text-gray-400">

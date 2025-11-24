@@ -408,6 +408,11 @@ export class CustomersService {
                 amount: true,
               },
             },
+            payments: {
+              select: {
+                amount: true,
+              },
+            },
           },
         },
       },
@@ -416,6 +421,8 @@ export class CustomersService {
 
     // Pull refunds for all these customers in one query to avoid N+1
     const customerIds = customers.map(c => c.id);
+    
+    // Get SaleRefund records (direct refunds)
     const refunds = await prisma.saleRefund.findMany({
       where: {
         originalSale: {
@@ -428,30 +435,131 @@ export class CustomersService {
       },
     });
 
+    // Get SaleReturn records (processed sale returns)
+    const saleReturns = await prisma.saleReturn.findMany({
+      where: {
+        originalSale: {
+          customerId: { in: customerIds },
+        },
+        status: 'PROCESSED', // Only include processed returns
+      },
+      select: {
+        totalAmount: true,
+        returnNumber: true,
+        originalSale: { select: { customerId: true } },
+      },
+    });
+
+    // Get all Payment records with negative amounts (refunds) for all customers' sales
+    const allSaleIdsForRefunds = customers.flatMap(c => c.sales.map(s => s.id));
+    const refundPayments = allSaleIdsForRefunds.length > 0
+      ? await prisma.payment.findMany({
+          where: {
+            saleId: { in: allSaleIdsForRefunds },
+            amount: { lt: 0 }, // Negative amounts are refunds
+          },
+          select: {
+            amount: true,
+            notes: true,
+            sale: {
+              select: {
+                customerId: true,
+              },
+            },
+          },
+        })
+      : [];
+
+    // Filter out payments that are from sale returns (to avoid double counting)
+    const saleReturnNumbers = saleReturns.map(sr => sr.returnNumber);
+    const nonReturnRefundPayments = refundPayments.filter(payment => {
+      if (!payment.notes) return true;
+      // Check if this payment is for a sale return
+      const isFromSaleReturn = saleReturnNumbers.some(returnNumber =>
+        payment.notes?.includes(returnNumber) ||
+        payment.notes?.toLowerCase().includes('sale return')
+      );
+      return !isFromSaleReturn;
+    });
+
+    // Calculate total refunds per customer (SaleRefund + SaleReturn + other negative Payment records)
     const customerIdToRefundTotal = new Map<string, number>();
     for (const r of refunds) {
       const cid = r.originalSale.customerId;
       customerIdToRefundTotal.set(cid, (customerIdToRefundTotal.get(cid) || 0) + Number(r.refundAmount));
     }
+    
+    for (const sr of saleReturns) {
+      const cid = sr.originalSale.customerId;
+      customerIdToRefundTotal.set(cid, (customerIdToRefundTotal.get(cid) || 0) + Number(sr.totalAmount));
+    }
+    
+    // Add other negative Payment records (refunds not from sale returns)
+    for (const payment of nonReturnRefundPayments) {
+      const cid = payment.sale.customerId;
+      if (cid) {
+        customerIdToRefundTotal.set(cid, (customerIdToRefundTotal.get(cid) || 0) + Math.abs(Number(payment.amount)));
+      }
+    }
+
+    // Get all Payment records for all customers' sales in one query (performance optimization)
+    const allSaleIds = customers.flatMap(c => c.sales.map(s => s.id));
+    const allPayments = allSaleIds.length > 0
+      ? await prisma.payment.findMany({
+          where: {
+            saleId: { in: allSaleIds },
+            amount: { gte: 0 }, // Only positive payments, exclude negative refunds
+          },
+          select: {
+            amount: true,
+            saleId: true,
+          },
+        })
+      : [];
+    
+    // Group payments by saleId for quick lookup
+    const paymentsBySaleId = new Map<string, number>();
+    allPayments.forEach(payment => {
+      const current = paymentsBySaleId.get(payment.saleId) || 0;
+      paymentsBySaleId.set(payment.saleId, current + Number(payment.amount));
+    });
 
     return customers.map(customer => {
-      // Mirror detailed ledger calculation:
-      // - Sum sales totalAmount (all statuses) to match transaction list
-      // - Compute totalPaid via hybrid approach
-      // - Subtract refunds
-
+      // Calculate totals for display - using same method as detailed ledger
       const totalSales = customer.sales.reduce((sum, sale) => sum + Number(sale.totalAmount), 0);
 
-      const totalPaidFromPayments = customer.sales.reduce((sum, sale) => {
-        return sum + sale.customerPayments.reduce((paymentSum, payment) => {
-          return paymentSum + Number(payment.amount);
+      // Calculate totalPaid exactly like the detailed ledger does:
+      // The detailed ledger sums all PAYMENT type transactions, which includes:
+      // 1. CustomerPayment records (mapped to PAYMENT transactions)
+      // 2. Virtual payment transactions (for uncovered amountPaid)
+      // Note: Payment table records are already included in CustomerPayment, so we don't double count
+      
+      // Calculate totalPaid exactly like the detailed ledger does:
+      // The detailed ledger sums all PAYMENT transactions, which includes:
+      // 1. CustomerPayment records (mapped to PAYMENT transactions)
+      // 2. Virtual payment transactions (for uncovered amountPaid > 0)
+      // This matches the detailed ledger's calculatedTotalPaid (line 366-368)
+      let totalPaid = 0;
+      customer.sales.forEach(sale => {
+        // Sum CustomerPayment records for this sale
+        const customerPaymentsSum = sale.customerPayments.reduce((sum, payment) => {
+          return sum + Number(payment.amount);
         }, 0);
-      }, 0);
-
-      const totalAmountPaid = customer.sales.reduce((sum, sale) => sum + Number(sale.amountPaid), 0);
-      const totalPaid = Math.max(totalPaidFromPayments, totalAmountPaid);
+        
+        // Calculate virtual payment (uncovered amountPaid)
+        // This matches the detailed ledger's virtualPaymentTransactions logic (lines 246-267)
+        const coveredAmount = customerPaymentsSum;
+        const uncoveredAmount = Number(sale.amountPaid) - coveredAmount;
+        
+        // Add CustomerPayments + virtual payment (only if uncoveredAmount > 0)
+        // This ensures we count all payments exactly as the detailed ledger does
+        totalPaid += customerPaymentsSum + Math.max(0, uncoveredAmount);
+      });
 
       const totalRefunds = customerIdToRefundTotal.get(customer.id) || 0;
+      
+      // Calculate balance using the same formula as detailed ledger to ensure consistency
+      // This matches: openingImpact + totalSales - totalPaid - totalRefunds
       const openingAmount = customer.openingBalanceAmount ? Number(customer.openingBalanceAmount) : 0;
       const openingImpact =
         customer.openingBalanceType === OpeningBalanceType.RECEIVABLE
@@ -459,6 +567,8 @@ export class CustomersService {
           : customer.openingBalanceType === OpeningBalanceType.PAYABLE
           ? -openingAmount
           : 0;
+      
+      // Calculate balance the same way as detailed ledger
       const currentBalance = openingImpact + totalSales - totalPaid - totalRefunds;
 
       const lastTransactionDate = customer.sales.length > 0 

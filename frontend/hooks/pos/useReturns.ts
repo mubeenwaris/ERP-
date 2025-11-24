@@ -217,10 +217,29 @@ export const useProcessSaleReturn = () => {
       const response = await apiClient.put(`/pos/returns/${id}/process`, data)
       return response.data
     },
-    onSuccess: (_, { id }) => {
+    onSuccess: (response, { id }) => {
       queryClient.invalidateQueries({ queryKey: ['sale-returns'] })
       queryClient.invalidateQueries({ queryKey: ['sale-return', id] })
-      toast.success('Sale return processed')
+      // Invalidate credit sales to refresh outstanding balances (Issue 1 Fix)
+      queryClient.invalidateQueries({ queryKey: ['pos', 'credit-sales'] })
+      queryClient.invalidateQueries({ queryKey: ['pos', 'sales'] })
+      // Invalidate the specific sale if originalSaleId is available
+      if (response?.originalSaleId) {
+        queryClient.invalidateQueries({ queryKey: ['pos', 'sales', response.originalSaleId] })
+      }
+      
+      // Show warnings if any products were skipped (Issue 2 Fix)
+      if (response?.warnings && Array.isArray(response.warnings) && response.warnings.length > 0) {
+        response.warnings.forEach((warning: string) => {
+          toast(warning, { 
+            icon: '⚠️', 
+            duration: 6000,
+            style: { background: '#fef3c7', color: '#92400e' }
+          })
+        })
+      }
+      
+      toast.success('Sale return processed successfully')
     },
     onError: (error: any) => {
       const message = error.response?.data?.message || 'Failed to process sale return'

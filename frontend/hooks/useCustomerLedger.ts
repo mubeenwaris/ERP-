@@ -20,6 +20,8 @@ export const useCustomerLedger = (customerId: string, params?: { startDate?: str
     retry: 1,
     staleTime: 0, // Always consider data stale to ensure fresh data on page visit
     refetchOnMount: 'always', // Always refetch when component mounts
+    refetchOnWindowFocus: true, // Refetch when window regains focus
+    refetchOnReconnect: true, // Refetch when network reconnects
   });
 };
 

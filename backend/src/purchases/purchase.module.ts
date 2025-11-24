@@ -9,9 +9,11 @@ import { StockTransactionsModule } from '../stock-transactions/stock-transaction
 import { AuditModule } from '../audit/audit.module';
 import { UsersModule } from '../users/users.module';
 import { CashInHandModule } from '../cash-in-hand/cash-in-hand.module';
+import { MasterPrismaModule } from '../master-prisma/master-prisma.module';
+import { InvoiceSettingsModule } from '../invoice-settings/invoice-settings.module';
 
 @Module({
-  imports: [StockTransactionsModule, AuditModule, UsersModule, CashInHandModule],
+  imports: [StockTransactionsModule, AuditModule, UsersModule, CashInHandModule, MasterPrismaModule, InvoiceSettingsModule],
   // Register specific route controllers BEFORE parameterized route controllers
   // This ensures routes like /purchases/reports are matched before /purchases/:id
   controllers: [PurchaseReportsController, PurchaseSummaryController, PurchaseController],

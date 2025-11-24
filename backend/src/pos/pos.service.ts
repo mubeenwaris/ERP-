@@ -1,4 +1,4 @@
-import { Injectable, NotFoundException, BadRequestException, ForbiddenException } from '@nestjs/common';
+import { Injectable, NotFoundException, BadRequestException, ForbiddenException, Logger } from '@nestjs/common';
 import { Prisma, PrismaClient, SaleReturnStatus, RefundStatus } from '@prisma/client';
 import { StockTransactionsService } from '../stock-transactions/stock-transactions.service';
 import { AuditService } from '../audit/audit.service';
@@ -8,9 +8,11 @@ import { AddPaymentDto } from './dto/add-payment.dto';
 import { RefundSaleDto } from './dto/refund-sale.dto';
 import { SaleFiltersDto } from './dto/sale-filters.dto';
 import { UpdateSaleStatusDto } from './dto/update-sale-status.dto';
+import { UpdateSaleDto } from './dto/update-sale.dto';
+import { CancelSaleDto } from './dto/cancel-sale.dto';
 import { HoldInvoiceDto } from './dto/hold-invoice.dto';
 import { createPaginatedResponse } from '../common/utils/pagination.helper';
-import { SaleStatus, PaymentStatus, SaleType, ItemType, DiscountType, PaymentMethod } from '@prisma/client';
+import { SaleStatus, PaymentStatus, SaleType, ItemType, DiscountType, PaymentMethod, CashTransactionType } from '@prisma/client';
 import PDFDocument from 'pdfkit';
 import {
   CreateSaleReturnDto,
@@ -24,6 +26,8 @@ const DEFAULT_TRANSACTION_TIMEOUT_MS = 20000;
 
 @Injectable()
 export class PosService {
+  private readonly logger = new Logger(PosService.name);
+
   constructor(
     private stockTransactionsService: StockTransactionsService,
     private auditService: AuditService,
@@ -345,42 +349,38 @@ export class PosService {
 
         // Create cash transactions for cash payments
         if (payments && payments.length > 0 && result.actualAmountPaid > 0) {
-          try {
-            // Filter cash payments
-            const cashPayments = payments.filter(p => p.paymentMethod === PaymentMethod.CASH);
+          // Filter cash payments
+          const cashPayments = payments.filter(p => p.paymentMethod === PaymentMethod.CASH);
+          
+          if (cashPayments.length > 0) {
+            // Calculate total cash paid (proportional to actual amount paid)
+            const totalCashPaid = cashPayments.reduce((sum, p) => sum + Number(p.amount), 0);
+            const totalPaid = payments.reduce((sum, p) => sum + Number(p.amount), 0);
             
-            if (cashPayments.length > 0) {
-              // Calculate total cash paid (proportional to actual amount paid)
-              const totalCashPaid = cashPayments.reduce((sum, p) => sum + Number(p.amount), 0);
-              const totalPaid = payments.reduce((sum, p) => sum + Number(p.amount), 0);
-              
-              // Calculate cash portion of actual amount paid (proportionally)
-              // This handles cases where there are multiple payment methods
-              const cashPortion = totalPaid > 0 
-                ? (totalCashPaid / totalPaid) * result.actualAmountPaid 
-                : result.actualAmountPaid;
-              
-              // Create a single cash transaction for the cash portion of the sale
-              // Only record actual amount paid (not change given)
-              if (cashPortion > 0) {
-                await this.cashInHandService.createTransaction(
-                  tenantClient,
-                  {
-                    locationId: saleData.locationId,
-                    type: 'CASH_SALE',
-                    amount: cashPortion,
-                    description: `Cash sale - ${result.sale.saleNumber}`,
-                    reference: result.sale.saleNumber,
-                    referenceType: 'SALE',
-                    transactionDate: new Date().toISOString(),
-                  },
-                  userId,
-                );
-              }
+            // Calculate cash portion of actual amount paid (proportionally)
+            // This handles cases where there are multiple payment methods
+            const cashPortion = totalPaid > 0 
+              ? (totalCashPaid / totalPaid) * result.actualAmountPaid 
+              : result.actualAmountPaid;
+            
+            // Create a single cash transaction for the cash portion of the sale
+            // Only record actual amount paid (not change given)
+            if (cashPortion > 0) {
+              await this.recordCashTransactionSafe(
+                tenantClient,
+                {
+                  locationId: saleData.locationId,
+                  type: 'CASH_SALE',
+                  amount: cashPortion,
+                  description: `Cash sale - ${result.sale.saleNumber}`,
+                  reference: result.sale.saleNumber,
+                  referenceType: 'SALE',
+                  transactionDate: new Date().toISOString(),
+                },
+                userId,
+                { module: 'POS.createSale', reference: result.sale.saleNumber },
+              );
             }
-          } catch (cashError) {
-            console.error('Error creating cash transaction:', cashError);
-            // Don't fail the sale if cash transaction creation fails
           }
         }
 
@@ -453,7 +453,7 @@ export class PosService {
     
     if (filterParams.paymentStatus) where.paymentStatus = filterParams.paymentStatus;
     if (filterParams.saleType) where.saleType = filterParams.saleType;
-    if (filterParams.saleNumber) where.saleNumber = { contains: filterParams.saleNumber };
+    if (filterParams.saleNumber) where.saleNumber = { contains: filterParams.saleNumber, mode: 'insensitive' };
 
     const [sales, total] = await Promise.all([
       prisma.sale.findMany({
@@ -506,7 +506,7 @@ export class PosService {
     if (filters.status) where.status = filters.status;
     if (filters.paymentStatus) where.paymentStatus = filters.paymentStatus;
     if (filters.saleType) where.saleType = filters.saleType;
-    if (filters.saleNumber) where.saleNumber = { contains: filters.saleNumber };
+    if (filters.saleNumber) where.saleNumber = { contains: filters.saleNumber, mode: 'insensitive' };
 
     // Get aggregated statistics
     const [totalSales, totalAmount, pendingPayments] = await Promise.all([
@@ -570,6 +570,13 @@ export class PosService {
     const prisma = this.getPrisma(tenantClient);
     const sale = await this.getSaleById(tenantClient, id);
 
+    // Prevent misuse of this endpoint for cancellation - use cancelSale instead
+    if (updateSaleStatusDto.status === SaleStatus.CANCELLED) {
+      throw new BadRequestException(
+        'Use POST /pos/sales/:id/cancel to cancel a sale. This ensures stock, payments, customer balance, and cash in hand are all reversed correctly.',
+      );
+    }
+
     // Validate status transitions
     this.validateStatusTransition(sale.status, updateSaleStatusDto.status);
 
@@ -611,6 +618,1173 @@ export class PosService {
       return updatedSale;
     });
   }
+
+  // ==================== EDIT SALE METHODS ====================
+
+  /**
+   * Validate if a sale can be edited
+   */
+  private async validateSaleCanBeEdited(
+    prisma: PrismaClient | Prisma.TransactionClient,
+    sale: any,
+  ): Promise<void> {
+    if (!sale) {
+      throw new NotFoundException('Sale not found');
+    }
+
+    if (sale.status === SaleStatus.REFUNDED) {
+      throw new BadRequestException('Cannot edit a refunded sale');
+    }
+
+    if (sale.status === SaleStatus.CANCELLED) {
+      throw new BadRequestException('Cannot edit a cancelled sale');
+    }
+
+    // Check for active returns (PENDING, APPROVED, or PROCESSED)
+    // According to plan: "Sales with processed returns" cannot be edited
+    // We also check for active returns (PENDING, APPROVED) as they may affect stock
+    const activeReturns = await prisma.saleReturn.findMany({
+      where: {
+        originalSaleId: sale.id,
+        status: {
+          notIn: [SaleReturnStatus.CANCELLED, SaleReturnStatus.REJECTED],
+        },
+      },
+    });
+    if (activeReturns.length > 0) {
+      const processedCount = activeReturns.filter(r => r.status === SaleReturnStatus.PROCESSED).length;
+      if (processedCount > 0) {
+        throw new BadRequestException('Cannot edit sale with processed returns');
+      }
+      // For PENDING/APPROVED returns, we could allow editing but it's safer to prevent it
+      // as it may cause inconsistencies
+      throw new BadRequestException('Cannot edit sale with active returns');
+    }
+
+    // Check for processed refunds
+    // Since SaleRefund model doesn't have a status field, 
+    // we check if any refunds exist (existence means they've been processed)
+    const processedRefunds = await prisma.saleRefund.findMany({
+      where: {
+        originalSaleId: sale.id,
+      },
+    });
+    if (processedRefunds.length > 0) {
+      throw new BadRequestException('Cannot edit sale with processed refunds');
+    }
+  }
+
+  /**
+   * Validate if a sale can be cancelled
+   */
+  private async validateSaleCanBeCancelled(
+    prisma: PrismaClient | Prisma.TransactionClient,
+    sale: any,
+  ): Promise<void> {
+    if (!sale) {
+      throw new NotFoundException('Sale not found');
+    }
+
+    if (sale.status === SaleStatus.CANCELLED) {
+      throw new BadRequestException('Sale is already cancelled');
+    }
+
+    if (sale.status === SaleStatus.REFUNDED) {
+      throw new BadRequestException('Cannot cancel a refunded sale');
+    }
+
+    // Check for processed returns
+    const processedReturns = await prisma.saleReturn.findMany({
+      where: {
+        originalSaleId: sale.id,
+        status: SaleReturnStatus.PROCESSED,
+      },
+    });
+    if (processedReturns.length > 0) {
+      throw new BadRequestException('Cannot cancel sale with processed returns');
+    }
+  }
+
+  /**
+   * Calculate stock difference between old and new items
+   */
+  private calculateStockDifference(
+    oldItems: any[],
+    newItems: CreateSaleDto['items'],
+    locationId: string,
+  ): {
+    itemsToRestore: Array<{ productId: string; quantity: number }>;
+    itemsToDeduct: Array<{ productId: string; quantity: number }>;
+    itemsUnchanged: Array<{ productId: string; quantity: number }>;
+  } {
+    const itemsToRestore: Array<{ productId: string; quantity: number }> = [];
+    const itemsToDeduct: Array<{ productId: string; quantity: number }> = [];
+    const itemsUnchanged: Array<{ productId: string; quantity: number }> = [];
+
+    // Create maps for old and new items by productId
+    const oldItemsMap = new Map<string, number>();
+    oldItems
+      .filter((item) => item.itemType === ItemType.PRODUCT && item.productId)
+      .forEach((item) => {
+        const productId = item.productId!;
+        const quantity = Number(item.quantity);
+        oldItemsMap.set(productId, (oldItemsMap.get(productId) || 0) + quantity);
+      });
+
+    const newItemsMap = new Map<string, number>();
+    newItems
+      ?.filter((item) => item.itemType === ItemType.PRODUCT && item.productId)
+      .forEach((item) => {
+        const productId = item.productId!;
+        const quantity = Number(item.quantity);
+        newItemsMap.set(productId, (newItemsMap.get(productId) || 0) + quantity);
+      });
+
+    // Calculate differences
+    const allProductIds = new Set([...oldItemsMap.keys(), ...newItemsMap.keys()]);
+
+    for (const productId of allProductIds) {
+      const oldQty = oldItemsMap.get(productId) || 0;
+      const newQty = newItemsMap.get(productId) || 0;
+      const diff = newQty - oldQty;
+
+      if (diff > 0) {
+        // Need to deduct more stock
+        itemsToDeduct.push({ productId, quantity: diff });
+      } else if (diff < 0) {
+        // Need to restore stock
+        itemsToRestore.push({ productId, quantity: Math.abs(diff) });
+      } else if (oldQty > 0 && newQty > 0) {
+        // Quantity unchanged
+        itemsUnchanged.push({ productId, quantity: oldQty });
+      }
+    }
+
+    return { itemsToRestore, itemsToDeduct, itemsUnchanged };
+  }
+
+  /**
+   * Validate stock availability for items to deduct
+   * Enhanced validation according to Phase 3 requirements:
+   * 1. Check products exist and are active
+   * 2. Validate stock availability
+   * 3. Handle new products (validate product exists and is active)
+   * 4. Validate location exists
+   * 5. Validate quantity is positive
+   */
+  /**
+   * Validate stock availability for items to deduct
+   * Performance optimized: Uses batch queries instead of individual queries
+   */
+  private async validateStockAvailability(
+    prisma: PrismaClient | Prisma.TransactionClient,
+    itemsToDeduct: Array<{ productId: string; quantity: number }>,
+    locationId: string,
+  ): Promise<void> {
+    if (itemsToDeduct.length === 0) {
+      return; // No items to validate
+    }
+
+    // Validate location exists (single query)
+    const location = await prisma.location.findUnique({
+      where: { id: locationId },
+      select: { id: true, name: true },
+    });
+
+    if (!location) {
+      throw new NotFoundException(`Location with ID ${locationId} not found`);
+    }
+
+    // Performance optimization: Batch fetch all products in one query
+    const uniqueProductIds = Array.from(new Set(itemsToDeduct.map(item => item.productId)));
+    const products = await prisma.product.findMany({
+      where: { id: { in: uniqueProductIds } },
+      select: { id: true, name: true, isActive: true },
+    });
+
+    // Create product map for O(1) lookup
+    const productMap = new Map(products.map(p => [p.id, p]));
+
+    // Performance optimization: Batch fetch all stock balances in one query
+    const stockBalances = await prisma.stockBalance.findMany({
+      where: {
+        productId: { in: uniqueProductIds },
+        locationId: locationId,
+      },
+      select: { productId: true, quantity: true },
+    });
+
+    // Create stock balance map for O(1) lookup
+    const stockBalanceMap = new Map(
+      stockBalances.map(sb => [`${sb.productId}_${locationId}`, sb])
+    );
+
+    // Validate each item
+    const errors: string[] = [];
+    for (const item of itemsToDeduct) {
+      const product = productMap.get(item.productId);
+
+      if (!product) {
+        errors.push(`Product with ID ${item.productId} not found`);
+        continue;
+      }
+
+      if (!product.isActive) {
+        errors.push(`Product "${product.name}" is not active and cannot be added to sale`);
+        continue;
+      }
+
+      // Validate quantity is positive
+      if (item.quantity <= 0) {
+        errors.push(`Invalid quantity for product "${product.name}". Quantity must be greater than 0`);
+        continue;
+      }
+
+      // Check stock availability
+      const stockBalance = stockBalanceMap.get(`${item.productId}_${locationId}`);
+      const availableStock = Number(stockBalance?.quantity || 0);
+      
+      if (availableStock < item.quantity) {
+        errors.push(
+          `Insufficient stock for product "${product.name}". Available: ${availableStock}, Required: ${item.quantity}`,
+        );
+      }
+    }
+
+    // Throw all errors at once for better user experience
+    if (errors.length > 0) {
+      throw new BadRequestException(
+        `Stock validation failed:\n${errors.join('\n')}`
+      );
+    }
+  }
+
+  /**
+   * Calculate customer balance change between old and new sale
+   */
+  private calculateCustomerBalanceChange(oldSale: any, newSale: any): {
+    balanceChange: number;
+    totalPurchasesChange: number;
+  } {
+    const oldTotalAmount = Number(oldSale.totalAmount || 0);
+    const oldAmountPaid = Number(oldSale.amountPaid || 0);
+    const oldImpact = oldTotalAmount - oldAmountPaid;
+
+    const newTotalAmount = Number(newSale.totalAmount || 0);
+    const newAmountPaid = Number(newSale.amountPaid || 0);
+    const newImpact = newTotalAmount - newAmountPaid;
+
+    const balanceChange = newImpact - oldImpact;
+    const totalPurchasesChange = newTotalAmount - oldTotalAmount;
+
+    return { balanceChange, totalPurchasesChange };
+  }
+
+  /**
+   * Handle cash transaction updates when sale is edited
+   */
+  private async handleCashTransactionUpdate(
+    tenantClient: PrismaClient,
+    oldSale: any,
+    newSale: any,
+    locationId: string,
+    userId: string,
+  ): Promise<void> {
+    // Find existing cash transaction for the old sale
+    const existingCashTransactions = await tenantClient.cashTransaction.findMany({
+      where: {
+        reference: oldSale.saleNumber,
+        referenceType: 'SALE',
+        type: CashTransactionType.CASH_SALE,
+      },
+    });
+
+    const oldCashAmount = existingCashTransactions.reduce(
+      (sum, txn) => sum + Number(txn.amount),
+      0,
+    );
+
+    // Calculate new cash amount from new payments
+    const newCashPayments = newSale.payments?.filter(
+      (p: any) => p.paymentMethod === PaymentMethod.CASH,
+    ) || [];
+    const newCashAmount = newCashPayments.reduce(
+      (sum: number, p: any) => sum + Number(p.amount || 0),
+      0,
+    );
+
+    // Cap new cash amount at total amount (change doesn't count)
+    const cappedNewCashAmount = Math.min(newCashAmount, Number(newSale.totalAmount || 0));
+
+    // Handle different scenarios
+    if (oldCashAmount > 0 && cappedNewCashAmount === 0) {
+      // Old had cash but new doesn't → reverse all cash transactions
+      for (const txn of existingCashTransactions) {
+        await this.recordCashTransactionSafe(
+          tenantClient,
+          {
+            locationId,
+            type: CashTransactionType.PAYMENT_OUT,
+            amount: Number(txn.amount),
+            description: `Reversal: ${txn.description || `Cash sale - ${oldSale.saleNumber}`}`,
+            reference: `${oldSale.saleNumber}-REV`,
+            referenceType: 'SALE',
+            transactionDate: new Date().toISOString(),
+          },
+          userId,
+          { module: 'POS.handleCashTransactionUpdate', reference: oldSale.saleNumber },
+        );
+      }
+    } else if (oldCashAmount === 0 && cappedNewCashAmount > 0) {
+      // Old didn't have cash but new does → create cash transaction
+      await this.recordCashTransactionSafe(
+        tenantClient,
+        {
+          locationId,
+          type: CashTransactionType.CASH_SALE,
+          amount: cappedNewCashAmount,
+          description: `Cash sale - ${oldSale.saleNumber}`,
+          reference: oldSale.saleNumber,
+          referenceType: 'SALE',
+          transactionDate: new Date().toISOString(),
+        },
+        userId,
+        { module: 'POS.handleCashTransactionUpdate', reference: oldSale.saleNumber },
+      );
+    } else if (oldCashAmount > 0 && cappedNewCashAmount > 0) {
+      // Both have cash
+      const difference = cappedNewCashAmount - oldCashAmount;
+      if (Math.abs(difference) > 0.01) {
+        // Amounts differ → create adjustment transaction
+        if (difference > 0) {
+          // New amount is higher → add difference
+          await this.recordCashTransactionSafe(
+            tenantClient,
+            {
+              locationId,
+              type: CashTransactionType.CASH_SALE,
+              amount: difference,
+              description: `Cash sale adjustment - ${oldSale.saleNumber}`,
+              reference: oldSale.saleNumber,
+              referenceType: 'SALE',
+              transactionDate: new Date().toISOString(),
+            },
+            userId,
+            { module: 'POS.handleCashTransactionUpdate', reference: oldSale.saleNumber },
+          );
+        } else {
+          // New amount is lower → reverse difference
+          await this.recordCashTransactionSafe(
+            tenantClient,
+            {
+              locationId,
+              type: CashTransactionType.PAYMENT_OUT,
+              amount: Math.abs(difference),
+              description: `Cash sale adjustment - ${oldSale.saleNumber}`,
+              reference: `${oldSale.saleNumber}-ADJ`,
+              referenceType: 'SALE',
+              transactionDate: new Date().toISOString(),
+            },
+            userId,
+            { module: 'POS.handleCashTransactionUpdate', reference: oldSale.saleNumber },
+          );
+        }
+      }
+      // If amounts are the same (within 1 cent), no change needed
+    }
+  }
+
+  /**
+   * Reverse all impacts of a sale (complete rollback)
+   */
+  private async reverseSaleImpacts(
+    tenantClient: PrismaClient,
+    sale: any,
+    userId: string,
+    tx: Prisma.TransactionClient,
+    options: {
+      reverseStock?: boolean;
+      reverseCustomerBalance?: boolean;
+      reverseCashTransaction?: boolean;
+    } = {},
+  ): Promise<void> {
+    const {
+      reverseStock = true,
+      reverseCustomerBalance = true,
+      reverseCashTransaction = true,
+    } = options;
+
+    // 1. Reverse stock transactions
+    if (reverseStock && sale.saleItems && sale.saleItems.length > 0) {
+      const productItems = sale.saleItems.filter(
+        (item: any) => item.itemType === ItemType.PRODUCT && item.productId,
+      );
+
+      for (const item of productItems) {
+        await this.stockTransactionsService.create(
+          tenantClient,
+          {
+            productId: item.productId,
+            toLocationId: sale.locationId,
+            type: 'RECEIPT',
+            quantity: Number(item.quantity),
+            referenceNo: `CANCEL-${sale.saleNumber}`,
+            remarks: `Stock return for cancellation - Sale ${sale.saleNumber}`,
+            saleId: sale.id,
+          },
+          userId,
+          tx,
+        );
+      }
+    }
+
+    // 2. Reverse customer balance
+    if (reverseCustomerBalance && sale.customerId) {
+      const totalAmount = Number(sale.totalAmount || 0);
+      const amountPaid = Number(sale.amountPaid || 0);
+      const balanceImpact = totalAmount - amountPaid;
+
+      // Always decrement totalPurchases (even if balanceImpact is 0)
+      // because the sale was counted in totalPurchases
+      if (balanceImpact !== 0) {
+        await tx.customer.update({
+          where: { id: sale.customerId },
+          data: {
+            balance: { decrement: balanceImpact },
+            totalPurchases: { decrement: totalAmount },
+          },
+        });
+      } else {
+        // Still decrement totalPurchases even if balance impact is 0
+        await tx.customer.update({
+          where: { id: sale.customerId },
+          data: {
+            totalPurchases: { decrement: totalAmount },
+          },
+        });
+      }
+    }
+
+    // 3. Delete CustomerPayment records
+    if (sale.customerId) {
+      await tx.customerPayment.deleteMany({
+        where: { saleId: sale.id },
+      });
+    }
+
+    // 4. Delete Payment records
+    await tx.payment.deleteMany({
+      where: { saleId: sale.id },
+    });
+
+    // 5. Reverse cash transactions (outside transaction to avoid timeout)
+    if (reverseCashTransaction) {
+      // This will be handled after transaction commits
+    }
+  }
+
+  /**
+   * Safely record a cash transaction without breaking the primary flow.
+   * If Cash in Hand logging fails, we log and create an audit entry so it can be reconciled later.
+   */
+  private async recordCashTransactionSafe(
+    tenantClient: PrismaClient,
+    dto: any,
+    userId: string,
+    context: { module: string; reference: string },
+  ): Promise<void> {
+    try {
+      await this.cashInHandService.createTransaction(tenantClient, dto, userId);
+    } catch (error: any) {
+      this.logger.error(
+        `Cash transaction failed in ${context.module} for ${context.reference}: ${error?.message}`,
+      );
+
+      try {
+        await this.auditService.log(
+          tenantClient,
+          userId,
+          'CashTransactionPending',
+          context.reference,
+          'CREATE',
+          null,
+          {
+            dto,
+            error: error?.message ?? String(error),
+          },
+        );
+      } catch (auditError: any) {
+        this.logger.error(
+          `Failed to log pending cash transaction for ${context.reference}: ${auditError?.message}`,
+        );
+      }
+    }
+  }
+
+  /**
+   * Update an existing sale
+   */
+  async updateSale(
+    tenantClient: PrismaClient,
+    saleId: string,
+    updateDto: UpdateSaleDto,
+    userId: string,
+  ) {
+    const prisma = this.getPrisma(tenantClient);
+
+    // STEP 1: VALIDATION PHASE
+    // Fetch existing sale with all relations
+    const existingSale = await this.getSaleById(tenantClient, saleId);
+
+    if (!existingSale) {
+      throw new NotFoundException(`Sale with ID ${saleId} not found`);
+    }
+
+    // Validate sale can be edited
+    await this.validateSaleCanBeEdited(prisma, existingSale);
+
+    // Validate new data
+    const locationId = updateDto.locationId || existingSale.locationId;
+    if (updateDto.locationId && updateDto.locationId !== existingSale.locationId) {
+      const location = await prisma.location.findUnique({
+        where: { id: updateDto.locationId },
+      });
+      if (!location) {
+        throw new NotFoundException('Location not found');
+      }
+    }
+
+    if (updateDto.customerId && updateDto.customerId !== existingSale.customerId) {
+      if (updateDto.customerId) {
+        const customer = await prisma.customer.findUnique({
+          where: { id: updateDto.customerId },
+        });
+        if (!customer) {
+          throw new NotFoundException('Customer not found');
+        }
+      }
+    }
+
+    // Use new items or keep old items
+    const newItems = updateDto.items || existingSale.saleItems.map((item: any) => ({
+      productId: item.productId,
+      itemType: item.itemType,
+      itemName: item.itemName,
+      itemDescription: item.itemDescription,
+      sku: item.sku,
+      barcode: item.barcode,
+      quantity: Number(item.quantity),
+      unitPrice: Number(item.unitPrice),
+      costPrice: Number(item.costPrice || 0),
+      itemTaxRate: Number(item.itemTaxRate || 0),
+      itemDiscountType: item.itemDiscountType,
+      itemDiscountRate: Number(item.itemDiscountRate || 0),
+      notes: item.notes,
+    }));
+
+    // Validate new products exist and are active (before calculating stock differences)
+    // This is part of Phase 3: Stock validation - validate new products
+    if (!updateDto.skipStockValidation && newItems.length > 0) {
+      const productIds = newItems
+        .filter((item) => item.itemType === ItemType.PRODUCT && item.productId)
+        .map((item) => item.productId!);
+      
+      if (productIds.length > 0) {
+        const uniqueProductIds = Array.from(new Set(productIds));
+        const products = await prisma.product.findMany({
+          where: { id: { in: uniqueProductIds } },
+          select: { id: true, name: true, isActive: true },
+        });
+
+        // Check all products exist
+        const foundProductIds = new Set(products.map(p => p.id));
+        const missingProducts = uniqueProductIds.filter(id => !foundProductIds.has(id));
+        if (missingProducts.length > 0) {
+          throw new NotFoundException(`Products not found: ${missingProducts.join(', ')}`);
+        }
+
+        // Check all products are active
+        const inactiveProducts = products.filter(p => !p.isActive);
+        if (inactiveProducts.length > 0) {
+          throw new BadRequestException(
+            `Inactive products cannot be added to sale: ${inactiveProducts.map(p => p.name).join(', ')}`,
+          );
+        }
+      }
+    }
+
+    // Calculate stock differences
+    const stockDiff = this.calculateStockDifference(existingSale.saleItems, newItems, locationId);
+
+    // Validate stock availability (if not skipped)
+    // This will validate both increased quantities and new products
+    // Validation happens inside transaction for consistency
+    if (!updateDto.skipStockValidation && stockDiff.itemsToDeduct.length > 0) {
+      // This validation will happen inside the transaction
+    }
+
+    // STEP 2: STORE OLD VALUES (for rollback and audit)
+    const oldSaleSnapshot = JSON.parse(JSON.stringify(existingSale));
+    const oldItems = existingSale.saleItems;
+    const oldPayments = existingSale.payments || [];
+    const oldCustomerBalance = existingSale.customer
+      ? Number(existingSale.customer.balance || 0)
+      : null;
+    const oldTotalAmount = Number(existingSale.totalAmount || 0);
+    const oldAmountPaid = Number(existingSale.amountPaid || 0);
+
+    // STEP 3: START TRANSACTION
+    return tenantClient.$transaction(
+      async (tx) => {
+        // Validate stock availability inside transaction
+        if (!updateDto.skipStockValidation && stockDiff.itemsToDeduct.length > 0) {
+          await this.validateStockAvailability(tx, stockDiff.itemsToDeduct, locationId);
+        }
+
+        // STEP 4: REVERSE OLD IMPACTS
+        // Reverse stock transactions (for old items)
+        const oldProductItems = oldItems.filter(
+          (item: any) => item.itemType === ItemType.PRODUCT && item.productId,
+        );
+        for (const item of oldProductItems) {
+          await this.stockTransactionsService.create(
+            tenantClient,
+            {
+              productId: item.productId!,
+              toLocationId: locationId,
+              type: 'RECEIPT',
+              quantity: Number(item.quantity),
+              referenceNo: `EDIT-REV-${existingSale.saleNumber}`,
+              remarks: `Stock return for edit - Sale ${existingSale.saleNumber}`,
+              saleId: existingSale.id,
+            },
+            userId,
+            tx,
+          );
+        }
+
+        // Reverse customer balance
+        if (existingSale.customerId) {
+          const oldBalanceImpact = oldTotalAmount - oldAmountPaid;
+          // Always decrement totalPurchases (even if balanceImpact is 0)
+          // because the sale was counted in totalPurchases
+          if (oldBalanceImpact !== 0) {
+            await tx.customer.update({
+              where: { id: existingSale.customerId },
+              data: {
+                balance: { decrement: oldBalanceImpact },
+                totalPurchases: { decrement: oldTotalAmount },
+              },
+            });
+          } else {
+            // Still decrement totalPurchases even if balance impact is 0
+            await tx.customer.update({
+              where: { id: existingSale.customerId },
+              data: {
+                totalPurchases: { decrement: oldTotalAmount },
+              },
+            });
+          }
+        }
+
+        // Delete old CustomerPayment records
+        if (existingSale.customerId) {
+          await tx.customerPayment.deleteMany({
+            where: { saleId: existingSale.id },
+          });
+        }
+
+        // Delete old Payment records
+        await tx.payment.deleteMany({
+          where: { saleId: existingSale.id },
+        });
+
+        // Delete old SaleItem records
+        await tx.saleItem.deleteMany({
+          where: { saleId: existingSale.id },
+        });
+
+        // STEP 5: APPLY NEW VALUES
+        // Recalculate totals
+        const taxRate = updateDto.taxRate !== undefined ? Number(updateDto.taxRate) : Number(existingSale.taxAmount || 0) / Number(existingSale.subtotal || 1) * 100 || 0;
+        const calculations = this.calculateTotals(
+          newItems,
+          taxRate,
+          updateDto.discountType || existingSale.discountType,
+          updateDto.discountValue !== undefined ? Number(updateDto.discountValue) : Number(existingSale.discountRate || 0),
+        );
+
+        // Use frontend total if provided, otherwise use calculated
+        const finalTotalAmount = updateDto.totalAmount !== undefined
+          ? Number(updateDto.totalAmount)
+          : calculations.totalAmount;
+        const finalTaxAmount = calculations.taxAmount;
+
+        // Create new sale items
+        const productCostMap = new Map<string, number>();
+        const productIds = Array.from(
+          new Set(
+            newItems
+              .map((item) => item.productId)
+              .filter((productId): productId is string => typeof productId === 'string' && productId.length > 0),
+          ),
+        );
+
+        if (productIds.length > 0) {
+          const productCosts = await tx.product.findMany({
+            where: { id: { in: productIds } },
+            select: { id: true, costPrice: true },
+          });
+
+          productCosts.forEach((product) => {
+            productCostMap.set(product.id, Number(product.costPrice || 0));
+          });
+        }
+
+        const newSaleItems = await Promise.all(
+          newItems.map(async (item) => {
+            const itemCalculations = this.calculateItemTotals(item);
+            const inferredCost =
+              (typeof item.productId === 'string' && productCostMap.get(item.productId)) ||
+              Number((item as any).costPrice || 0) ||
+              0;
+            return tx.saleItem.create({
+              data: {
+                ...item,
+                ...itemCalculations,
+                saleId: existingSale.id,
+                costPrice: inferredCost,
+              },
+            });
+          }),
+        );
+
+        // Create new stock transactions (for new items)
+        await this.createStockTransactions(
+          tenantClient,
+          { ...existingSale, saleItems: newSaleItems },
+          newItems,
+          locationId,
+          userId,
+          tx,
+        );
+
+        // Create new payment records
+        const newPayments = updateDto.payments || [];
+        let totalPaid = 0;
+        if (newPayments.length > 0) {
+          const paymentRecords = await Promise.all(
+            newPayments.map((payment) =>
+              tx.payment.create({
+                data: {
+                  ...payment,
+                  saleId: existingSale.id,
+                  processedBy: userId,
+                },
+              }),
+            ),
+          );
+          totalPaid = paymentRecords.reduce((sum, p) => sum + Number(p.amount), 0);
+        }
+
+        // Determine new sale status
+        const isCreditSale = updateDto.isCreditSale !== undefined
+          ? updateDto.isCreditSale
+          : existingSale.status === SaleStatus.CREDIT;
+        const totalAmountNum = finalTotalAmount;
+        const isFullyPaid = totalPaid >= totalAmountNum - 0.01;
+        const isPartiallyPaid = totalPaid > 0 && totalPaid < totalAmountNum - 0.01;
+
+        let finalStatus: SaleStatus;
+        let finalPaymentStatus: PaymentStatus;
+
+        if (isCreditSale) {
+          finalStatus = SaleStatus.CREDIT;
+          finalPaymentStatus = isFullyPaid
+            ? PaymentStatus.PAID
+            : isPartiallyPaid
+              ? PaymentStatus.PARTIAL
+              : PaymentStatus.PENDING;
+        } else if (isFullyPaid) {
+          finalStatus = SaleStatus.COMPLETED;
+          finalPaymentStatus = PaymentStatus.PAID;
+        } else if (isPartiallyPaid) {
+          finalStatus = SaleStatus.PARTIAL;
+          finalPaymentStatus = PaymentStatus.PARTIAL;
+        } else {
+          finalStatus = SaleStatus.DRAFT;
+          finalPaymentStatus = PaymentStatus.PENDING;
+        }
+
+        // Calculate amount paid (capped at total amount)
+        const actualAmountPaid = Math.min(totalPaid, totalAmountNum);
+        const changeGiven = Math.max(0, totalPaid - totalAmountNum);
+
+        // Update sale record
+        const updatedSale = await tx.sale.update({
+          where: { id: existingSale.id },
+          data: {
+            saleType: updateDto.saleType || existingSale.saleType,
+            customerId: updateDto.customerId !== undefined ? updateDto.customerId : existingSale.customerId,
+            locationId: locationId,
+            subtotal: calculations.subtotal,
+            taxAmount: finalTaxAmount,
+            discountType: updateDto.discountType || existingSale.discountType,
+            discountRate: updateDto.discountValue !== undefined ? Number(updateDto.discountValue) : Number(existingSale.discountRate || 0),
+            discountAmount: calculations.discountAmount,
+            totalAmount: finalTotalAmount,
+            amountPaid: actualAmountPaid,
+            changeGiven: changeGiven,
+            paymentStatus: finalPaymentStatus,
+            status: finalStatus,
+            notes: updateDto.notes !== undefined ? updateDto.notes : existingSale.notes,
+            customerNotes: updateDto.customerNotes !== undefined ? updateDto.customerNotes : existingSale.customerNotes,
+            completedAt: finalStatus === SaleStatus.COMPLETED || finalStatus === SaleStatus.CREDIT ? new Date() : existingSale.completedAt,
+          },
+          include: {
+            customer: true,
+            location: true,
+            creator: { select: { id: true, name: true, email: true } },
+            saleItems: { include: { product: true } },
+            payments: true,
+          },
+        });
+
+        // Update customer balance with enhanced edge case handling
+        // Edge cases:
+        // 1. Customer removal (oldCustomerId exists, newCustomerId is null) - handled by not updating new customer
+        // 2. Customer addition (oldCustomerId is null, newCustomerId exists) - handled by only incrementing new customer
+        // 3. Customer change (oldCustomerId != newCustomerId) - handled by decrementing old, incrementing new
+        // 4. Negative balances (overpayment) - handled by allowing negative balance
+        // 5. totalPurchases always updated correctly
+        const oldCustomerId = existingSale.customerId;
+        const newCustomerId = updateDto.customerId !== undefined ? updateDto.customerId : existingSale.customerId;
+        
+        // Calculate new balance impact
+        const newBalanceImpact = finalTotalAmount - actualAmountPaid;
+        
+        // Handle customer changes
+        if (oldCustomerId !== newCustomerId) {
+          // Customer changed - reverse old customer impact, apply new customer impact
+          if (oldCustomerId) {
+            const oldBalanceImpact = oldTotalAmount - oldAmountPaid;
+            // Reverse old customer balance
+            if (oldBalanceImpact !== 0) {
+              await tx.customer.update({
+                where: { id: oldCustomerId },
+                data: {
+                  balance: { decrement: oldBalanceImpact },
+                  totalPurchases: { decrement: oldTotalAmount },
+                },
+              });
+            } else {
+              // Still decrement totalPurchases
+              await tx.customer.update({
+                where: { id: oldCustomerId },
+                data: {
+                  totalPurchases: { decrement: oldTotalAmount },
+                },
+              });
+            }
+          }
+          
+          // Apply new customer impact
+          if (newCustomerId) {
+            const shouldUpdateLastPurchaseDate = finalStatus === SaleStatus.COMPLETED || finalStatus === SaleStatus.CREDIT;
+            if (newBalanceImpact !== 0) {
+              await tx.customer.update({
+                where: { id: newCustomerId },
+                data: {
+                  balance: { increment: newBalanceImpact }, // Can be negative (overpayment)
+                  totalPurchases: { increment: finalTotalAmount },
+                  ...(shouldUpdateLastPurchaseDate && { lastPurchaseDate: new Date() }),
+                },
+              });
+            } else {
+              // Still update totalPurchases
+              await tx.customer.update({
+                where: { id: newCustomerId },
+                data: {
+                  totalPurchases: { increment: finalTotalAmount },
+                  ...(shouldUpdateLastPurchaseDate && { lastPurchaseDate: new Date() }),
+                },
+              });
+            }
+          }
+        } else if (newCustomerId) {
+          // Same customer - use calculateCustomerBalanceChange for precise calculation
+          const { balanceChange, totalPurchasesChange } = this.calculateCustomerBalanceChange(
+            { totalAmount: oldTotalAmount, amountPaid: oldAmountPaid },
+            { totalAmount: finalTotalAmount, amountPaid: actualAmountPaid },
+          );
+          
+          // Update customer balance with calculated change
+          if (balanceChange !== 0) {
+            await tx.customer.update({
+              where: { id: newCustomerId },
+              data: {
+                balance: { increment: balanceChange }, // Can be negative (overpayment)
+                totalPurchases: { increment: totalPurchasesChange },
+                lastPurchaseDate: (finalStatus === SaleStatus.COMPLETED || finalStatus === SaleStatus.CREDIT) ? new Date() : undefined,
+              },
+            });
+          } else if (totalPurchasesChange !== 0) {
+            // Only totalPurchases changed
+            await tx.customer.update({
+              where: { id: newCustomerId },
+              data: {
+                totalPurchases: { increment: totalPurchasesChange },
+                lastPurchaseDate: (finalStatus === SaleStatus.COMPLETED || finalStatus === SaleStatus.CREDIT) ? new Date() : undefined,
+              },
+            });
+          }
+        }
+
+        // Create new CustomerPayment records (if customer exists)
+        if (newCustomerId && newPayments.length > 0) {
+          await Promise.all(
+            newPayments.map((payment) =>
+              tx.customerPayment.create({
+                data: {
+                  saleId: existingSale.id,
+                  amount: payment.amount,
+                  paymentMethod: payment.paymentMethod,
+                  referenceNumber: payment.referenceNumber,
+                  notes: payment.notes,
+                  processedBy: userId,
+                },
+              }),
+            ),
+          );
+        }
+
+        // Log audit trail
+        await this.auditService.log(
+          tx,
+          userId,
+          'Sale',
+          existingSale.id,
+          'UPDATE',
+          oldSaleSnapshot,
+          {
+            ...updatedSale,
+            changeReason: updateDto.changeReason,
+          },
+        );
+
+        return updatedSale;
+      },
+      {
+        maxWait: 10000,
+        timeout: 60000, // 60 seconds for complex edits
+      },
+    ).then(async (updatedSale) => {
+      // Handle cash transaction updates (outside transaction to avoid timeout)
+      try {
+        await this.handleCashTransactionUpdate(
+          tenantClient,
+          oldSaleSnapshot,
+          { ...updatedSale, payments: updateDto.payments || [] },
+          locationId,
+          userId,
+        );
+      } catch (cashError) {
+        console.error('Error updating cash transactions:', cashError);
+        // Don't fail the update if cash transaction update fails
+      }
+
+      return updatedSale;
+    }).catch((error) => {
+      // Enhanced error handling with detailed messages
+      if (error instanceof NotFoundException || error instanceof BadRequestException) {
+        throw error; // Re-throw validation errors as-is
+      }
+      
+      // Handle Prisma errors
+      if (error.code === 'P2002') {
+        throw new BadRequestException('A sale with this number already exists. Please try again.');
+      }
+      
+      if (error.code === 'P2025') {
+        throw new NotFoundException('One or more related records not found. The sale may have been modified by another user.');
+      }
+      
+      // Handle transaction timeout
+      if (error.code === 'P2034') {
+        throw new BadRequestException('The operation timed out. Please try again with fewer items or contact support.');
+      }
+      
+      // Handle database connection errors
+      if (error.code === 'P1001' || error.code === 'P1008') {
+        throw new BadRequestException('Database connection error. Please try again in a moment.');
+      }
+      
+      // Generic error with context
+      console.error('Error updating sale:', {
+        saleId,
+        userId,
+        error: error.message,
+        stack: error.stack,
+      });
+      
+      throw new BadRequestException(
+        `Failed to update sale: ${error.message || 'An unexpected error occurred. Please try again.'}`,
+      );
+    });
+  }
+
+  /**
+   * Cancel a sale (complete rollback)
+   */
+  async cancelSale(
+    tenantClient: PrismaClient,
+    saleId: string,
+    cancelDto: CancelSaleDto,
+    userId: string,
+  ) {
+    const prisma = this.getPrisma(tenantClient);
+
+    // STEP 1: VALIDATION
+    const sale = await this.getSaleById(tenantClient, saleId);
+    
+    if (!sale) {
+      throw new NotFoundException(`Sale with ID ${saleId} not found`);
+    }
+    
+    // Validate cancellation reason
+    if (!cancelDto.reason || !cancelDto.reason.trim()) {
+      throw new BadRequestException('Cancellation reason is required');
+    }
+    
+    await this.validateSaleCanBeCancelled(prisma, sale);
+
+    // STEP 2: START TRANSACTION
+    return tenantClient.$transaction(
+      async (tx) => {
+        // STEP 3: COMPLETE ROLLBACK
+        await this.reverseSaleImpacts(
+          tenantClient,
+          sale,
+          userId,
+          tx,
+          {
+            reverseStock: cancelDto.reverseStock !== false,
+            reverseCustomerBalance: cancelDto.reverseCustomerBalance !== false,
+            reverseCashTransaction: false, // Handle outside transaction
+          },
+        );
+
+        // STEP 4: UPDATE SALE STATUS
+        const cancelledSale = await tx.sale.update({
+          where: { id: saleId },
+          data: {
+            status: SaleStatus.CANCELLED,
+            cancelledAt: new Date(),
+            cancelledBy: userId,
+            cancellationReason: cancelDto.reason,
+            paymentStatus: PaymentStatus.CANCELLED,
+            completedAt: null,
+          },
+          include: {
+            customer: true,
+            location: true,
+            creator: { select: { id: true, name: true, email: true } },
+            saleItems: { include: { product: true } },
+            payments: true,
+          },
+        });
+
+        // STEP 5: AUDIT & COMMIT
+        await this.auditService.log(
+          tx,
+          userId,
+          'Sale',
+          saleId,
+          'UPDATE',
+          sale,
+          {
+            ...cancelledSale,
+            cancellationReason: cancelDto.reason,
+          },
+        );
+
+        return cancelledSale;
+      },
+      {
+        maxWait: 10000,
+        timeout: 30000,
+      },
+    ).then(async (cancelledSale) => {
+      // Reverse cash transactions (outside transaction to avoid timeout)
+      if (cancelDto.reverseCashTransaction !== false) {
+        const existingCashTransactions = await tenantClient.cashTransaction.findMany({
+          where: {
+            reference: sale.saleNumber,
+            referenceType: 'SALE',
+            type: CashTransactionType.CASH_SALE,
+          },
+        });
+
+        for (const txn of existingCashTransactions) {
+          await this.recordCashTransactionSafe(
+            tenantClient,
+            {
+              locationId: sale.locationId,
+              type: CashTransactionType.PAYMENT_OUT,
+              amount: Number(txn.amount),
+              description: `Cancellation reversal: ${txn.description || `Cash sale - ${sale.saleNumber}`}`,
+              reference: `${sale.saleNumber}-CANCEL`,
+              referenceType: 'SALE',
+              transactionDate: new Date().toISOString(),
+            },
+            userId,
+            { module: 'POS.cancelSale', reference: sale.saleNumber },
+          );
+        }
+      }
+
+      return cancelledSale;
+    }).catch((error) => {
+      // Enhanced error handling with detailed messages
+      if (error instanceof NotFoundException || error instanceof BadRequestException) {
+        throw error; // Re-throw validation errors as-is
+      }
+      
+      // Handle Prisma errors
+      if (error.code === 'P2002') {
+        throw new BadRequestException('A conflict occurred while cancelling the sale. Please try again.');
+      }
+      
+      if (error.code === 'P2025') {
+        throw new NotFoundException('One or more related records not found. The sale may have been modified by another user.');
+      }
+      
+      // Handle transaction timeout
+      if (error.code === 'P2034') {
+        throw new BadRequestException('The cancellation operation timed out. Please try again or contact support.');
+      }
+      
+      // Handle database connection errors
+      if (error.code === 'P1001' || error.code === 'P1008') {
+        throw new BadRequestException('Database connection error. Please try again in a moment.');
+      }
+      
+      // Generic error with context
+      console.error('Error cancelling sale:', {
+        saleId,
+        userId,
+        reason: cancelDto.reason,
+        error: error.message,
+        stack: error.stack,
+      });
+      
+      throw new BadRequestException(
+        `Failed to cancel sale: ${error.message || 'An unexpected error occurred. Please try again.'}`,
+      );
+    });
+  }
+
+  // ==================== END EDIT SALE METHODS ====================
 
   async addPayment(tenantClient: PrismaClient, saleId: string, addPaymentDto: AddPaymentDto, userId: string) {
     const prisma = this.getPrisma(tenantClient);
@@ -736,13 +1910,13 @@ export class PosService {
     }).then(async (updatedSale) => {
       // Create cash transaction for cash payments (outside transaction to avoid timeout)
       if (addPaymentDto.paymentMethod === PaymentMethod.CASH) {
-        try {
-          // Only record actual amount paid (capped at remaining balance)
-          const previousAmountPaid = Number(sale.amountPaid);
-          const remainingBalance = Number(sale.totalAmount) - previousAmountPaid;
-          const cashAmount = Math.min(Number(addPaymentDto.amount), remainingBalance);
-          
-          await this.cashInHandService.createTransaction(
+        // Only record actual amount paid (capped at remaining balance)
+        const previousAmountPaid = Number(sale.amountPaid);
+        const remainingBalance = Number(sale.totalAmount) - previousAmountPaid;
+        const cashAmount = Math.min(Number(addPaymentDto.amount), remainingBalance);
+        
+        if (cashAmount > 0) {
+          await this.recordCashTransactionSafe(
             tenantClient,
             {
               locationId: sale.locationId,
@@ -754,10 +1928,8 @@ export class PosService {
               transactionDate: new Date().toISOString(),
             },
             userId,
+            { module: 'POS.addPayment', reference: sale.saleNumber },
           );
-        } catch (cashError) {
-          console.error('Error creating cash transaction:', cashError);
-          // Don't fail the payment if cash transaction creation fails
         }
       }
 
@@ -913,24 +2085,20 @@ export class PosService {
     }).then(async (refund) => {
       // Create cash transaction for cash refunds (outside transaction to avoid timeout)
       if (refundSaleDto.refundMethod === PaymentMethod.CASH) {
-        try {
-          await this.cashInHandService.createTransaction(
-            tenantClient,
-            {
-              locationId: sale.locationId,
-              type: 'REFUND',
-              amount: refundAmount, // Positive amount for cash going out
-              description: `Cash refund - ${sale.saleNumber}`,
-              reference: refundNumber,
-              referenceType: 'REFUND',
-              transactionDate: new Date().toISOString(),
-            },
-            userId,
-          );
-        } catch (cashError) {
-          console.error('Error creating cash refund transaction:', cashError);
-          // Don't fail the refund if cash transaction creation fails
-        }
+        await this.recordCashTransactionSafe(
+          tenantClient,
+          {
+            locationId: sale.locationId,
+            type: 'REFUND',
+            amount: refundAmount, // Positive amount for cash going out
+            description: `Cash refund - ${sale.saleNumber}`,
+            reference: refundNumber,
+            referenceType: 'REFUND',
+            transactionDate: new Date().toISOString(),
+          },
+          userId,
+          { module: 'POS.processRefund', reference: refundNumber },
+        );
       }
 
       return refund;
@@ -967,9 +2135,9 @@ export class PosService {
       throw new NotFoundException('Sale not found');
     }
 
-    const allowedSaleStatuses: SaleStatus[] = [SaleStatus.COMPLETED, SaleStatus.PARTIAL, SaleStatus.REFUNDED];
+    const allowedSaleStatuses: SaleStatus[] = [SaleStatus.COMPLETED, SaleStatus.PARTIAL, SaleStatus.REFUNDED, SaleStatus.CREDIT];
     if (!allowedSaleStatuses.includes(sale.status)) {
-      throw new BadRequestException('Only completed sales can be returned');
+      throw new BadRequestException('Only completed, partial, refunded, or credit sales can be returned');
     }
 
     const locationId = createSaleReturnDto.locationId || sale.locationId;
@@ -1347,27 +2515,74 @@ export class PosService {
       throw new NotFoundException('Original sale not found');
     }
 
+    // Validate products exist before processing (Issue 2 Fix)
+    const productIds = saleReturn.returnItems
+      .filter(item => item.productId)
+      .map(item => item.productId!);
+    
+    const existingProducts = productIds.length > 0
+      ? await tenantClient.product.findMany({
+          where: { id: { in: productIds } },
+          select: { id: true, name: true },
+        })
+      : [];
+    
+    const existingProductIds = new Set(existingProducts.map(p => p.id));
+    const deletedProductIds = productIds.filter(id => !existingProductIds.has(id));
+    const deletedProductItems = saleReturn.returnItems.filter(
+      item => item.productId && deletedProductIds.includes(item.productId)
+    );
+
+    // Build warning messages for deleted products
+    const deletedProductWarnings: string[] = [];
+    if (deletedProductItems.length > 0) {
+      deletedProductItems.forEach(item => {
+        deletedProductWarnings.push(
+          `⚠️ Product "${item.itemName}" (SKU: ${item.sku || 'N/A'}) was deleted from system. Stock restoration skipped for ${item.quantityReturned} units.`
+        );
+      });
+    }
+
     const updatedReturn = await tenantClient.$transaction(
       async (tx) => {
+        // Process stock restoration only for existing products (Issue 2 Fix)
         for (const item of saleReturn.returnItems) {
-          if (item.productId) {
-            await this.stockTransactionsService.create(
-              tenantClient,
-              {
-                productId: item.productId,
-                toLocationId: saleReturn.locationId,
-                type: 'RECEIPT',
-                quantity: Number(item.quantityReturned),
-                referenceNo: `RET-${saleReturn.returnNumber}`,
-                remarks: `Sale return ${saleReturn.returnNumber} for sale ${sale.saleNumber}`,
-                saleId: sale.id,
-                saleReturnId: saleReturn.id,
-              },
-              userId,
-              tx,
-            );
+          if (item.productId && existingProductIds.has(item.productId)) {
+            try {
+              await this.stockTransactionsService.create(
+                tenantClient,
+                {
+                  productId: item.productId,
+                  toLocationId: saleReturn.locationId,
+                  type: 'RECEIPT',
+                  quantity: Number(item.quantityReturned),
+                  referenceNo: `RET-${saleReturn.returnNumber}`,
+                  remarks: `Sale return ${saleReturn.returnNumber} for sale ${sale.saleNumber}`,
+                  saleId: sale.id,
+                  saleReturnId: saleReturn.id,
+                },
+                userId,
+                tx,
+              );
+            } catch (stockError: any) {
+              // Log error but continue processing other items
+              console.error(`Failed to restore stock for product ${item.productId}:`, stockError);
+              deletedProductWarnings.push(
+                `⚠️ Failed to restore stock for "${item.itemName}": ${stockError.message || 'Unknown error'}`
+              );
+            }
           }
         }
+
+        // Combine existing notes with new notes and warnings (Issue 2 Fix)
+        const notesParts: string[] = [];
+        if (saleReturn.notes) notesParts.push(saleReturn.notes);
+        if (processSaleReturnDto.notes) notesParts.push(processSaleReturnDto.notes);
+        if (deletedProductWarnings.length > 0) {
+          notesParts.push('\n--- System Warnings ---');
+          notesParts.push(...deletedProductWarnings);
+        }
+        const finalNotes = notesParts.join('\n');
 
         const saleReturnUpdate = await tx.saleReturn.update({
           where: { id },
@@ -1376,9 +2591,7 @@ export class PosService {
             refundStatus: RefundStatus.PROCESSED,
             refundMethod: finalRefundMethod,
             refundedAt: new Date(),
-            notes: processSaleReturnDto.notes
-              ? [saleReturn.notes, processSaleReturnDto.notes].filter(Boolean).join('\n')
-              : saleReturn.notes,
+            notes: finalNotes || undefined,
           },
           include: {
             returnItems: true,
@@ -1406,7 +2619,8 @@ export class PosService {
 
         const totalRefunded = Number(processedAggregate._sum.totalAmount || 0);
         const isFullyRefunded = totalRefunded >= Number(sale.totalAmount) - 0.01;
-        const newAmountPaid = Math.max(0, Number(sale.amountPaid) - refundAmount);
+        const oldAmountPaid = Number(sale.amountPaid);
+        const newAmountPaid = Math.max(0, oldAmountPaid - refundAmount);
 
         await tx.sale.update({
           where: { id: sale.id },
@@ -1417,11 +2631,23 @@ export class PosService {
           },
         });
 
+        // Update customer balance and totalPurchases
+        // Balance calculation: When amountPaid is reduced, the customer owes more
+        // Net balance change = -refundAmount (return reduces what they owe) + (oldAmountPaid - newAmountPaid) (amountPaid reduction increases what they owe)
+        // Simplified: -refundAmount + (oldAmountPaid - newAmountPaid)
+        // Since newAmountPaid = max(0, oldAmountPaid - refundAmount), the change is:
+        // -refundAmount + min(refundAmount, oldAmountPaid)
         if (sale.customerId) {
+          const amountPaidReduction = oldAmountPaid - newAmountPaid; // How much amountPaid was reduced
+          const netBalanceChange = -refundAmount + amountPaidReduction;
+          
           await tx.customer.update({
             where: { id: sale.customerId },
             data: {
               balance: {
+                increment: netBalanceChange, // Can be negative (decrement) or positive (increment)
+              },
+              totalPurchases: {
                 decrement: refundAmount,
               },
             },
@@ -1444,26 +2670,32 @@ export class PosService {
     );
 
     if (finalRefundMethod === PaymentMethod.CASH) {
-      try {
-        await this.cashInHandService.createTransaction(
-          tenantClient,
-          {
-            locationId: saleReturn.locationId,
-            type: 'REFUND',
-            amount: refundAmount,
-            description: `Cash sale return refund - ${sale.saleNumber}`,
-            reference: saleReturn.returnNumber,
-            referenceType: 'SALE_RETURN',
-            transactionDate: new Date().toISOString(),
-          },
-          userId,
-        );
-      } catch (cashError) {
-        console.error('Error creating cash transaction for sale return:', cashError);
-      }
+      await this.recordCashTransactionSafe(
+        tenantClient,
+        {
+          locationId: saleReturn.locationId,
+          type: 'REFUND',
+          amount: refundAmount,
+          description: `Cash sale return refund - ${sale.saleNumber}`,
+          reference: saleReturn.returnNumber,
+          referenceType: 'SALE_RETURN',
+          transactionDate: new Date().toISOString(),
+        },
+        userId,
+        { module: 'POS.updateSaleReturn', reference: saleReturn.returnNumber },
+      );
     }
 
-    return updatedReturn;
+    // Return response with warnings if any (Issue 2 Fix)
+    const response: any = {
+      ...updatedReturn,
+    };
+    
+    if (deletedProductWarnings.length > 0) {
+      response.warnings = deletedProductWarnings;
+    }
+    
+    return response;
   }
 
   async cancelSaleReturn(
@@ -1538,9 +2770,9 @@ export class PosService {
       throw new NotFoundException('Sale not found');
     }
 
-    const allowedStatuses: SaleStatus[] = [SaleStatus.COMPLETED, SaleStatus.PARTIAL, SaleStatus.REFUNDED];
+    const allowedStatuses: SaleStatus[] = [SaleStatus.COMPLETED, SaleStatus.PARTIAL, SaleStatus.REFUNDED, SaleStatus.CREDIT];
     if (!allowedStatuses.includes(sale.status)) {
-      throw new BadRequestException('Only completed sales can be returned');
+      throw new BadRequestException('Only completed, partial, refunded, or credit sales can be returned');
     }
 
     const returnableMap = await this.getReturnableQuantityMap(prisma, saleId, sale.saleItems);

@@ -17,21 +17,28 @@ import {
   AlertCircle,
   CheckCircle,
   Clock,
-  TrendingUp
+  TrendingUp,
+  Edit,
+  X,
+  MoreVertical,
+  RotateCcw
 } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
 import { Badge } from '@/components/ui/badge';
-import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogTrigger } from '@/components/ui/dialog';
+import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogTrigger, DialogDescription, DialogFooter } from '@/components/ui/dialog';
 import { Label } from '@/components/ui/label';
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@/components/ui/table';
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select';
+import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigger, DropdownMenuSeparator } from '@/components/ui/dropdown-menu';
 import { Textarea } from '@/components/ui/textarea';
 import { DatePickerWithRange } from '@/components/ui/date-range-picker';
 import { cn } from '@/lib/utils';
 import { apiClient } from '@/lib/api-client';
 import { formatCurrency } from '@/lib/currency';
+import { useRouter } from 'next/navigation';
+import { useCancelSale } from '@/hooks/pos/useSaleMutations';
 
 interface CreditSale {
   id: string;
@@ -76,10 +83,14 @@ interface PaymentFormData {
 }
 
 export default function CreditSalesPage() {
+  const router = useRouter();
   const [creditSales, setCreditSales] = useState<CreditSale[]>([]);
   const [selectedSale, setSelectedSale] = useState<CreditSale | null>(null);
   const [showPaymentDialog, setShowPaymentDialog] = useState(false);
   const [showDetailsModal, setShowDetailsModal] = useState(false);
+  const [showCancelDialog, setShowCancelDialog] = useState(false);
+  const [saleToCancel, setSaleToCancel] = useState<CreditSale | null>(null);
+  const [cancelReason, setCancelReason] = useState('');
   const [isLoading, setIsLoading] = useState(false);
   const [currentPage, setCurrentPage] = useState(1);
   const [totalPages, setTotalPages] = useState(1);
@@ -101,6 +112,9 @@ export default function CreditSalesPage() {
   });
   const [isProcessingPayment, setIsProcessingPayment] = useState(false);
 
+  // Cancel sale mutation
+  const cancelSaleMutation = useCancelSale();
+
   // Summary stats
   const [summaryStats, setSummaryStats] = useState({
     totalCreditSales: 0,
@@ -120,6 +134,11 @@ export default function CreditSalesPage() {
       : totalItems > 0
       ? Math.min((currentPage - 1) * pageSize + creditSales.length, totalItems)
       : (currentPage - 1) * pageSize + creditSales.length;
+
+  // Reset to page 1 when search term or filters change
+  useEffect(() => {
+    setCurrentPage(1);
+  }, [searchTerm, dateRange, statusFilter, customerFilter]);
 
   useEffect(() => {
     loadCreditSales();
@@ -143,24 +162,50 @@ export default function CreditSalesPage() {
       
       // Filter for credit sales and calculate outstanding balances
       const creditSalesData = (data.data || [])
-        .map((sale: any) => ({
-          ...sale,
-          outstandingBalance: Number(sale.totalAmount) - Number(sale.amountPaid || 0),
-          customer: sale.customer
-            ? {
-                ...sale.customer,
-                balance: Number(sale.customer.balance || 0),
-              }
-            : {
-                id: '',
-                name: 'Walk-in Customer',
-                email: undefined,
-                phone: undefined,
-                balance: 0,
-              },
-          totalAmount: Number(sale.totalAmount),
-          amountPaid: Number(sale.amountPaid || 0),
-        }))
+        .map((sale: any) => {
+          // Calculate net payments from all payment records
+          // Positive amounts = payments (reduce outstanding)
+          // Negative amounts = refunds (increase outstanding back)
+          const netPayments = (sale.payments || []).reduce((sum: number, payment: any) => {
+            return sum + Number(payment.amount || 0);
+          }, 0);
+          
+          // Outstanding balance = totalAmount - netPayments
+          // For credit sale with refund: 1200000 - (-600000) = 1800000 (wrong!)
+          // The issue is refunds are stored as negative, but they should reduce outstanding
+          // So we need: outstanding = totalAmount - (positive payments) - (absolute value of refunds)
+          const positivePayments = (sale.payments || [])
+            .filter((p: any) => Number(p.amount || 0) > 0)
+            .reduce((sum: number, p: any) => sum + Number(p.amount || 0), 0);
+          
+          const refunds = (sale.payments || [])
+            .filter((p: any) => Number(p.amount || 0) < 0)
+            .reduce((sum: number, p: any) => sum + Math.abs(Number(p.amount || 0)), 0);
+          
+          // Outstanding = total - payments + refunds (refunds increase what's owed)
+          // But actually, refunds should reduce outstanding, so:
+          // Outstanding = total - payments - refunds
+          const outstandingBalance = Number(sale.totalAmount) - positivePayments - refunds;
+          
+          return {
+            ...sale,
+            outstandingBalance: Math.max(0, outstandingBalance), // Ensure non-negative
+            customer: sale.customer
+              ? {
+                  ...sale.customer,
+                  balance: Number(sale.customer.balance || 0),
+                }
+              : {
+                  id: '',
+                  name: 'Walk-in Customer',
+                  email: undefined,
+                  phone: undefined,
+                  balance: 0,
+                },
+            totalAmount: Number(sale.totalAmount),
+            amountPaid: positivePayments, // Show only positive payments
+          };
+        })
         .filter((sale: any) => {
           // Only include sales that have outstanding balance AND are not cancelled/refunded
           return (
@@ -530,25 +575,79 @@ export default function CreditSalesPage() {
                         {getStatusBadge(sale.status)}
                       </TableCell>
                       <TableCell>
-                        <div className="flex items-center space-x-2">
-                          <Button
-                            variant="outline"
-                            size="sm"
-                            onClick={() => handleAddPayment(sale)}
-                            disabled={sale.outstandingBalance <= 0 || sale.status === 'CANCELLED' || sale.status === 'REFUNDED'}
-                            title={sale.status === 'CANCELLED' || sale.status === 'REFUNDED' ? 'Cannot add payment to cancelled/refunded sale' : 'Add Payment'}
-                          >
-                            <Plus className="h-4 w-4 mr-1" />
-                            Add Payment
-                          </Button>
-                          <Button
-                            variant="ghost"
-                            size="sm"
-                            onClick={() => handleViewDetails(sale)}
-                            title="View Sale Details"
-                          >
-                            <Eye className="h-4 w-4" />
-                          </Button>
+                        <div className="flex items-center justify-end">
+                          <DropdownMenu>
+                            <DropdownMenuTrigger asChild>
+                              <Button
+                                variant="ghost"
+                                size="sm"
+                                className="h-8 w-8 p-0"
+                                title="Actions"
+                              >
+                                <MoreVertical className="h-4 w-4" />
+                              </Button>
+                            </DropdownMenuTrigger>
+                            <DropdownMenuContent align="end" className="w-48">
+                              <DropdownMenuItem
+                                onClick={() => handleViewDetails(sale)}
+                                className="cursor-pointer"
+                              >
+                                <Eye className="h-4 w-4 mr-2" />
+                                View Details
+                              </DropdownMenuItem>
+                              <DropdownMenuSeparator />
+                              {/* Add Payment - Always visible but disabled when not applicable */}
+                              <DropdownMenuItem
+                                onClick={() => handleAddPayment(sale)}
+                                disabled={sale.outstandingBalance <= 0 || sale.status === 'CANCELLED' || sale.status === 'REFUNDED'}
+                                className="cursor-pointer text-green-600"
+                              >
+                                <Plus className="h-4 w-4 mr-2" />
+                                Add Payment
+                              </DropdownMenuItem>
+                              {/* Create Sale Return - Show for credit/partial/completed sales */}
+                              {(sale.status === 'CREDIT' || sale.status === 'PARTIAL' || sale.status === 'COMPLETED' || sale.status === 'REFUNDED') && (
+                                <>
+                                  <DropdownMenuSeparator />
+                                  <DropdownMenuItem
+                                    onClick={() => router.push(`/dashboard/pos/returns/create?saleId=${sale.id}`)}
+                                    className="cursor-pointer"
+                                  >
+                                    <RotateCcw className="h-4 w-4 mr-2" />
+                                    Create Sale Return
+                                  </DropdownMenuItem>
+                                </>
+                              )}
+                              {/* Edit - Show for editable sales */}
+                              {sale.status !== 'REFUNDED' && 
+                               sale.status !== 'CANCELLED' && (
+                                <>
+                                  <DropdownMenuSeparator />
+                                  <DropdownMenuItem
+                                    onClick={() => router.push(`/dashboard/pos/sales/${sale.id}/edit`)}
+                                    className="cursor-pointer text-blue-600"
+                                  >
+                                    <Edit className="h-4 w-4 mr-2" />
+                                    Edit Sale
+                                  </DropdownMenuItem>
+                                </>
+                              )}
+                              {/* Cancel - Show for cancellable sales */}
+                              {sale.status !== 'CANCELLED' && 
+                               sale.status !== 'REFUNDED' && (
+                                <DropdownMenuItem
+                                  onClick={() => {
+                                    setSaleToCancel(sale);
+                                    setShowCancelDialog(true);
+                                  }}
+                                  className="cursor-pointer text-red-600"
+                                >
+                                  <X className="h-4 w-4 mr-2" />
+                                  Cancel Sale
+                                </DropdownMenuItem>
+                              )}
+                            </DropdownMenuContent>
+                          </DropdownMenu>
                         </div>
                       </TableCell>
                     </TableRow>
@@ -827,10 +926,47 @@ export default function CreditSalesPage() {
       <Dialog open={showDetailsModal} onOpenChange={setShowDetailsModal}>
         <DialogContent className="max-w-4xl max-h-[90vh] overflow-y-auto">
           <DialogHeader>
-            <DialogTitle className="flex items-center gap-2">
-              <Eye className="h-5 w-5" />
-              Sale Details - {selectedSale?.saleNumber}
-            </DialogTitle>
+            <div className="flex items-center justify-between">
+              <DialogTitle className="flex items-center gap-2">
+                <Eye className="h-5 w-5" />
+                Sale Details - {selectedSale?.saleNumber}
+              </DialogTitle>
+              <div className="flex items-center gap-2">
+                {/* Edit Button */}
+                {selectedSale && selectedSale.status !== 'REFUNDED' && 
+                 selectedSale.status !== 'CANCELLED' && (
+                  <Button
+                    variant="outline"
+                    size="sm"
+                    onClick={() => {
+                      setShowDetailsModal(false);
+                      router.push(`/dashboard/pos/sales/${selectedSale.id}/edit`);
+                    }}
+                    className="text-blue-600 hover:text-blue-700"
+                  >
+                    <Edit className="h-4 w-4 mr-2" />
+                    Edit Sale
+                  </Button>
+                )}
+                {/* Cancel Button */}
+                {selectedSale && selectedSale.status !== 'CANCELLED' && 
+                 selectedSale.status !== 'REFUNDED' && (
+                  <Button
+                    variant="outline"
+                    size="sm"
+                    onClick={() => {
+                      setShowDetailsModal(false);
+                      setSaleToCancel(selectedSale);
+                      setShowCancelDialog(true);
+                    }}
+                    className="text-red-600 hover:text-red-700"
+                  >
+                    <X className="h-4 w-4 mr-2" />
+                    Cancel Sale
+                  </Button>
+                )}
+              </div>
+            </div>
           </DialogHeader>
           
           {selectedSale && (
@@ -988,6 +1124,7 @@ export default function CreditSalesPage() {
                     handleAddPayment(selectedSale);
                   }}
                   className="bg-blue-600 hover:bg-blue-700"
+                  disabled={selectedSale.outstandingBalance <= 0 || selectedSale.status === 'CANCELLED' || selectedSale.status === 'REFUNDED'}
                 >
                   <Plus className="h-4 w-4 mr-2" />
                   Add Payment
@@ -995,6 +1132,77 @@ export default function CreditSalesPage() {
               </div>
             </div>
           )}
+        </DialogContent>
+      </Dialog>
+
+      {/* Cancel Sale Dialog */}
+      <Dialog open={showCancelDialog} onOpenChange={setShowCancelDialog}>
+        <DialogContent>
+          <DialogHeader>
+            <DialogTitle>Cancel Sale</DialogTitle>
+            <DialogDescription>
+              Are you sure you want to cancel this sale? This action will reverse all impacts including stock, customer balance, and cash transactions.
+            </DialogDescription>
+          </DialogHeader>
+          <div className="space-y-4">
+            {saleToCancel && (
+              <div className="bg-gray-50 p-4 rounded">
+                <p className="text-sm font-medium">Sale #{saleToCancel.saleNumber}</p>
+                <p className="text-sm text-gray-600">Total: {formatCurrency(saleToCancel.totalAmount)}</p>
+                <p className="text-sm text-gray-600">Outstanding: {formatCurrency(saleToCancel.outstandingBalance)}</p>
+              </div>
+            )}
+            <div>
+              <Label>Reason for Cancellation *</Label>
+              <Textarea
+                value={cancelReason}
+                onChange={(e) => setCancelReason(e.target.value)}
+                placeholder="e.g., Customer requested cancellation, duplicate sale..."
+                rows={3}
+                required
+              />
+            </div>
+            <div className="bg-red-50 border border-red-200 rounded p-3">
+              <p className="text-sm text-red-800">
+                <strong>Warning:</strong> This action cannot be undone. All stock will be restored, customer balance will be adjusted, and cash transactions will be reversed.
+              </p>
+            </div>
+          </div>
+          <DialogFooter>
+            <Button variant="outline" onClick={() => {
+              setShowCancelDialog(false);
+              setSaleToCancel(null);
+              setCancelReason('');
+            }}>
+              Cancel
+            </Button>
+            <Button
+              onClick={async () => {
+                if (!saleToCancel || !cancelReason.trim()) return;
+                try {
+                  await cancelSaleMutation.mutateAsync({
+                    id: saleToCancel.id,
+                    data: {
+                      reason: cancelReason,
+                      reverseStock: true,
+                      reverseCustomerBalance: true,
+                      reverseCashTransaction: true,
+                    },
+                  });
+                  setShowCancelDialog(false);
+                  setSaleToCancel(null);
+                  setCancelReason('');
+                  await loadCreditSales();
+                } catch (error) {
+                  // Error handled by mutation hook
+                }
+              }}
+              disabled={!cancelReason.trim() || cancelSaleMutation.isPending}
+              className="bg-red-600 hover:bg-red-700"
+            >
+              {cancelSaleMutation.isPending ? 'Cancelling...' : 'Confirm Cancellation'}
+            </Button>
+          </DialogFooter>
         </DialogContent>
       </Dialog>
     </div>

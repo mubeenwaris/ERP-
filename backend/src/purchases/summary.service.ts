@@ -140,22 +140,36 @@ export class PurchaseSummaryService {
     const prisma = this.getPrisma(tenantClient);
     const { startDate, endDate } = queryDto;
     
-    // Default to last 12 months if no date range provided
-    const end = endDate ? new Date(endDate) : new Date();
-    const start = startDate ? new Date(startDate) : new Date(end.getFullYear() - 1, end.getMonth(), 1);
+    try {
+      // Default to last 12 months if no date range provided
+      const end = endDate ? new Date(endDate) : new Date();
+      const start = startDate ? new Date(startDate) : new Date(end.getFullYear() - 1, end.getMonth(), 1);
 
-    const trends = await prisma.$queryRaw`
-      SELECT 
-        DATE_TRUNC('month', "order_date") as month,
-        COUNT(*) as total_orders,
-        SUM("total_amount") as total_value
-      FROM purchase_orders 
-      WHERE "order_date" >= ${start} AND "order_date" <= ${end}
-      GROUP BY DATE_TRUNC('month', "order_date")
-      ORDER BY month ASC
-    `;
+      const trendsRaw = await prisma.$queryRaw<
+        Array<{ month: Date; total_orders: bigint; total_value: Prisma.Decimal | number | null }>
+      >(Prisma.sql`
+        SELECT
+          DATE_TRUNC('month', "order_date") AS month,
+          COUNT(*)::INTEGER AS total_orders,
+          COALESCE(SUM("total_amount"), 0)::DOUBLE PRECISION AS total_value
+        FROM purchase_orders
+        WHERE "order_date" >= ${start} AND "order_date" <= ${end}
+        GROUP BY DATE_TRUNC('month', "order_date")
+        ORDER BY month ASC
+      `);
 
-    return trends;
+      // Transform the results to ensure proper types
+      const trends = trendsRaw.map((row) => ({
+        month: row.month,
+        total_orders: Number(row.total_orders),
+        total_value: Number(row.total_value ?? 0),
+      }));
+
+      return trends;
+    } catch (error) {
+      console.error('Error fetching monthly trends:', error);
+      throw new BadRequestException('Failed to fetch monthly purchase trends');
+    }
   }
 
   async getTopSuppliers(tenantClient: PrismaClient, queryDto: SummaryQueryDto) {

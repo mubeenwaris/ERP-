@@ -244,7 +244,7 @@ export default function SaleReturnsPage() {
         </Card>
       </div>
 
-      <Card className="bg-gray-800/50 border-gray-700">
+      <Card>
         <CardHeader>
           <CardTitle className="flex items-center gap-2 text-white">
             <Filter className="h-4 w-4" />
@@ -345,7 +345,7 @@ export default function SaleReturnsPage() {
         </CardContent>
       </Card>
 
-      <Card className="bg-gray-800/50 border-gray-700">
+      <Card>
         <CardHeader className="flex flex-col gap-2 md:flex-row md:items-center md:justify-between">
           <CardTitle className="text-white">Return records</CardTitle>
           {isFetching && (

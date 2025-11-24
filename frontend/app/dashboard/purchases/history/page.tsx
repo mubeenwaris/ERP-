@@ -121,6 +121,7 @@ export default function PurchaseHistoryPage() {
   const [showDetails, setShowDetails] = useState(false)
   const [currentPage, setCurrentPage] = useState(1)
   const [pageSize, setPageSize] = useState(20)
+  const [confirmAction, setConfirmAction] = useState<{ type: 'mark-received' | 'delete'; orderId: string } | null>(null)
 
   // Fetch suppliers for filter
   const { data: suppliers } = useQuery({
@@ -194,15 +195,11 @@ export default function PurchaseHistoryPage() {
   })
 
   const handleMarkReceived = (id: string) => {
-    if (confirm('Are you sure you want to mark this order as received?')) {
-      markReceivedMutation.mutate(id)
-    }
+    setConfirmAction({ type: 'mark-received', orderId: id })
   }
 
   const handleDelete = (id: string) => {
-    if (confirm('Are you sure you want to delete this purchase order?')) {
-      deleteMutation.mutate(id)
-    }
+    setConfirmAction({ type: 'delete', orderId: id })
   }
 
   const handleViewDetails = (purchase: PurchaseOrder) => {
@@ -253,6 +250,14 @@ export default function PurchaseHistoryPage() {
       </div>
     )
   }
+  
+  const confirmActionTitle =
+    confirmAction?.type === 'delete' ? 'Delete Purchase Order' : 'Mark Order as Received'
+
+  const confirmActionDescription =
+    confirmAction?.type === 'delete'
+      ? 'This will permanently remove the purchase order. This action cannot be undone.'
+      : 'Receiving the order will finalize quantities and prevent further edits.'
 
   return (
     <div className="space-y-6">
@@ -332,7 +337,7 @@ export default function PurchaseHistoryPage() {
       </div>
 
       {/* Filters */}
-      <Card className="bg-gray-800/50 border-gray-700">
+      <Card>
         <CardContent className="p-6">
           <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-4 gap-4">
             <div className="relative">
@@ -419,7 +424,7 @@ export default function PurchaseHistoryPage() {
       </Card>
 
       {/* Purchase Orders Table */}
-      <Card className="bg-gray-800/50 border-gray-700">
+      <Card>
         <CardHeader>
           <CardTitle className="text-white">Purchase Orders</CardTitle>
           <CardDescription className="text-gray-400">
@@ -441,7 +446,12 @@ export default function PurchaseHistoryPage() {
                 </TableRow>
               </TableHeader>
               <TableBody>
-                {Array.isArray(purchases?.data) ? purchases.data.map((purchase) => (
+                {Array.isArray(purchases?.data) ? purchases.data.map((purchase) => {
+                  const canDelete =
+                    purchase.status === 'PENDING' &&
+                    Number(purchase.amountPaid ?? 0) === 0;
+
+                  return (
                   <TableRow key={purchase.id} className="border-gray-700 hover:bg-gray-700/50">
                     <TableCell className="text-white font-medium">
                       {purchase.orderNumber}
@@ -498,19 +508,21 @@ export default function PurchaseHistoryPage() {
                             <Package className="h-4 w-4" />
                           </Button>
                         )}
-                        <Button
-                          variant="ghost"
-                          size="sm"
-                          onClick={() => handleDelete(purchase.id)}
-                          className="text-red-400 hover:text-red-300"
-                          disabled={deleteMutation.isPending}
-                        >
-                          <Trash2 className="h-4 w-4" />
-                        </Button>
+                        {canDelete && (
+                          <Button
+                            variant="ghost"
+                            size="sm"
+                            onClick={() => handleDelete(purchase.id)}
+                            className="text-red-400 hover:text-red-300"
+                            disabled={deleteMutation.isPending}
+                          >
+                            <Trash2 className="h-4 w-4" />
+                          </Button>
+                        )}
                       </div>
                     </TableCell>
                   </TableRow>
-                )) : (
+                )}) : (
                   <TableRow>
                     <TableCell colSpan={7} className="text-center text-gray-400 py-8">
                       {isLoading ? 'Loading purchases...' : 'No purchases found'}
@@ -642,6 +654,36 @@ export default function PurchaseHistoryPage() {
               </div>
             </div>
           )}
+        </DialogContent>
+      </Dialog>
+
+      {/* Confirmation Modal */}
+      <Dialog open={!!confirmAction} onOpenChange={(open) => !open && setConfirmAction(null)}>
+        <DialogContent>
+          <DialogHeader>
+            <DialogTitle>{confirmActionTitle}</DialogTitle>
+            <DialogDescription>{confirmActionDescription}</DialogDescription>
+          </DialogHeader>
+          <div className="flex justify-end gap-2 mt-6">
+            <Button variant="outline" onClick={() => setConfirmAction(null)}>
+              Cancel
+            </Button>
+            <Button
+              variant={confirmAction?.type === 'delete' ? 'destructive' : 'default'}
+              disabled={markReceivedMutation.isPending || deleteMutation.isPending}
+              onClick={() => {
+                if (!confirmAction) return
+                if (confirmAction.type === 'delete') {
+                  deleteMutation.mutate(confirmAction.orderId)
+                } else {
+                  markReceivedMutation.mutate(confirmAction.orderId)
+                }
+                setConfirmAction(null)
+              }}
+            >
+              {confirmAction?.type === 'delete' ? 'Delete Order' : 'Mark as Received'}
+            </Button>
+          </div>
         </DialogContent>
       </Dialog>
     </div>

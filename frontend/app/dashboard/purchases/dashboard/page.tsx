@@ -174,7 +174,7 @@ export default function PurchaseDashboardPage() {
       </div>
 
       {/* Date Range Filter */}
-      <Card className="bg-gray-800/50 border-gray-700">
+      <Card>
         <CardContent className="p-6">
           <div className="flex flex-col sm:flex-row gap-4">
             <div className="flex-1">
@@ -213,25 +213,25 @@ export default function PurchaseDashboardPage() {
       </Card>
 
       {/* Stats Grid */}
-      <div className="grid grid-cols-1 gap-5 sm:grid-cols-2 lg:grid-cols-3">
+      <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-3">
         {stats.map((stat) => (
-          <div key={stat.name} className={`glass-card p-6 tech-glow border ${stat.borderColor}`}>
-            <div className="flex items-center">
-              <div className={`p-3 rounded-lg ${stat.bgColor}`}>
-                <stat.icon className={`h-6 w-6 ${stat.color}`} />
+          <Card key={stat.name}>
+            <CardContent className="p-4">
+              <div className="flex items-center space-x-2">
+                <stat.icon className={`h-5 w-5 ${stat.color}`} />
+                <div>
+                  <p className="text-sm font-medium text-gray-300">{stat.name}</p>
+                  <p className="text-2xl font-bold text-white">{stat.value}</p>
+                </div>
               </div>
-              <div className="ml-4">
-                <p className="text-sm font-medium text-gray-300">{stat.name}</p>
-                <p className="text-2xl font-semibold text-white">{stat.value}</p>
-              </div>
-            </div>
-          </div>
+            </CardContent>
+          </Card>
         ))}
       </div>
 
       <div className="grid grid-cols-1 lg:grid-cols-2 gap-6">
         {/* Top Suppliers */}
-        <Card className="bg-gray-800/50 border-gray-700">
+        <Card>
           <CardHeader>
             <CardTitle className="text-white">Top Suppliers</CardTitle>
             <CardDescription className="text-gray-400">
@@ -262,7 +262,7 @@ export default function PurchaseDashboardPage() {
         </Card>
 
         {/* Quick Actions */}
-        <Card className="bg-gray-800/50 border-gray-700">
+        <Card>
           <CardHeader>
             <CardTitle className="text-white">Quick Actions</CardTitle>
             <CardDescription className="text-gray-400">
@@ -308,7 +308,7 @@ export default function PurchaseDashboardPage() {
       </div>
 
       {/* Monthly Trends Chart Placeholder */}
-      <Card className="bg-gray-800/50 border-gray-700">
+      <Card>
         <CardHeader>
           <CardTitle className="text-white">Monthly Purchase Trends</CardTitle>
           <CardDescription className="text-gray-400">

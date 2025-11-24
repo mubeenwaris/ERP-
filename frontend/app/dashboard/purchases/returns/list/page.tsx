@@ -381,7 +381,7 @@ export default function PurchaseReturnListPage() {
       </div>
 
       {/* Filters */}
-      <Card className="bg-gray-800/50 border-gray-700">
+      <Card>
         <CardContent className="p-6">
           <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-4 gap-4">
             <div className="relative">
@@ -457,7 +457,7 @@ export default function PurchaseReturnListPage() {
       </Card>
 
       {/* Purchase Returns Table */}
-      <Card className="bg-gray-800/50 border-gray-700">
+      <Card>
         <CardHeader>
           <CardTitle className="text-white">Purchase Returns</CardTitle>
           <CardDescription className="text-gray-400">

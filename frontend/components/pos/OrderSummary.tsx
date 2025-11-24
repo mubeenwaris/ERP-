@@ -16,6 +16,8 @@ interface OrderSummaryProps {
   onCompleteSale: () => void;
   isCompletingSale: boolean;
   cartItemsCount: number;
+  darkMode?: boolean;
+  showCompleteButton?: boolean;
 }
 
 export default function OrderSummary({
@@ -28,7 +30,9 @@ export default function OrderSummary({
   onTaxRateChange,
   onCompleteSale,
   isCompletingSale,
-  cartItemsCount
+  cartItemsCount,
+  darkMode = false,
+  showCompleteButton = true
 }: OrderSummaryProps) {
   // Local state for tax input - start empty like discount field
   const [localTaxRate, setLocalTaxRate] = useState<string>(taxRate > 0 ? taxRate.toString() : '');
@@ -50,16 +54,18 @@ export default function OrderSummary({
   return (
     <div className="space-y-2">
       <div className="flex justify-between">
-        <span className="text-xs text-gray-900">Subtotal:</span>
-        <span className="text-xs text-gray-900">Rs. {Number(subtotal || 0).toFixed(2)}</span>
+        <span className={`text-xs ${darkMode ? "text-gray-300" : "text-gray-900"}`}>Subtotal:</span>
+        <span className={`text-xs ${darkMode ? "text-white" : "text-gray-900"}`}>Rs. {Number(subtotal || 0).toFixed(2)}</span>
       </div>
       
       <div className="flex justify-between">
-        <span className="text-xs text-gray-900">Discount:</span>
+        <span className={`text-xs ${darkMode ? "text-gray-300" : "text-gray-900"}`}>Discount:</span>
         <div className="flex items-center space-x-2">
           <Input 
             type="number" 
-            className="w-16 text-right text-xs [appearance:textfield] [&::-webkit-outer-spin-button]:appearance-none [&::-webkit-inner-spin-button]:appearance-none" 
+            className={`w-16 text-right text-xs [appearance:textfield] [&::-webkit-outer-spin-button]:appearance-none [&::-webkit-inner-spin-button]:appearance-none ${
+              darkMode ? "bg-gray-800/50 border-gray-600 text-white" : ""
+            }`}
             value={discount.value || ''}
             onChange={(e) => {
               const value = e.target.value === '' ? 0 : parseFloat(e.target.value) || 0;
@@ -89,7 +95,7 @@ export default function OrderSummary({
                 onChange={() => onDiscountChange({ ...discount, type: 'FIXED' })}
                 className="mr-1"
               />
-              <span className="text-xs text-gray-900">Rs.</span>
+              <span className={`text-xs ${darkMode ? "text-white" : "text-gray-900"}`}>Rs.</span>
             </label>
             <label className="flex items-center">
               <input 
@@ -99,14 +105,14 @@ export default function OrderSummary({
                 onChange={() => onDiscountChange({ ...discount, type: 'PERCENTAGE' })}
                 className="mr-1"
               />
-              <span className="text-xs text-gray-900">%</span>
+              <span className={`text-xs ${darkMode ? "text-white" : "text-gray-900"}`}>%</span>
             </label>
           </div>
         </div>
       </div>
       
       {discount.amount > 0 && (
-        <div className="flex justify-between text-green-600">
+        <div className={`flex justify-between ${darkMode ? "text-green-400" : "text-green-600"}`}>
           <span className="text-xs">Discount Amount:</span>
           <span className="text-xs">-Rs. {Number(discount.amount || 0).toFixed(2)}</span>
         </div>
@@ -114,10 +120,12 @@ export default function OrderSummary({
       
       <div className="flex justify-between items-center">
         <div className="flex items-center space-x-2">
-          <span className="text-xs text-gray-900">Tax:</span>
+          <span className={`text-xs ${darkMode ? "text-gray-300" : "text-gray-900"}`}>Tax:</span>
           <Input 
             type="number" 
-            className="w-12 text-right text-xs [appearance:textfield] [&::-webkit-outer-spin-button]:appearance-none [&::-webkit-inner-spin-button]:appearance-none" 
+            className={`w-12 text-right text-xs [appearance:textfield] [&::-webkit-outer-spin-button]:appearance-none [&::-webkit-inner-spin-button]:appearance-none ${
+              darkMode ? "bg-gray-800/50 border-gray-600 text-white" : ""
+            }`}
             placeholder="0"
             value={localTaxRate}
             onChange={(e) => {
@@ -167,34 +175,36 @@ export default function OrderSummary({
             max="100"
             step="0.1"
           />
-          <span className="text-xs text-gray-900">%</span>
+          <span className={`text-xs ${darkMode ? "text-white" : "text-gray-900"}`}>%</span>
         </div>
-        <span className="text-xs text-gray-900">
+        <span className={`text-xs ${darkMode ? "text-white" : "text-gray-900"}`}>
           {taxAmount > 0 ? `Rs. ${Number(taxAmount || 0).toFixed(2)}` : 'Rs. 0.00'}
         </span>
       </div>
       
-      <div className="border-t border-gray-300 pt-2">
-        <div className="flex justify-between text-blue-600 font-semibold">
+      <div className={`border-t pt-2 ${darkMode ? "border-gray-700" : "border-gray-300"}`}>
+        <div className={`flex justify-between font-semibold ${darkMode ? "text-blue-400" : "text-blue-600"}`}>
           <span className="text-sm">Total Amount:</span>
           <span className="text-sm">Rs. {Number(totalAmount || 0).toFixed(2)}</span>
         </div>
       </div>
       
       <div>
-        <label className="block text-xs font-medium text-gray-900 mb-1">Note</label>
-        <Input placeholder="Note" />
+        <label className={`block text-xs font-medium mb-1 ${darkMode ? "text-gray-300" : "text-gray-900"}`}>Note</label>
+        <Input placeholder="Note" className={darkMode ? "bg-gray-800/50 border-gray-600 text-white placeholder:text-gray-500" : ""} />
       </div>
       
-      <div className="mt-6">
-        <Button 
-          onClick={onCompleteSale}
-          disabled={cartItemsCount === 0 || isCompletingSale}
-          className="w-full bg-blue-600 hover:bg-blue-700 text-white py-2 text-sm font-semibold disabled:bg-gray-400 disabled:cursor-not-allowed"
-        >
-          {isCompletingSale ? 'Processing...' : 'Complete'}
-        </Button>
-      </div>
+      {showCompleteButton && (
+        <div className="mt-6">
+          <Button 
+            onClick={onCompleteSale}
+            disabled={cartItemsCount === 0 || isCompletingSale}
+            className="w-full bg-blue-600 hover:bg-blue-700 text-white py-2 text-sm font-semibold disabled:bg-gray-400 disabled:cursor-not-allowed"
+          >
+            {isCompletingSale ? 'Processing...' : 'Complete'}
+          </Button>
+        </div>
+      )}
     </div>
   );
 }

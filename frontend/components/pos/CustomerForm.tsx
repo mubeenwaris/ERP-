@@ -28,6 +28,7 @@ interface CustomerFormProps {
   onCustomerSearchFocus?: () => void;
   onCustomerSearchBlur?: () => void;
   onCustomerSearchKeyDown?: (e: React.KeyboardEvent) => void;
+  darkMode?: boolean;
 }
 
 export default function CustomerForm({
@@ -43,7 +44,8 @@ export default function CustomerForm({
   selectedCustomerSearchIndex = -1,
   onCustomerSearchFocus,
   onCustomerSearchBlur,
-  onCustomerSearchKeyDown
+  onCustomerSearchKeyDown,
+  darkMode = false
 }: CustomerFormProps) {
   const [formData, setFormData] = useState({
     name: '',
@@ -130,34 +132,36 @@ export default function CustomerForm({
       
       <div className="grid grid-cols-2 gap-3">
         <div>
-          <label className="block text-xs font-medium text-gray-900 mb-1">Name</label>
+          <label className={`block text-xs font-medium mb-1 ${darkMode ? "text-gray-300" : "text-gray-900"}`}>Name</label>
           <Input 
             placeholder="Name" 
             value={formData.name} 
-            onChange={(e) => setFormData(prev => ({ ...prev, name: e.target.value }))} 
+            onChange={(e) => setFormData(prev => ({ ...prev, name: e.target.value }))}
+            className={darkMode ? "bg-gray-800/50 border-gray-600 text-white placeholder:text-gray-500" : ""}
           />
         </div>
         <div>
-          <label className="block text-xs font-medium text-gray-900 mb-1">Contact#</label>
+          <label className={`block text-xs font-medium mb-1 ${darkMode ? "text-gray-300" : "text-gray-900"}`}>Contact#</label>
           <Input 
             placeholder="Contact#" 
             value={formData.contact} 
-            onChange={(e) => setFormData(prev => ({ ...prev, contact: e.target.value }))} 
+            onChange={(e) => setFormData(prev => ({ ...prev, contact: e.target.value }))}
+            className={darkMode ? "bg-gray-800/50 border-gray-600 text-white placeholder:text-gray-500" : ""}
           />
         </div>
       </div>
 
       {/* Customer Balance Display */}
       {selectedCustomer && selectedCustomer.balance !== undefined && (
-        <div className="bg-gray-50 border border-gray-200 rounded-md p-3">
+        <div className={darkMode ? "bg-gray-800/50 border border-gray-700 rounded-md p-3" : "bg-gray-50 border border-gray-200 rounded-md p-3"}>
           <div className="flex justify-between items-center">
-            <span className="text-sm font-medium text-gray-700">Current Balance:</span>
+            <span className={`text-sm font-medium ${darkMode ? "text-gray-300" : "text-gray-700"}`}>Current Balance:</span>
             <span className={`text-sm font-bold ${
               Number(selectedCustomer.balance) > 0 
-                ? 'text-red-600' 
+                ? darkMode ? 'text-red-400' : 'text-red-600'
                 : Number(selectedCustomer.balance) < 0 
-                ? 'text-green-600' 
-                : 'text-gray-600'
+                ? darkMode ? 'text-green-400' : 'text-green-600'
+                : darkMode ? 'text-gray-400' : 'text-gray-600'
             }`}>
               {Number(selectedCustomer.balance) > 0 
                 ? `Rs. ${Number(selectedCustomer.balance).toFixed(2)} (Owes)` 
@@ -171,9 +175,9 @@ export default function CustomerForm({
       )}
       
       <div>
-        <label className="block text-xs font-medium text-gray-900 mb-1">Address</label>
+        <label className={`block text-xs font-medium mb-1 ${darkMode ? "text-gray-300" : "text-gray-900"}`}>Address</label>
         <textarea 
-          className="w-full p-2 border border-gray-300 rounded-md" 
+          className={`w-full p-2 border rounded-md ${darkMode ? "border-gray-600 bg-gray-800/50 text-white placeholder:text-gray-500" : "border-gray-300"}`}
           rows={3}
           placeholder="Address"
           value={formData.address}

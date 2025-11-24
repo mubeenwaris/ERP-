@@ -82,14 +82,41 @@ export default function CustomerLedgerPage() {
 
   const exportMutation = useExportCustomerLedger();
 
-  // Refetch data when component mounts or when navigating to the page
+  // Refetch data when component mounts, when customerId changes, or when page becomes visible
   useEffect(() => {
     if (selectedCustomer) {
       refetchLedger();
     } else {
       refetchOverview();
     }
-  }, []); // Empty dependency array means this runs once on mount
+  }, [selectedCustomer, refetchLedger, refetchOverview]); // Refetch when selectedCustomer changes
+
+  // Refetch when page becomes visible (user returns to the tab/window)
+  useEffect(() => {
+    const handleVisibilityChange = () => {
+      if (document.visibilityState === 'visible') {
+        if (selectedCustomer) {
+          refetchLedger();
+        } else {
+          refetchOverview();
+        }
+      }
+    };
+
+    document.addEventListener('visibilitychange', handleVisibilityChange);
+    return () => {
+      document.removeEventListener('visibilitychange', handleVisibilityChange);
+    };
+  }, [selectedCustomer, refetchLedger, refetchOverview]);
+
+  // Sync selectedCustomer with URL parameter when it changes
+  useEffect(() => {
+    if (customerId && customerId !== selectedCustomer) {
+      setSelectedCustomer(customerId);
+    } else if (!customerId && selectedCustomer !== null) {
+      setSelectedCustomer(null);
+    }
+  }, [customerId]); // Only depend on customerId to avoid unnecessary re-renders
 
   const handleViewLedger = (customerId: string) => {
     setSelectedCustomer(customerId);
