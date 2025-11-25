@@ -144,6 +144,19 @@ export class PosController {
     return this.posService.updateSaleStatus(tenantClient, id, updateSaleStatusDto, req.user.id);
   }
 
+  @Post('sales/:id/recalculate-status')
+  @RequirePermission('pos.update_sale')
+  @ApiOperation({ summary: 'Recalculate sale status based on current payments and returns' })
+  @ApiResponse({ status: 200, description: 'Sale status recalculated successfully' })
+  @ApiResponse({ status: 404, description: 'Sale not found' })
+  recalculateSaleStatus(
+    @TenantClient() tenantClient: PrismaClient,
+    @Param('id') id: string,
+    @Request() req,
+  ) {
+    return this.posService.recalculateSaleStatus(tenantClient, id, req.user.id);
+  }
+
   @Patch('sales/:id')
   @RequirePermission('pos.update_sale')
   @ApiOperation({ summary: 'Edit an existing sale' })

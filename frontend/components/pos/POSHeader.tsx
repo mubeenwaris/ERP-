@@ -39,12 +39,9 @@ export default function POSHeader({
       <div className="mx-auto max-w-7xl px-3 py-3 sm:px-4 lg:px-6 flex items-center justify-between gap-4 text-white">
         <div className="flex items-center gap-4 min-w-0">
           <div className="flex flex-col">
-            <span className="text-xs uppercase tracking-[0.2em] text-sky-100 font-semibold">
+            <span className="text-xl sm:text-2xl font-semibold text-white leading-tight">
               {brandingName}
             </span>
-            <h1 className="text-xl sm:text-2xl font-semibold text-white leading-tight">
-              Point of Sale
-            </h1>
           </div>
           <div className="hidden md:flex items-center gap-2 px-3 py-1.5 rounded-full bg-white/10 border border-white/20 shadow-sm backdrop-blur">
             <MapPin className="w-4 h-4 text-emerald-100" />

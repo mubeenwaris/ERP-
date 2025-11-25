@@ -28,6 +28,7 @@ export const DEFAULT_ROLE_PERMISSIONS: Record<UserRole, PermissionName[]> = {
     'pos.view_returns',
     'pos.process_return',
     'pos.cancel_sale',
+    'pos.update_sale',
     'pos.credit_sale',
     'pos.view_all_sales',
     'purchases.create',

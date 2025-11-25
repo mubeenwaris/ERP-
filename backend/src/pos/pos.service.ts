@@ -476,6 +476,12 @@ export class PosService {
             },
             orderBy: { paymentDate: 'desc' }
           },
+          returns: {
+            select: {
+              id: true,
+              status: true,
+            },
+          },
           _count: { select: { saleItems: true, payments: true } },
         },
       }),
@@ -554,6 +560,12 @@ export class PosService {
           include: {
             processor: { select: { id: true, name: true, email: true } },
             approver: { select: { id: true, name: true, email: true } },
+          },
+        },
+        returns: {
+          select: {
+            id: true,
+            status: true,
           },
         },
       },
@@ -905,8 +917,9 @@ export class PosService {
     );
 
     // Calculate new cash amount from new payments
+    // Exclude negative payments (discount adjustments) - they don't affect cash in hand
     const newCashPayments = newSale.payments?.filter(
-      (p: any) => p.paymentMethod === PaymentMethod.CASH,
+      (p: any) => p.paymentMethod === PaymentMethod.CASH && Number(p.amount || 0) > 0,
     ) || [];
     const newCashAmount = newCashPayments.reduce(
       (sum: number, p: any) => sum + Number(p.amount || 0),
@@ -1133,8 +1146,16 @@ export class PosService {
     const prisma = this.getPrisma(tenantClient);
 
     // STEP 1: VALIDATION PHASE
-    // Fetch existing sale with all relations
-    const existingSale = await this.getSaleById(tenantClient, saleId);
+    // Fetch existing sale with all relations needed for update
+    const existingSale = await tenantClient.sale.findUnique({
+      where: { id: saleId },
+      include: {
+        saleItems: true,
+        payments: true,
+        customer: { select: { id: true, balance: true } },
+        returns: { select: { id: true, status: true } },
+      },
+    });
 
     if (!existingSale) {
       throw new NotFoundException(`Sale with ID ${saleId} not found`);
@@ -1370,6 +1391,7 @@ export class PosService {
         );
 
         // Create new payment records
+        // Note: Payments can include negative amounts for refunds/returns
         const newPayments = updateDto.payments || [];
         let totalPaid = 0;
         if (newPayments.length > 0) {
@@ -1384,6 +1406,7 @@ export class PosService {
               }),
             ),
           );
+          // Sum all payments (positive payments + negative refunds)
           totalPaid = paymentRecords.reduce((sum, p) => sum + Number(p.amount), 0);
         }
 
@@ -1392,8 +1415,10 @@ export class PosService {
           ? updateDto.isCreditSale
           : existingSale.status === SaleStatus.CREDIT;
         const totalAmountNum = finalTotalAmount;
+        // Handle overpayment: if totalPaid > totalAmount, customer has overpaid (can happen with discounts)
         const isFullyPaid = totalPaid >= totalAmountNum - 0.01;
         const isPartiallyPaid = totalPaid > 0 && totalPaid < totalAmountNum - 0.01;
+        const isOverpaid = totalPaid > totalAmountNum + 0.01;
 
         let finalStatus: SaleStatus;
         let finalPaymentStatus: PaymentStatus;
@@ -1416,8 +1441,10 @@ export class PosService {
           finalPaymentStatus = PaymentStatus.PENDING;
         }
 
-        // Calculate amount paid (capped at total amount)
-        const actualAmountPaid = Math.min(totalPaid, totalAmountNum);
+        // Calculate amount paid and change
+        // If overpaid (e.g., discount makes total less than paid), allow it
+        // actualAmountPaid can be greater than totalAmountNum in case of overpayment
+        const actualAmountPaid = totalPaid; // Don't cap - allow overpayment
         const changeGiven = Math.max(0, totalPaid - totalAmountNum);
 
         // Update sale record
@@ -1786,6 +1813,98 @@ export class PosService {
 
   // ==================== END EDIT SALE METHODS ====================
 
+  /**
+   * Recalculate and update sale status based on current payments and returns
+   * This is useful when the status calculation logic has been updated
+   */
+  async recalculateSaleStatus(tenantClient: PrismaClient, saleId: string, userId: string) {
+    const prisma = this.getPrisma(tenantClient);
+    const sale = await this.getSaleById(tenantClient, saleId);
+
+    return tenantClient.$transaction(async (tx) => {
+      // Use the same calculation logic as addPayment
+      const allPayments = await tx.payment.findMany({
+        where: { saleId },
+      });
+      
+      // Get processed sale returns to calculate effective total amount owed
+      const processedReturns = await tx.saleReturn.findMany({
+        where: {
+          originalSaleId: saleId,
+          status: 'PROCESSED',
+        },
+        select: {
+          totalAmount: true,
+        },
+      });
+      
+      // Calculate effective total amount (original total minus returns)
+      const totalReturns = processedReturns.reduce((sum, r) => sum + Number(r.totalAmount), 0);
+      const effectiveTotalAmount = Number(sale.totalAmount) - totalReturns;
+      
+      // Separate positive payments (actual payments) from negative payments (discounts/refunds)
+      const positivePayments = allPayments.filter(p => Number(p.amount) >= 0);
+      const negativePayments = allPayments.filter(p => Number(p.amount) < 0);
+      
+      // Sum of positive payments (actual money received)
+      const totalPositivePayments = positivePayments.reduce((sum, p) => sum + Number(p.amount), 0);
+      
+      // Sum of negative payments (discounts/refunds - these reduce what customer owes)
+      const totalDiscounts = Math.abs(negativePayments.reduce((sum, p) => sum + Number(p.amount), 0));
+      
+      // Effective amount paid = positive payments + discounts applied
+      const effectiveAmountPaid = Math.min(totalPositivePayments + totalDiscounts, effectiveTotalAmount);
+      
+      // Determine new sale status
+      const isFullyPaid = effectiveAmountPaid >= effectiveTotalAmount - 0.01;
+      const isPartiallyPaid = effectiveAmountPaid > 0 && effectiveAmountPaid < effectiveTotalAmount - 0.01;
+      
+      const isCreditSale = sale.status === SaleStatus.CREDIT;
+      
+      let newStatus: SaleStatus;
+      let newPaymentStatus: PaymentStatus;
+      
+      if (isFullyPaid) {
+        newStatus = SaleStatus.COMPLETED;
+        newPaymentStatus = PaymentStatus.PAID;
+      } else if (isPartiallyPaid) {
+        if (isCreditSale) {
+          newStatus = SaleStatus.CREDIT;
+        } else {
+          newStatus = SaleStatus.PARTIAL;
+        }
+        newPaymentStatus = PaymentStatus.PARTIAL;
+      } else {
+        if (isCreditSale) {
+          newStatus = SaleStatus.CREDIT;
+        } else {
+          newStatus = SaleStatus.DRAFT;
+        }
+        newPaymentStatus = PaymentStatus.PENDING;
+      }
+
+      // Update sale status
+      const updatedSale = await tx.sale.update({
+        where: { id: saleId },
+        data: {
+          amountPaid: effectiveAmountPaid,
+          paymentStatus: newPaymentStatus,
+          status: newStatus,
+          completedAt: isFullyPaid ? new Date() : sale.completedAt,
+        },
+        include: {
+          customer: true,
+          location: true,
+          creator: { select: { id: true, name: true, email: true } },
+          saleItems: { include: { product: true } },
+          payments: true,
+        },
+      });
+
+      return updatedSale;
+    });
+  }
+
   async addPayment(tenantClient: PrismaClient, saleId: string, addPaymentDto: AddPaymentDto, userId: string) {
     const prisma = this.getPrisma(tenantClient);
     const sale = await this.getSaleById(tenantClient, saleId);
@@ -1794,8 +1913,12 @@ export class PosService {
       throw new BadRequestException('Cannot add payment to cancelled or refunded sale');
     }
 
+    // Allow negative amounts for discount adjustments
+    const paymentAmount = Number(addPaymentDto.amount);
+    const isDiscountAdjustment = paymentAmount < 0;
+
     return tenantClient.$transaction(async (tx) => {
-      // Create payment
+      // Create payment (can be negative for discount adjustments)
       const payment = await tx.payment.create({
         data: {
           ...addPaymentDto,
@@ -1822,29 +1945,87 @@ export class PosService {
       const allPayments = await tx.payment.findMany({
         where: { saleId },
       });
-      const totalPaid = allPayments.reduce((sum, p) => sum + Number(p.amount), 0);
-
-      // Determine new sale status
-      const isFullyPaid = totalPaid >= Number(sale.totalAmount);
-      const isPartiallyPaid = totalPaid > 0 && totalPaid < Number(sale.totalAmount);
+      
+      // Get processed sale returns to calculate effective total amount owed
+      const processedReturns = await tx.saleReturn.findMany({
+        where: {
+          originalSaleId: saleId,
+          status: 'PROCESSED',
+        },
+        select: {
+          totalAmount: true,
+        },
+      });
+      
+      // Calculate effective total amount (original total minus returns)
+      const totalReturns = processedReturns.reduce((sum, r) => sum + Number(r.totalAmount), 0);
+      const effectiveTotalAmount = Number(sale.totalAmount) - totalReturns;
+      
+      // Separate positive payments (actual payments) from negative payments (discounts/refunds)
+      const positivePayments = allPayments.filter(p => Number(p.amount) >= 0);
+      const negativePayments = allPayments.filter(p => Number(p.amount) < 0);
+      
+      // Sum of positive payments (actual money received)
+      const totalPositivePayments = positivePayments.reduce((sum, p) => sum + Number(p.amount), 0);
+      
+      // Sum of negative payments (discounts/refunds - these reduce what customer owes)
+      const totalDiscounts = Math.abs(negativePayments.reduce((sum, p) => sum + Number(p.amount), 0));
+      
+      // Effective amount paid = positive payments + discounts applied
+      // This represents how much the customer has effectively paid (including discounts)
+      // Cap at effective total amount (accounting for returns)
+      const effectiveAmountPaid = Math.min(totalPositivePayments + totalDiscounts, effectiveTotalAmount);
+      
+      // Determine new sale status based on effective amount paid vs effective total amount
+      // Use a small tolerance (0.01) to handle floating point precision issues
+      const isFullyPaid = effectiveAmountPaid >= effectiveTotalAmount - 0.01;
+      const isPartiallyPaid = effectiveAmountPaid > 0 && effectiveAmountPaid < effectiveTotalAmount - 0.01;
+      
+      // Debug logging to help diagnose status calculation issues
+      this.logger.debug(`Sale ${sale.saleNumber} status calculation:`, {
+        totalAmount: Number(sale.totalAmount),
+        totalReturns,
+        effectiveTotalAmount,
+        totalPositivePayments,
+        totalDiscounts,
+        effectiveAmountPaid,
+        isFullyPaid,
+        isPartiallyPaid,
+      });
+      
+      // Check if this is a credit sale (based on current status)
+      const isCreditSale = sale.status === SaleStatus.CREDIT;
       
       let newStatus: SaleStatus;
       let newPaymentStatus: PaymentStatus;
       
       if (isFullyPaid) {
+        // If fully paid, mark as COMPLETED and PAID
         newStatus = SaleStatus.COMPLETED;
         newPaymentStatus = PaymentStatus.PAID;
       } else if (isPartiallyPaid) {
-        newStatus = SaleStatus.PARTIAL;
+        // If partially paid
+        if (isCreditSale) {
+          // Credit sales stay as CREDIT when partially paid
+          newStatus = SaleStatus.CREDIT;
+        } else {
+          newStatus = SaleStatus.PARTIAL;
+        }
         newPaymentStatus = PaymentStatus.PARTIAL;
       } else {
-        newStatus = sale.status;
+        // No payment yet
+        if (isCreditSale) {
+          newStatus = SaleStatus.CREDIT;
+        } else {
+          newStatus = SaleStatus.DRAFT;
+        }
         newPaymentStatus = PaymentStatus.PENDING;
       }
 
-      // Calculate amount paid (capped at total amount to prevent change from affecting customer balance)
-      const actualAmountPaid = Math.min(totalPaid, Number(sale.totalAmount));
-      const changeGiven = Math.max(0, totalPaid - Number(sale.totalAmount));
+      // Calculate amount paid - use effective amount paid (includes discounts)
+      const actualAmountPaid = effectiveAmountPaid;
+      // Change given should be calculated against effective total (accounting for returns)
+      const changeGiven = Math.max(0, actualAmountPaid - effectiveTotalAmount);
 
       // Update sale
       const updatedSale = await tx.sale.update({
@@ -1870,19 +2051,32 @@ export class PosService {
         const previousAmountPaid = Number(sale.amountPaid);
         const paymentAmount = Number(addPaymentDto.amount);
         
-        // Calculate the effective payment amount (capped at remaining balance)
-        const remainingBalance = Number(sale.totalAmount) - previousAmountPaid;
-        const effectivePaymentAmount = Math.min(paymentAmount, remainingBalance);
-        
-        // Reduce customer balance by the effective payment amount only
-        await tx.customer.update({
-          where: { id: sale.customerId },
-          data: {
-            balance: {
-              decrement: effectivePaymentAmount
+        if (isDiscountAdjustment) {
+          // For discount adjustments (negative payments), reduce customer balance
+          // This effectively reduces what they owe
+          await tx.customer.update({
+            where: { id: sale.customerId },
+            data: {
+              balance: {
+                increment: paymentAmount // paymentAmount is negative, so increment reduces balance
+              }
             }
-          }
-        });
+          });
+        } else {
+          // For regular payments, calculate the effective payment amount (capped at remaining balance)
+          const remainingBalance = Number(sale.totalAmount) - previousAmountPaid;
+          const effectivePaymentAmount = Math.min(paymentAmount, remainingBalance);
+          
+          // Reduce customer balance by the effective payment amount only
+          await tx.customer.update({
+            where: { id: sale.customerId },
+            data: {
+              balance: {
+                decrement: effectivePaymentAmount
+              }
+            }
+          });
+        }
 
         // Update customer stats if fully paid
         if (isFullyPaid && sale.status !== SaleStatus.COMPLETED) {
@@ -1902,14 +2096,15 @@ export class PosService {
           saleId,
           amount: payment.amount,
           method: payment.paymentMethod,
-          totalPaid,
+          totalPaid: actualAmountPaid,
         },
       );
 
       return updatedSale;
     }).then(async (updatedSale) => {
       // Create cash transaction for cash payments (outside transaction to avoid timeout)
-      if (addPaymentDto.paymentMethod === PaymentMethod.CASH) {
+      // Skip cash transactions for discount adjustments (negative payments)
+      if (addPaymentDto.paymentMethod === PaymentMethod.CASH && !isDiscountAdjustment) {
         // Only record actual amount paid (capped at remaining balance)
         const previousAmountPaid = Number(sale.amountPaid);
         const remainingBalance = Number(sale.totalAmount) - previousAmountPaid;

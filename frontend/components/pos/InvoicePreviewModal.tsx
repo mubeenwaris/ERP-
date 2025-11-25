@@ -56,37 +56,38 @@ export default function InvoicePreviewModal({
   };
 
   return (
-    <div className="fixed inset-0 bg-black bg-opacity-50 flex items-center justify-center z-50 p-4">
-      <div className="bg-white rounded-lg shadow-xl max-w-5xl w-full max-h-[90vh] overflow-hidden flex flex-col">
+    <div className="fixed inset-0 bg-slate-900/70 backdrop-blur-sm flex items-center justify-center z-50 p-4">
+      <div className="bg-gradient-to-br from-white via-emerald-50 to-slate-50 rounded-3xl border border-emerald-100 shadow-2xl max-w-5xl w-full max-h-[90vh] overflow-hidden flex flex-col">
         {/* Header */}
-        <div className="flex items-center justify-between p-6 border-b border-gray-200 bg-blue-600">
+        <div className="flex items-center justify-between px-6 py-5 border-b border-emerald-100 bg-white/80 backdrop-blur">
           <div>
-            <h2 className="text-2xl font-semibold text-white">Invoice Preview</h2>
-            <p className="text-sm text-blue-100 mt-1">
-              {invoiceData.invoiceNumber} - {formatDate(invoiceData.date)}
+            <p className="text-xs uppercase tracking-[0.4em] text-emerald-500 font-semibold">Invoice Preview</p>
+            <h2 className="text-2xl font-semibold text-slate-900">{brandingName}</h2>
+            <p className="text-sm text-slate-500 mt-1">
+              {invoiceData.invoiceNumber} · {formatDate(invoiceData.date)}
             </p>
           </div>
           <Button
             variant="ghost"
             size="sm"
             onClick={onClose}
-            className="text-white hover:bg-blue-700 hover:text-white"
+            className="text-slate-500 hover:text-slate-700 rounded-full"
           >
             <X className="w-5 h-5" />
           </Button>
         </div>
 
         {/* Invoice Content */}
-        <div className="p-6 overflow-y-auto flex-1" ref={invoiceRef}>
+        <div className="p-6 overflow-y-auto flex-1 bg-white/40" ref={invoiceRef}>
           <div className="flex justify-center">
-            <div className="w-full max-w-[520px] border border-gray-200 rounded-md shadow-sm px-6 py-6 text-xs text-gray-900 space-y-4 bg-white">
+            <div className="w-full max-w-[560px] border border-slate-200 rounded-2xl shadow-lg px-6 py-6 text-xs text-slate-900 space-y-4 bg-white">
               <div className="text-center border-b border-dashed pb-2">
                 <p className="text-[10px] uppercase tracking-wide text-gray-500">{invoiceData.location?.address}</p>
                 <h1 className="text-xl font-semibold tracking-wide">{brandingName}</h1>
                 <p className="text-[11px]">Sales Invoice</p>
               </div>
 
-              <div className="grid grid-cols-2 gap-2">
+              <div className="grid grid-cols-2 gap-4">
                 <div>
                   <p className="text-[11px] font-semibold uppercase tracking-wide text-gray-500">Invoice</p>
                   <p>#{invoiceData.invoiceNumber}</p>
@@ -129,9 +130,9 @@ export default function InvoicePreviewModal({
               )}
 
               <div>
-                <table className="w-full border border-gray-300">
+                <table className="w-full border border-gray-200 rounded-lg overflow-hidden">
                   <thead>
-                    <tr className="bg-gray-100 text-[11px]">
+                    <tr className="bg-slate-100 text-[11px]">
                       <th className="text-left px-2 py-1 font-semibold">Item</th>
                       <th className="text-center px-2 py-1 font-semibold">Qty</th>
                       <th className="text-right px-2 py-1 font-semibold">Rate</th>
@@ -162,7 +163,7 @@ export default function InvoicePreviewModal({
                 </table>
               </div>
 
-              <div className="border-t border-dashed pt-3 text-[11px] space-y-1">
+              <div className="border-t border-dashed border-slate-200 pt-3 text-[11px] space-y-1">
                 <div className="flex justify-between">
                   <span>Subtotal</span>
                   <span>{formatCurrency(invoiceData.subtotal)}</span>
@@ -215,7 +216,7 @@ export default function InvoicePreviewModal({
                 </div>
               )}
 
-              <div className="text-center text-[10px] text-gray-500 border-t border-dashed pt-2">
+                <div className="text-center text-[10px] text-slate-500 border-t border-dashed border-slate-200 pt-2">
                 <p>Thank you for your business</p>
                 <p className="uppercase tracking-wide mt-1">Developed by Malind Tech</p>
               </div>
@@ -224,11 +225,11 @@ export default function InvoicePreviewModal({
         </div>
 
         {/* Footer with Action Buttons */}
-        <div className="flex items-center justify-between p-6 border-t border-gray-200 bg-gray-50">
+        <div className="flex items-center justify-between px-6 py-5 border-t border-emerald-100 bg-white/80 backdrop-blur">
           <Button
             onClick={onClose}
             variant="outline"
-            className="bg-gray-100 hover:bg-gray-200 text-gray-700 border border-gray-300 hover:border-gray-400 px-6 py-2 font-medium transition-colors"
+            className="bg-white hover:bg-emerald-50 text-slate-700 border border-emerald-100 hover:border-emerald-200 px-6 py-2 font-medium rounded-xl transition-colors shadow-sm"
           >
             Close
           </Button>
@@ -236,14 +237,14 @@ export default function InvoicePreviewModal({
           <div className="flex space-x-3">
             <Button
               onClick={handlePrint}
-              className="bg-blue-600 hover:bg-blue-700 text-white px-6 py-2 flex items-center gap-2"
+              className="bg-gradient-to-r from-sky-500 to-emerald-500 hover:from-sky-400 hover:to-emerald-400 text-white px-6 py-2 flex items-center gap-2 rounded-xl shadow-lg"
             >
               <Printer className="w-4 h-4" />
               Print Invoice
             </Button>
             <Button
               onClick={handleExportPDF}
-              className="bg-green-600 hover:bg-green-700 text-white px-6 py-2 flex items-center gap-2"
+              className="bg-gradient-to-r from-emerald-500 to-teal-500 hover:from-emerald-400 hover:to-teal-400 text-white px-6 py-2 flex items-center gap-2 rounded-xl shadow-lg"
             >
               <Download className="w-4 h-4" />
               Export PDF
@@ -251,7 +252,7 @@ export default function InvoicePreviewModal({
             <Button
               onClick={onSaveInvoice}
               disabled={isSaving}
-              className="bg-purple-600 hover:bg-purple-700 text-white px-6 py-2 flex items-center gap-2 disabled:opacity-50 disabled:cursor-not-allowed"
+              className="bg-gradient-to-r from-purple-500 to-pink-500 hover:from-purple-400 hover:to-pink-400 text-white px-6 py-2 flex items-center gap-2 disabled:opacity-50 disabled:cursor-not-allowed rounded-xl shadow-lg"
             >
               {isSaving ? (
                 <>

@@ -243,14 +243,67 @@ export class CustomerLedgerService {
       const currentBalance = openingImpact + totalSales - totalPaid - totalAllRefunds;
 
       // Create virtual payment transactions for any missing historical payments
+      // This handles cases where amountPaid exists but CustomerPayment records don't fully cover it
       const virtualPaymentTransactions = sales
         .filter(sale => Number(sale.amountPaid) > 0)
         .map(sale => {
-          // Calculate how much of this sale's amountPaid is not covered by CustomerPayment records
-          const coveredAmount = sale.customerPayments.reduce((sum, payment) => sum + Number(payment.amount), 0);
+          // Calculate covered amount correctly:
+          // - Sum positive CustomerPayments (actual payments)
+          // - Add discount adjustments (from CustomerPayments or Payment table, but not double count)
+          // - Exclude return payments (they're handled as SALE_RETURN entries, not payments)
+          const positivePayments = sale.customerPayments.filter(p => Number(p.amount) >= 0);
+          const negativePayments = sale.customerPayments.filter(p => Number(p.amount) < 0);
+          
+          // Sum positive payments (actual money received)
+          const positivePaymentsSum = positivePayments.reduce((sum, payment) => sum + Number(payment.amount), 0);
+          
+          // Get matching refund payments from Payment table for this sale
+          const saleRefundPayments = nonReturnRefundPayments.filter(p => 
+            p.sale.saleNumber === sale.saleNumber
+          );
+          
+          // Filter out return payments from negative CustomerPayments
+          // Return payments have notes like "Sale return refund - SR-..." and are handled as SALE_RETURN entries
+          const discountPayments = negativePayments.filter(payment => {
+            const notes = payment.notes || '';
+            // Exclude return payments (they're handled separately as SALE_RETURN)
+            const isReturnPayment = notes.toLowerCase().includes('sale return') || 
+                                   notes.toLowerCase().includes('return refund') ||
+                                   saleReturns.some(sr => notes.includes(sr.returnNumber));
+            return !isReturnPayment;
+          });
+          
+          // Sum discount adjustments from CustomerPayments that are NOT already in Payment table
+          const discountFromCustomerPayments = discountPayments
+            .filter(payment => {
+              const paymentAmount = Number(payment.amount);
+              const isAlreadyIncluded = saleRefundPayments.some(refundPayment => 
+                Math.abs(Number(refundPayment.amount)) === Math.abs(paymentAmount) &&
+                Math.abs(new Date(refundPayment.paymentDate).getTime() - new Date(payment.paymentDate).getTime()) < 60000
+              );
+              return !isAlreadyIncluded;
+            })
+            .reduce((sum, payment) => sum + Math.abs(Number(payment.amount)), 0);
+          
+          // Sum discount adjustments from Payment table (exclude returns - they're in saleReturns)
+          const discountFromPayments = saleRefundPayments
+            .filter(payment => {
+              const notes = payment.notes || '';
+              // Exclude return payments
+              const isReturnPayment = notes.toLowerCase().includes('sale return') || 
+                                     notes.toLowerCase().includes('return refund') ||
+                                     saleReturns.some(sr => notes.includes(sr.returnNumber));
+              return !isReturnPayment;
+            })
+            .reduce((sum, payment) => sum + Math.abs(Number(payment.amount)), 0);
+          
+          // Total covered amount = positive payments + discount adjustments (not double counted)
+          const coveredAmount = positivePaymentsSum + discountFromCustomerPayments + discountFromPayments;
+          
+          // Calculate uncovered amount (amountPaid - covered by CustomerPayments and discounts)
           const uncoveredAmount = Number(sale.amountPaid) - coveredAmount;
           
-          if (uncoveredAmount > 0) {
+          if (uncoveredAmount > 0.01) { // Use small tolerance for floating point
             return {
               id: `historical-${sale.id}`,
               date: sale.saleDate, // Use sale date as payment date for historical payments
@@ -333,16 +386,48 @@ export class CustomerLedgerService {
           balance: 0, // Will be calculated
         })),
         ...sales.flatMap(sale => 
-          sale.customerPayments.map(payment => ({
-            id: payment.id,
-            date: payment.paymentDate,
-            type: 'PAYMENT' as const,
-            reference: sale.saleNumber,
-            description: `Payment - ${payment.paymentMethod}${payment.referenceNumber ? ` (${payment.referenceNumber})` : ''}`,
-            debit: 0,
-            credit: Number(payment.amount),
-            balance: 0, // Will be calculated
-          }))
+          sale.customerPayments
+            .filter(payment => {
+              // Filter out negative payments that are already included in nonReturnRefundPayments
+              // to avoid double counting discount adjustments
+              // Match by saleId, amount, and paymentDate since Payment and CustomerPayment are separate tables
+              const paymentAmount = Number(payment.amount);
+              if (paymentAmount < 0) {
+                const isAlreadyIncluded = nonReturnRefundPayments.some(refundPayment => 
+                  refundPayment.sale.saleNumber === sale.saleNumber &&
+                  Math.abs(Number(refundPayment.amount)) === Math.abs(paymentAmount) &&
+                  Math.abs(new Date(refundPayment.paymentDate).getTime() - new Date(payment.paymentDate).getTime()) < 60000 // Within 1 minute
+                );
+                return !isAlreadyIncluded;
+              }
+              return true;
+            })
+            .map(payment => {
+              const paymentAmount = Number(payment.amount);
+              // Handle negative payments (discounts/adjustments) correctly
+              if (paymentAmount < 0) {
+                return {
+                  id: payment.id,
+                  date: payment.paymentDate,
+                  type: 'PAYMENT' as const,
+                  reference: sale.saleNumber,
+                  description: `Refund Payment${payment.notes ? ` - ${payment.notes}` : ` - Discount adjustment`}`,
+                  debit: 0,
+                  credit: Math.abs(paymentAmount), // Convert negative to positive credit
+                  balance: 0, // Will be calculated
+                };
+              }
+              return {
+                id: payment.id,
+                date: payment.paymentDate,
+                type: 'PAYMENT' as const,
+                reference: sale.saleNumber,
+                description: `Payment - ${payment.paymentMethod}${payment.referenceNumber ? ` (${payment.referenceNumber})` : ''}`,
+                debit: 0,
+                credit: paymentAmount,
+                balance: 0, // Will be calculated
+              };
+            })
         ),
         ...virtualPaymentTransactions,
       ].sort((a, b) => new Date(a.date).getTime() - new Date(b.date).getTime());

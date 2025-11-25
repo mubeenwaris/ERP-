@@ -56,17 +56,17 @@ export default function HoldInvoiceModal({
 
   return (
     <Dialog open={isOpen} onOpenChange={onClose}>
-      <DialogContent className="sm:max-w-[500px]">
-        <DialogHeader>
-          <DialogTitle>Hold Invoice</DialogTitle>
-          <DialogDescription>
+      <DialogContent className="sm:max-w-[520px] rounded-3xl border border-emerald-100 bg-gradient-to-br from-emerald-50 via-white to-sky-50 text-slate-900 shadow-2xl">
+        <DialogHeader className="border-b border-emerald-100 pb-3">
+          <DialogTitle className="text-2xl font-semibold text-emerald-900">Hold Invoice</DialogTitle>
+          <DialogDescription className="text-slate-500">
             Save this invoice for later. You can restore it anytime from the held invoices list.
           </DialogDescription>
         </DialogHeader>
 
-        <div className="space-y-4 py-4">
+        <div className="space-y-5 py-4">
           <div className="space-y-2">
-            <Label htmlFor="name">Invoice Name/Reference (Optional)</Label>
+            <Label htmlFor="name" className="text-slate-700 text-sm font-medium">Invoice Name/Reference (Optional)</Label>
             <Input
               id="name"
               placeholder="e.g., Customer Order #123, Large Order, etc."
@@ -77,37 +77,48 @@ export default function HoldInvoiceModal({
                   handleSubmit();
                 }
               }}
+              className="pos-input"
             />
           </div>
 
           <div className="space-y-2">
-            <Label htmlFor="notes">Notes (Optional)</Label>
+            <Label htmlFor="notes" className="text-slate-700 text-sm font-medium">Notes (Optional)</Label>
             <Textarea
               id="notes"
               placeholder="Add any notes about this invoice..."
               value={notes}
               onChange={(e) => setNotes(e.target.value)}
               rows={3}
+              className="pos-input"
             />
           </div>
 
-          <div className="rounded-lg bg-gray-50 dark:bg-gray-800 p-4 text-sm border border-gray-300 dark:border-gray-600 shadow-sm">
+          <div className="rounded-2xl bg-emerald-50 p-4 text-sm border border-emerald-100 shadow-inner">
             <div className="flex justify-between items-center mb-2">
-              <span className="text-gray-700 dark:text-gray-300 font-medium">Items:</span>
-              <span className="font-semibold text-gray-900 dark:text-gray-100 text-base">{displayItemCount}</span>
+              <span className="text-slate-700 font-medium">Items:</span>
+              <span className="font-semibold text-emerald-800 text-base">{displayItemCount}</span>
             </div>
-            <div className="flex justify-between items-center pt-2 border-t border-gray-300 dark:border-gray-600">
-              <span className="text-gray-700 dark:text-gray-300 font-semibold">Total Amount:</span>
-              <span className="font-bold text-lg text-green-600 dark:text-green-400">Rs. {displayTotal.toFixed(2)}</span>
+            <div className="flex justify-between items-center pt-2 border-t border-emerald-100">
+              <span className="text-slate-700 font-semibold">Total Amount:</span>
+              <span className="font-bold text-lg text-emerald-700">Rs. {displayTotal.toFixed(2)}</span>
             </div>
           </div>
         </div>
 
-        <DialogFooter>
-          <Button variant="outline" onClick={onClose} disabled={isLoading}>
+        <DialogFooter className="border-t border-emerald-100 pt-4">
+          <Button
+            variant="outline"
+            onClick={onClose}
+            disabled={isLoading}
+            className="bg-white hover:bg-emerald-50 text-slate-700 border border-emerald-100 hover:border-emerald-200"
+          >
             Cancel
           </Button>
-          <Button onClick={handleSubmit} disabled={isLoading || cartItemsCount === 0}>
+          <Button
+            onClick={handleSubmit}
+            disabled={isLoading || cartItemsCount === 0}
+            className="bg-gradient-to-r from-emerald-500 to-sky-500 hover:from-emerald-400 hover:to-sky-400 shadow-lg text-white disabled:bg-slate-300 disabled:cursor-not-allowed"
+          >
             {isLoading ? (
               <>
                 <Loader2 className="mr-2 h-4 w-4 animate-spin" />

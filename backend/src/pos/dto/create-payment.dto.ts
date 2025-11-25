@@ -7,9 +7,10 @@ export class CreatePaymentDto {
   @IsEnum(PaymentMethod)
   paymentMethod: PaymentMethod;
 
-  @ApiProperty({ example: 100.00, description: 'Payment amount', minimum: 0.01 })
+  @ApiProperty({ example: 100.00, description: 'Payment amount (can be negative for refunds)', minimum: -999999.99 })
   @IsNumber({ maxDecimalPlaces: 2 })
-  @Min(0.01)
+  // Allow negative amounts for refunds/returns, but set a reasonable lower bound
+  // Positive payments should be >= 0.01, negative payments (refunds) are allowed
   amount: number;
 
   @ApiProperty({ example: 'AUTH123456', description: 'Reference number (auth code, transaction ID, etc.)', required: false })

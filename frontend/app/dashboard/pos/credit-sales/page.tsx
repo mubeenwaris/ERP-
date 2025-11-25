@@ -21,7 +21,10 @@ import {
   Edit,
   X,
   MoreVertical,
-  RotateCcw
+  RotateCcw,
+  Percent,
+  ToggleLeft,
+  ToggleRight
 } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
@@ -39,6 +42,7 @@ import { apiClient } from '@/lib/api-client';
 import { formatCurrency } from '@/lib/currency';
 import { useRouter } from 'next/navigation';
 import { useCancelSale } from '@/hooks/pos/useSaleMutations';
+import { canEditSale } from '@/lib/sale-utils';
 
 interface CreditSale {
   id: string;
@@ -72,6 +76,17 @@ interface CreditSale {
     referenceNumber?: string;
     notes?: string;
   }>;
+  saleReturns?: Array<{
+    id: string;
+    status: string;
+  }>;
+  returns?: Array<{
+    id: string;
+    status: string;
+  }>;
+  _count?: {
+    payments: number;
+  };
   createdAt: string;
 }
 
@@ -111,6 +126,7 @@ export default function CreditSalesPage() {
     notes: ''
   });
   const [isProcessingPayment, setIsProcessingPayment] = useState(false);
+  const [isDiscountMode, setIsDiscountMode] = useState(false);
 
   // Cancel sale mutation
   const cancelSaleMutation = useCancelSale();
@@ -260,6 +276,7 @@ export default function CreditSalesPage() {
       referenceNumber: '',
       notes: ''
     });
+    setIsDiscountMode(false); // Reset to payment mode
     setShowPaymentDialog(true);
   };
 
@@ -277,31 +294,62 @@ export default function CreditSalesPage() {
   };
 
   const handleProcessPayment = async () => {
-    if (!selectedSale || paymentForm.amount <= 0) {
-      toast.error('Please enter a valid payment amount');
+    if (!selectedSale) {
+      toast.error('No sale selected');
       return;
     }
 
-    if (paymentForm.amount > selectedSale.outstandingBalance) {
-      toast.error('Payment amount cannot exceed outstanding balance');
-      return;
+    if (isDiscountMode) {
+      // Discount mode: amount should be positive, will be sent as negative
+      if (paymentForm.amount <= 0) {
+        toast.error('Please enter a valid discount amount');
+        return;
+      }
+
+      if (paymentForm.amount > selectedSale.outstandingBalance) {
+        toast.error('Discount amount cannot exceed outstanding balance');
+        return;
+      }
+    } else {
+      // Payment mode: normal validation
+      if (paymentForm.amount <= 0) {
+        toast.error('Please enter a valid payment amount');
+        return;
+      }
+
+      if (paymentForm.amount > selectedSale.outstandingBalance) {
+        toast.error('Payment amount cannot exceed outstanding balance');
+        return;
+      }
     }
 
     try {
       setIsProcessingPayment(true);
       
+      // Send negative amount for discounts, positive for payments
+      const amount = isDiscountMode ? -paymentForm.amount : paymentForm.amount;
+      
+      // For discounts, use 'OTHER' payment method and format notes like edit sale page
+      // For payments, use the selected payment method
+      const paymentMethod = isDiscountMode ? 'OTHER' : paymentForm.paymentMethod;
+      
+      // For discounts, match the notes format from edit sale page
+      const notes = isDiscountMode 
+        ? (paymentForm.notes || `Discount adjustment: Rs. ${paymentForm.amount.toFixed(2)}`)
+        : paymentForm.notes;
+
       const response = await apiClient.post(`/pos/sales/${selectedSale.id}/payments`, {
-        amount: paymentForm.amount,
-        paymentMethod: paymentForm.paymentMethod,
+        amount: amount,
+        paymentMethod: paymentMethod,
         referenceNumber: paymentForm.referenceNumber || undefined,
-        notes: paymentForm.notes || undefined,
+        notes: notes || undefined,
       });
 
-      toast.success('Payment added successfully');
+      toast.success(isDiscountMode ? 'Discount applied successfully' : 'Payment added successfully');
       setShowPaymentDialog(false);
       loadCreditSales(); // Refresh the list
     } catch (error: any) {
-      toast.error(error.response?.data?.message || 'Error processing payment');
+      toast.error(error.response?.data?.message || `Error ${isDiscountMode ? 'applying discount' : 'processing payment'}`);
       console.error(error);
     } finally {
       setIsProcessingPayment(false);
@@ -713,14 +761,51 @@ export default function CreditSalesPage() {
         </CardContent>
       </Card>
 
-      {/* Add Payment Dialog */}
+      {/* Add Payment / Apply Discount Dialog */}
       <Dialog open={showPaymentDialog} onOpenChange={setShowPaymentDialog}>
         <DialogContent className="max-w-lg w-[95vw] max-h-[90vh] overflow-y-auto">
           <DialogHeader className="pb-4">
-            <DialogTitle className="flex items-center gap-2">
-              <CreditCard className="h-5 w-5" />
-              Add Payment
-            </DialogTitle>
+            <div className="flex items-center justify-between">
+              <DialogTitle className="flex items-center gap-2">
+                {isDiscountMode ? (
+                  <>
+                    <Percent className="h-5 w-5 text-orange-500" />
+                    Apply Discount
+                  </>
+                ) : (
+                  <>
+                    <CreditCard className="h-5 w-5" />
+                    Add Payment
+                  </>
+                )}
+              </DialogTitle>
+              {/* Toggle Button */}
+              <div className="flex items-center gap-2">
+                <span className={`text-sm font-medium ${!isDiscountMode ? 'text-gray-300' : 'text-gray-500'}`}>
+                  Payment
+                </span>
+                <button
+                  type="button"
+                  onClick={() => {
+                    setIsDiscountMode(!isDiscountMode);
+                    setPaymentForm({ ...paymentForm, amount: 0 }); // Reset amount when switching
+                  }}
+                  className={`relative inline-flex h-6 w-11 items-center rounded-full transition-colors focus:outline-none focus:ring-2 focus:ring-blue-500 focus:ring-offset-2 ${
+                    isDiscountMode ? 'bg-orange-600' : 'bg-blue-600'
+                  }`}
+                  aria-label="Toggle between payment and discount mode"
+                >
+                  <span
+                    className={`inline-block h-4 w-4 transform rounded-full bg-white transition-transform ${
+                      isDiscountMode ? 'translate-x-6' : 'translate-x-1'
+                    }`}
+                  />
+                </button>
+                <span className={`text-sm font-medium ${isDiscountMode ? 'text-orange-400' : 'text-gray-500'}`}>
+                  Discount
+                </span>
+              </div>
+            </div>
           </DialogHeader>
           
           {selectedSale && (
@@ -757,11 +842,13 @@ export default function CreditSalesPage() {
                 </div>
               </div>
 
-              {/* Payment Form */}
+              {/* Payment / Discount Form */}
               <div className="space-y-6">
                 <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
                   <div>
-                    <Label htmlFor="amount">Payment Amount *</Label>
+                    <Label htmlFor="amount">
+                      {isDiscountMode ? 'Discount Amount *' : 'Payment Amount *'}
+                    </Label>
                     <Input
                       id="amount"
                       type="number"
@@ -791,11 +878,13 @@ export default function CreditSalesPage() {
                         }
                         e.preventDefault();
                       }}
-                      placeholder="Enter payment amount"
-                      className="w-full [appearance:textfield] [&::-webkit-outer-spin-button]:appearance-none [&::-webkit-inner-spin-button]:appearance-none"
+                      placeholder={isDiscountMode ? "Enter discount amount" : "Enter payment amount"}
+                      className={`w-full [appearance:textfield] [&::-webkit-outer-spin-button]:appearance-none [&::-webkit-inner-spin-button]:appearance-none ${
+                        isDiscountMode ? 'border-orange-500 focus:border-orange-400 focus:ring-orange-400' : ''
+                      }`}
                     />
                     <div className="flex justify-between items-center mt-1">
-                      <p className="text-xs text-gray-500">
+                      <p className={`text-xs ${isDiscountMode ? 'text-orange-400' : 'text-gray-500'}`}>
                         Maximum: {formatCurrency(selectedSale.outstandingBalance)}
                       </p>
                       <Button
@@ -803,32 +892,52 @@ export default function CreditSalesPage() {
                         variant="outline"
                         size="sm"
                         onClick={() => setPaymentForm({ ...paymentForm, amount: selectedSale.outstandingBalance })}
-                        className="text-xs h-6 px-2"
+                        className={`text-xs h-6 px-2 ${
+                          isDiscountMode ? 'border-orange-500 text-orange-400 hover:bg-orange-500/10' : ''
+                        }`}
                       >
                         Fill Max
                       </Button>
                     </div>
+                    {isDiscountMode && (
+                      <p className="text-xs text-orange-400 mt-1">
+                        This will reduce the outstanding balance by {formatCurrency(paymentForm.amount || 0)}
+                      </p>
+                    )}
                   </div>
 
-                  <div>
-                    <Label htmlFor="paymentMethod">Payment Method *</Label>
-                    <Select 
-                      value={paymentForm.paymentMethod} 
-                      onValueChange={(value: any) => setPaymentForm({ ...paymentForm, paymentMethod: value })}
-                    >
-                      <SelectTrigger>
-                        <SelectValue />
-                      </SelectTrigger>
-                      <SelectContent>
-                        <SelectItem value="CASH">Cash</SelectItem>
-                        <SelectItem value="CARD">Card</SelectItem>
-                        <SelectItem value="BANK_TRANSFER">Bank Transfer</SelectItem>
-                        <SelectItem value="CHEQUE">Cheque</SelectItem>
-                        <SelectItem value="MOBILE_PAYMENT">Mobile Payment</SelectItem>
-                        <SelectItem value="OTHER">Other</SelectItem>
-                      </SelectContent>
-                    </Select>
-                  </div>
+                  {!isDiscountMode && (
+                    <div>
+                      <Label htmlFor="paymentMethod">Payment Method *</Label>
+                      <Select 
+                        value={paymentForm.paymentMethod} 
+                        onValueChange={(value: any) => setPaymentForm({ ...paymentForm, paymentMethod: value })}
+                      >
+                        <SelectTrigger>
+                          <SelectValue />
+                        </SelectTrigger>
+                        <SelectContent>
+                          <SelectItem value="CASH">Cash</SelectItem>
+                          <SelectItem value="CARD">Card</SelectItem>
+                          <SelectItem value="BANK_TRANSFER">Bank Transfer</SelectItem>
+                          <SelectItem value="CHEQUE">Cheque</SelectItem>
+                          <SelectItem value="MOBILE_PAYMENT">Mobile Payment</SelectItem>
+                          <SelectItem value="OTHER">Other</SelectItem>
+                        </SelectContent>
+                      </Select>
+                    </div>
+                  )}
+                  {isDiscountMode && (
+                    <div>
+                      <Label htmlFor="paymentMethod" className="text-orange-400">Discount Type</Label>
+                      <div className="px-3 py-2 bg-orange-500/10 border border-orange-500/30 rounded-md text-sm text-orange-300">
+                        Adjustment (No payment method required)
+                      </div>
+                      <p className="text-xs text-orange-400 mt-1">
+                        Discounts are recorded as adjustments, not actual payments
+                      </p>
+                    </div>
+                  )}
                 </div>
 
                 <div>
@@ -882,7 +991,7 @@ export default function CreditSalesPage() {
                       }
                       e.preventDefault();
                     }}
-                    placeholder="Optional payment notes"
+                    placeholder={isDiscountMode ? "Optional discount reason or notes" : "Optional payment notes"}
                     rows={3}
                     className="w-full resize-none"
                   />
@@ -902,12 +1011,21 @@ export default function CreditSalesPage() {
                 <Button
                   onClick={handleProcessPayment}
                   disabled={isProcessingPayment || paymentForm.amount <= 0 || paymentForm.amount > selectedSale.outstandingBalance}
-                  className="w-full sm:w-auto"
+                  className={`w-full sm:w-auto ${
+                    isDiscountMode 
+                      ? 'bg-gradient-to-r from-orange-600 to-orange-500 hover:from-orange-500 hover:to-orange-400' 
+                      : ''
+                  }`}
                 >
                   {isProcessingPayment ? (
                     <>
                       <RefreshCw className="h-4 w-4 mr-2 animate-spin" />
                       Processing...
+                    </>
+                  ) : isDiscountMode ? (
+                    <>
+                      <Percent className="h-4 w-4 mr-2" />
+                      Apply Discount
                     </>
                   ) : (
                     <>
@@ -933,21 +1051,38 @@ export default function CreditSalesPage() {
               </DialogTitle>
               <div className="flex items-center gap-2">
                 {/* Edit Button */}
-                {selectedSale && selectedSale.status !== 'REFUNDED' && 
-                 selectedSale.status !== 'CANCELLED' && (
-                  <Button
-                    variant="outline"
-                    size="sm"
-                    onClick={() => {
-                      setShowDetailsModal(false);
-                      router.push(`/dashboard/pos/sales/${selectedSale.id}/edit`);
-                    }}
-                    className="text-blue-600 hover:text-blue-700"
-                  >
-                    <Edit className="h-4 w-4 mr-2" />
-                    Edit Sale
-                  </Button>
-                )}
+                {selectedSale && (() => {
+                  const editCheck = canEditSale(selectedSale);
+                  if (editCheck.canEdit) {
+                    return (
+                      <Button
+                        variant="outline"
+                        size="sm"
+                        onClick={() => {
+                          setShowDetailsModal(false);
+                          router.push(`/dashboard/pos/sales/${selectedSale.id}/edit`);
+                        }}
+                        className="text-blue-600 hover:text-blue-700"
+                      >
+                        <Edit className="h-4 w-4 mr-2" />
+                        Edit Sale
+                      </Button>
+                    );
+                  } else {
+                    return (
+                      <Button
+                        variant="outline"
+                        size="sm"
+                        disabled
+                        className="text-gray-400 cursor-not-allowed"
+                        title={editCheck.reason}
+                      >
+                        <Edit className="h-4 w-4 mr-2" />
+                        Edit Sale
+                      </Button>
+                    );
+                  }
+                })()}
                 {/* Cancel Button */}
                 {selectedSale && selectedSale.status !== 'CANCELLED' && 
                  selectedSale.status !== 'REFUNDED' && (

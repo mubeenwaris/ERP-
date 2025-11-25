@@ -40,6 +40,17 @@ export class PermissionsGuard implements CanActivate {
       throw new ForbiddenException('Tenant client not available');
     }
 
+    // Get user's role
+    const userRecord = await tenantClient.user.findUnique({
+      where: { id: user.id },
+      select: { role: true },
+    });
+
+    // ADMIN users have all permissions - bypass permission check
+    if (userRecord?.role === 'ADMIN') {
+      return true;
+    }
+
     // Get user's effective permissions (role + direct permissions)
     const userPermissions =
       await this.permissionsService.getUserEffectivePermissions(

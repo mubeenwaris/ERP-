@@ -5,7 +5,7 @@ import { DateRange } from 'react-day-picker';
 import Link from 'next/link';
 import { useRouter } from 'next/navigation';
 import { toast } from 'react-hot-toast';
-import { Search, Filter, Download, Eye, Receipt, RefreshCw, Calendar, User, MapPin, CreditCard, DollarSign, ShoppingCart, Undo2, RotateCcw, Edit, X, MoreVertical } from 'lucide-react';
+import { Search, Filter, Download, Eye, Receipt, RefreshCw, Calendar, User, MapPin, CreditCard, DollarSign, ShoppingCart, Undo2, RotateCcw, Edit, X, MoreVertical, Calculator } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
@@ -25,6 +25,7 @@ import { apiClient } from '@/lib/api-client';
 import { formatCurrency } from '@/lib/currency';
 import RefundModal, { RefundData } from '@/components/pos/RefundModal';
 import { useCancelSale } from '@/hooks/pos/useSaleMutations';
+import { canEditSale } from '@/lib/sale-utils';
 
 interface Sale {
   id: string;
@@ -57,6 +58,14 @@ interface Sale {
     saleItems: number;
     payments: number;
   };
+  saleReturns?: Array<{
+    id: string;
+    status: string;
+  }>;
+  returns?: Array<{
+    id: string;
+    status: string;
+  }>;
   createdAt: string;
 }
 
@@ -143,6 +152,14 @@ interface SaleDetails {
     reason: string;
     processedAt: string;
   }>;
+  saleReturns?: Array<{
+    id: string;
+    status: string;
+  }>;
+  returns?: Array<{
+    id: string;
+    status: string;
+  }>;
 }
 
 interface Location {
@@ -173,6 +190,7 @@ export default function SalesHistoryPage() {
   const [saleToCancel, setSaleToCancel] = useState<Sale | null>(null);
   const [cancelReason, setCancelReason] = useState('');
   const cancelSaleMutation = useCancelSale();
+  const [isRecalculatingStatus, setIsRecalculatingStatus] = useState(false);
   
   // Filters
   const [searchTerm, setSearchTerm] = useState('');
@@ -952,20 +970,37 @@ export default function SalesHistoryPage() {
                                 Download Receipt
                               </DropdownMenuItem>
                               {/* Edit - Show for editable sales */}
-                              {sale.status !== 'REFUNDED' && 
-                               sale.status !== 'CANCELLED' && 
-                               sale.paymentStatus !== 'CANCELLED' && (
-                                <>
-                                  <DropdownMenuSeparator />
-                                  <DropdownMenuItem
-                                    onClick={() => router.push(`/dashboard/pos/sales/${sale.id}/edit`)}
-                                    className="cursor-pointer text-blue-600"
-                                  >
-                                    <Edit className="h-4 w-4 mr-2" />
-                                    Edit Sale
-                                  </DropdownMenuItem>
-                                </>
-                              )}
+                              {(() => {
+                                const editCheck = canEditSale(sale);
+                                if (editCheck.canEdit) {
+                                  return (
+                                    <>
+                                      <DropdownMenuSeparator />
+                                      <DropdownMenuItem
+                                        onClick={() => router.push(`/dashboard/pos/sales/${sale.id}/edit`)}
+                                        className="cursor-pointer text-blue-600"
+                                      >
+                                        <Edit className="h-4 w-4 mr-2" />
+                                        Edit Sale
+                                      </DropdownMenuItem>
+                                    </>
+                                  );
+                                } else {
+                                  return (
+                                    <>
+                                      <DropdownMenuSeparator />
+                                      <DropdownMenuItem
+                                        disabled
+                                        className="cursor-not-allowed text-gray-400"
+                                        title={editCheck.reason}
+                                      >
+                                        <Edit className="h-4 w-4 mr-2" />
+                                        Edit Sale
+                                      </DropdownMenuItem>
+                                    </>
+                                  );
+                                }
+                              })()}
                               {/* Cancel - Show for cancellable sales */}
                               {sale.status !== 'CANCELLED' && 
                                sale.status !== 'REFUNDED' && 
@@ -1080,23 +1115,69 @@ export default function SalesHistoryPage() {
             <div className="flex items-center justify-between">
               <DialogTitle>Sale Details</DialogTitle>
               <div className="flex items-center gap-2">
-                {/* Edit Button */}
-                {selectedSale && selectedSale.status !== 'REFUNDED' && 
-                 selectedSale.status !== 'CANCELLED' && 
-                 selectedSale.paymentStatus !== 'CANCELLED' && (
+                {/* Recalculate Status Button */}
+                {selectedSale && selectedSale.status !== 'CANCELLED' && 
+                 selectedSale.status !== 'REFUNDED' && (
                   <Button
                     variant="outline"
                     size="sm"
-                    onClick={() => {
-                      setShowDetailsDialog(false);
-                      router.push(`/dashboard/pos/sales/${selectedSale.id}/edit`);
+                    onClick={async () => {
+                      try {
+                        setIsRecalculatingStatus(true);
+                        await apiClient.post(`/pos/sales/${selectedSale.id}/recalculate-status`);
+                        toast.success('Sale status recalculated successfully');
+                        // Reload sale details to show updated status
+                        await loadSaleDetails(selectedSale.id);
+                        // Reload sales list to update status in table
+                        loadSales();
+                      } catch (error: any) {
+                        toast.error(error.response?.data?.message || 'Error recalculating sale status');
+                        console.error(error);
+                      } finally {
+                        setIsRecalculatingStatus(false);
+                      }
                     }}
-                    className="text-blue-600 hover:text-blue-700"
+                    disabled={isRecalculatingStatus}
+                    className="text-green-600 hover:text-green-700"
+                    title="Recalculate sale status based on current payments and returns"
                   >
-                    <Edit className="h-4 w-4 mr-2" />
-                    Edit Sale
+                    <Calculator className="h-4 w-4 mr-2" />
+                    {isRecalculatingStatus ? 'Recalculating...' : 'Recalculate Status'}
                   </Button>
                 )}
+                {/* Edit Button */}
+                {selectedSale && (() => {
+                  const editCheck = canEditSale(selectedSale);
+                  if (editCheck.canEdit) {
+                    return (
+                      <Button
+                        variant="outline"
+                        size="sm"
+                        onClick={() => {
+                          setShowDetailsDialog(false);
+                          router.push(`/dashboard/pos/sales/${selectedSale.id}/edit`);
+                        }}
+                        className="text-blue-600 hover:text-blue-700"
+                      >
+                        <Edit className="h-4 w-4 mr-2" />
+                        Edit Sale
+                      </Button>
+                    );
+                  } else {
+                    return (
+                      <Button
+                        variant="outline"
+                        size="sm"
+                        disabled
+                        className="text-gray-400 cursor-not-allowed"
+                        title={editCheck.reason}
+                      >
+                        <Edit className="h-4 w-4 mr-2" />
+                        Edit Sale
+                      </Button>
+                    );
+                  }
+                })()}
                 {/* Cancel Button */}
                 {selectedSale && selectedSale.status !== 'CANCELLED' && 
                  selectedSale.status !== 'REFUNDED' && 

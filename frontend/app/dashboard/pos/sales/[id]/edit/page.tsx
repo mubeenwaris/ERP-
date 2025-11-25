@@ -17,6 +17,7 @@ import { useLocations, Location } from '@/hooks/pos/useLocations';
 import { useProducts } from '@/hooks/pos/useProducts';
 import { useCart, CartItem } from '@/hooks/pos/useCart';
 import { formatCurrency } from '@/lib/currency';
+import { apiClient } from '@/lib/api-client';
 import ProductSearch from '@/components/pos/ProductSearch';
 import ServiceForm from '@/components/pos/ServiceForm';
 import CartItems from '@/components/pos/CartItems';
@@ -75,6 +76,10 @@ export default function EditSalePage() {
     notes?: string;
   }>>([]);
   const [showPaymentModal, setShowPaymentModal] = useState(false);
+  const [showDiscountModal, setShowDiscountModal] = useState(false);
+  const [discountAmount, setDiscountAmount] = useState(0);
+  const [discountNotes, setDiscountNotes] = useState('');
+  const [isAddingDiscount, setIsAddingDiscount] = useState(false);
   const [editingQuantities, setEditingQuantities] = useState<{[key: string]: string}>({});
   const [hasLoadedSale, setHasLoadedSale] = useState(false);
   const [searchTerm, setSearchTerm] = useState('');
@@ -206,9 +211,10 @@ export default function EditSalePage() {
       return;
     }
 
-    // Validation: Tax rate must be between 0 and 100
-    if (taxRate < 0 || taxRate > 100) {
-      toast.error('Tax rate must be between 0 and 100');
+    // Validation: Tax rate must be a valid number between 0 and 100
+    const numTaxRate = taxRate !== undefined && taxRate !== null ? Number(taxRate) : 0;
+    if (isNaN(numTaxRate) || numTaxRate < 0 || numTaxRate > 100) {
+      toast.error('Tax rate must be a valid number between 0 and 100');
       return;
     }
 
@@ -224,10 +230,21 @@ export default function EditSalePage() {
       return;
     }
 
-    // Validation: Payment amounts must be non-negative
-    const invalidPayments = payments.filter(p => p.amount < 0);
+    // Validation: Payment amounts validation
+    // Allow negative amounts for refunds/returns, but validate they're reasonable
+    const invalidPayments = payments.filter(p => {
+      // Allow negative amounts (refunds/returns) but ensure they're not unreasonably large
+      // Positive payments should be >= 0
+      // Negative payments (refunds) should be reasonable (not more than the total amount)
+      if (p.amount >= 0) {
+        return false; // Valid positive payment
+      }
+      // Negative payment (refund) - check if it's reasonable
+      // A refund shouldn't exceed the total amount in absolute value
+      return Math.abs(p.amount) > totalAmount * 2; // Allow refunds up to 2x total (safety check)
+    });
     if (invalidPayments.length > 0) {
-      toast.error('Payment amounts cannot be negative');
+      toast.error('One or more payment amounts are invalid. Refunds cannot exceed reasonable limits.');
       return;
     }
 
@@ -238,24 +255,30 @@ export default function EditSalePage() {
         saleType,
         locationId: selectedLocation.id,
         customerId: selectedCustomer?.id,
-        items: cartItems.map(item => ({
-          productId: item.productId,
-          itemType: item.itemType,
-          itemName: item.itemName,
-          itemDescription: item.itemDescription,
-          sku: item.sku,
-          barcode: item.barcode,
-          quantity: item.quantity,
-          unitPrice: item.unitPrice,
-          costPrice: 0, // Will be inferred from product
-          itemTaxRate: taxRate,
-          // Preserve original discount type if available, otherwise default to FIXED if amount > 0
-          itemDiscountType: item.originalItemDiscountType || (item.itemDiscountAmount > 0 ? 'FIXED' : 'PERCENTAGE'),
-          itemDiscountRate: item.itemDiscountAmount > 0 ? item.itemDiscountAmount : 0,
-          notes: undefined,
-        })),
+        items: cartItems.map(item => {
+          // Use the validated tax rate from above (numTaxRate is already validated)
+          // Only include itemTaxRate if it's a valid number between 0 and 100
+          const validItemTaxRate = (numTaxRate >= 0 && numTaxRate <= 100) ? numTaxRate : undefined;
+          
+          return {
+            productId: item.productId,
+            itemType: item.itemType,
+            itemName: item.itemName,
+            itemDescription: item.itemDescription,
+            sku: item.sku,
+            barcode: item.barcode,
+            quantity: item.quantity,
+            unitPrice: item.unitPrice,
+            costPrice: 0, // Will be inferred from product
+            itemTaxRate: validItemTaxRate, // Only include if valid, otherwise undefined
+            // Preserve original discount type if available, otherwise default to FIXED if amount > 0
+            itemDiscountType: item.originalItemDiscountType || (item.itemDiscountAmount > 0 ? 'FIXED' : 'PERCENTAGE'),
+            itemDiscountRate: item.itemDiscountAmount > 0 ? item.itemDiscountAmount : 0,
+            notes: undefined,
+          };
+        }),
         payments: payments.length > 0 ? payments : undefined,
-        taxRate,
+        taxRate: numTaxRate, // Use validated tax rate
         discountType: discount.type,
         discountValue: discount.value,
         notes,
@@ -314,6 +337,42 @@ export default function EditSalePage() {
     setShowPaymentModal(false);
   };
 
+  // Handle discount adjustment (negative payment)
+  const handleAddDiscountAdjustment = async () => {
+    if (discountAmount <= 0) {
+      toast.error('Discount amount must be greater than 0');
+      return;
+    }
+
+    if (!sale) {
+      toast.error('Sale not found');
+      return;
+    }
+
+    setIsAddingDiscount(true);
+    try {
+      // Add negative payment as discount adjustment
+      await apiClient.post(`/pos/sales/${saleId}/payments`, {
+        amount: -discountAmount, // Negative amount for discount
+        paymentMethod: 'OTHER',
+        notes: discountNotes || `Discount adjustment: Rs. ${discountAmount.toFixed(2)}`,
+      });
+
+      toast.success(`Discount of Rs. ${discountAmount.toFixed(2)} applied successfully`);
+      setShowDiscountModal(false);
+      setDiscountAmount(0);
+      setDiscountNotes('');
+      
+      // Reload sale data to reflect the change
+      window.location.reload(); // Simple refresh to get updated data
+    } catch (error: any) {
+      console.error('Error adding discount adjustment:', error);
+      toast.error(error.response?.data?.message || 'Error applying discount adjustment');
+    } finally {
+      setIsAddingDiscount(false);
+    }
+  };
+
   if (saleLoading) {
     return (
       <div className="flex items-center justify-center min-h-screen">
@@ -342,20 +401,42 @@ export default function EditSalePage() {
   }
 
   if (!canEdit) {
+    // Check if sale has processed returns - show discount adjustment option
+    const hasProcessedReturns = sale?.saleReturns?.some((r: any) => r.status === 'PROCESSED') || false;
+    const outstandingBalance = sale ? Number(sale.totalAmount) - Number(sale.amountPaid || 0) : 0;
+    
     return (
       <div className="flex items-center justify-center min-h-screen">
-        <div className="text-center">
+        <div className="text-center max-w-2xl">
           <AlertTriangle className="h-12 w-12 text-yellow-500 mx-auto mb-4" />
           <p className="text-lg font-semibold text-white">Sale Cannot Be Edited</p>
           <p className="text-gray-300 mt-2">
             {sale.status === 'REFUNDED' && 'This sale has been refunded and cannot be edited.'}
             {sale.status === 'CANCELLED' && 'This sale has been cancelled and cannot be edited.'}
             {sale.paymentStatus === 'CANCELLED' && 'This sale has been cancelled and cannot be edited.'}
+            {hasProcessedReturns && 'This sale has processed returns and cannot be edited.'}
           </p>
-          <Button onClick={() => router.push('/dashboard/pos/history')} className="mt-4">
-            <ArrowLeft className="h-4 w-4 mr-2" />
-            Back to Sales History
-          </Button>
+          
+          {hasProcessedReturns && outstandingBalance > 0 && (
+            <div className="mt-6 p-4 bg-blue-900/30 border border-blue-500/30 rounded-lg">
+              <p className="text-blue-300 mb-3">
+                <strong>Alternative Solution:</strong> You can apply a discount adjustment to reduce the outstanding balance without editing the sale.
+              </p>
+              <Button
+                onClick={() => setShowDiscountModal(true)}
+                className="bg-green-600 hover:bg-green-700 text-white"
+              >
+                Apply Discount Adjustment
+              </Button>
+            </div>
+          )}
+          
+          <div className="mt-4">
+            <Button onClick={() => router.push('/dashboard/pos/history')} variant="outline">
+              <ArrowLeft className="h-4 w-4 mr-2" />
+              Back to Sales History
+            </Button>
+          </div>
         </div>
       </div>
     );
@@ -377,14 +458,25 @@ export default function EditSalePage() {
           <h1 className="text-3xl font-bold text-white">Edit Sale</h1>
           <p className="text-gray-400 mt-1">Sale #{sale.saleNumber}</p>
         </div>
-        <Button
-          onClick={() => setShowConfirmDialog(true)}
-          disabled={isSaving || cartItems.length === 0}
-          className="bg-blue-600 hover:bg-blue-700 text-white"
-        >
-          <Save className="h-4 w-4 mr-2" />
-          Save Changes
-        </Button>
+        <div className="flex gap-2">
+          {sale && (Number(sale.totalAmount) - Number(sale.amountPaid || 0)) > 0 && (
+            <Button
+              onClick={() => setShowDiscountModal(true)}
+              variant="outline"
+              className="border-green-600 text-green-400 hover:bg-green-600 hover:text-white"
+            >
+              Apply Discount
+            </Button>
+          )}
+          <Button
+            onClick={() => setShowConfirmDialog(true)}
+            disabled={isSaving || cartItems.length === 0}
+            className="bg-blue-600 hover:bg-blue-700 text-white"
+          >
+            <Save className="h-4 w-4 mr-2" />
+            Save Changes
+          </Button>
+        </div>
       </div>
 
       {/* Main Content */}
@@ -830,6 +922,81 @@ export default function EditSalePage() {
         isProcessing={false}
         selectedCustomer={selectedCustomer}
       />
+
+      {/* Discount Adjustment Modal */}
+      <Dialog open={showDiscountModal} onOpenChange={setShowDiscountModal}>
+        <DialogContent className="max-w-md bg-gray-900 border-gray-700">
+          <DialogHeader>
+            <DialogTitle className="text-white">Add Discount Adjustment</DialogTitle>
+            <DialogDescription className="text-gray-300">
+              Apply a discount to this sale. This will reduce the outstanding balance without editing the sale.
+            </DialogDescription>
+          </DialogHeader>
+          <div className="space-y-4 mt-4">
+            <div>
+              <Label className="text-gray-300">Discount Amount (Rs.) *</Label>
+              <Input
+                type="number"
+                value={discountAmount || ''}
+                onChange={(e) => setDiscountAmount(parseFloat(e.target.value) || 0)}
+                placeholder="0.00"
+                step="0.01"
+                min="0.01"
+                className="mt-2 bg-gray-800/50 border-gray-600 text-white"
+                autoFocus
+              />
+            </div>
+            <div>
+              <Label className="text-gray-300">Notes (Optional)</Label>
+              <Textarea
+                value={discountNotes}
+                onChange={(e) => setDiscountNotes(e.target.value)}
+                placeholder="Reason for discount..."
+                rows={3}
+                className="mt-2 bg-gray-800/50 border-gray-600 text-white placeholder:text-gray-500"
+              />
+            </div>
+            {sale && (
+              <div className="bg-blue-900/30 border border-blue-500/30 rounded-lg p-3">
+                <div className="text-sm text-blue-300 space-y-1">
+                  <div className="flex justify-between">
+                    <span>Current Outstanding:</span>
+                    <span className="font-medium text-white">
+                      {formatCurrency(Number(sale.totalAmount) - Number(sale.amountPaid || 0))}
+                    </span>
+                  </div>
+                  <div className="flex justify-between">
+                    <span>After Discount:</span>
+                    <span className="font-medium text-white">
+                      {formatCurrency(Math.max(0, Number(sale.totalAmount) - Number(sale.amountPaid || 0) - discountAmount))}
+                    </span>
+                  </div>
+                </div>
+              </div>
+            )}
+          </div>
+          <DialogFooter className="mt-6">
+            <Button
+              variant="outline"
+              onClick={() => {
+                setShowDiscountModal(false);
+                setDiscountAmount(0);
+                setDiscountNotes('');
+              }}
+              className="border-gray-600 text-gray-300 hover:bg-gray-800 hover:text-white"
+            >
+              Cancel
+            </Button>
+            <Button
+              onClick={handleAddDiscountAdjustment}
+              disabled={discountAmount <= 0 || isAddingDiscount}
+              className="bg-green-600 hover:bg-green-700 text-white"
+            >
+              {isAddingDiscount ? 'Applying...' : 'Apply Discount'}
+            </Button>
+          </DialogFooter>
+        </DialogContent>
+      </Dialog>
     </div>
   );
 }

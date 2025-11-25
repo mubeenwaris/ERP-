@@ -406,6 +406,7 @@ export class CustomersService {
             customerPayments: {
               select: {
                 amount: true,
+                paymentDate: true,
               },
             },
             payments: {
@@ -461,6 +462,8 @@ export class CustomersService {
           select: {
             amount: true,
             notes: true,
+            saleId: true,
+            paymentDate: true,
             sale: {
               select: {
                 customerId: true,
@@ -495,7 +498,15 @@ export class CustomersService {
     }
     
     // Add other negative Payment records (refunds not from sale returns)
+    // Exclude discount adjustments - they should be counted in totalPaid, not totalRefunds
     for (const payment of nonReturnRefundPayments) {
+      // Skip discount adjustments - they're handled in totalPaid calculation
+      const isDiscountAdjustment = payment.notes?.toLowerCase().includes('discount adjustment') ||
+                                   payment.notes?.toLowerCase().includes('discount');
+      if (isDiscountAdjustment) {
+        continue; // Skip discount adjustments - they're counted in totalPaid, not refunds
+      }
+      
       const cid = payment.sale.customerId;
       if (cid) {
         customerIdToRefundTotal.set(cid, (customerIdToRefundTotal.get(cid) || 0) + Math.abs(Number(payment.amount)));
@@ -528,32 +539,55 @@ export class CustomersService {
       // Calculate totals for display - using same method as detailed ledger
       const totalSales = customer.sales.reduce((sum, sale) => sum + Number(sale.totalAmount), 0);
 
-      // Calculate totalPaid exactly like the detailed ledger does:
-      // The detailed ledger sums all PAYMENT type transactions, which includes:
-      // 1. CustomerPayment records (mapped to PAYMENT transactions)
-      // 2. Virtual payment transactions (for uncovered amountPaid)
-      // Note: Payment table records are already included in CustomerPayment, so we don't double count
+      // Calculate totalPaid exactly like the detailed ledger's calculatedTotalPaid (line 366-368)
+      // Which sums all PAYMENT type transactions from ledger entries
+      // The ledger entries include:
+      // 1. Positive CustomerPayments (as PAYMENT credits)
+      // 2. Negative CustomerPayments converted to positive (as "Refund Payment" credits) - if not already in Payment table
+      // 3. Negative Payment records (nonReturnRefundPayments) converted to positive (as "Refund Payment" credits)
+      // 4. Virtual payments (uncovered amountPaid)
       
-      // Calculate totalPaid exactly like the detailed ledger does:
-      // The detailed ledger sums all PAYMENT transactions, which includes:
-      // 1. CustomerPayment records (mapped to PAYMENT transactions)
-      // 2. Virtual payment transactions (for uncovered amountPaid > 0)
-      // This matches the detailed ledger's calculatedTotalPaid (line 366-368)
       let totalPaid = 0;
       customer.sales.forEach(sale => {
-        // Sum CustomerPayment records for this sale
-        const customerPaymentsSum = sale.customerPayments.reduce((sum, payment) => {
-          return sum + Number(payment.amount);
-        }, 0);
+        // 1. Sum positive CustomerPayments (these become PAYMENT credits)
+        const positivePayments = sale.customerPayments
+          .filter(p => Number(p.amount) >= 0)
+          .reduce((sum, p) => sum + Number(p.amount), 0);
         
-        // Calculate virtual payment (uncovered amountPaid)
-        // This matches the detailed ledger's virtualPaymentTransactions logic (lines 246-267)
-        const coveredAmount = customerPaymentsSum;
-        const uncoveredAmount = Number(sale.amountPaid) - coveredAmount;
+        // 2. Get negative CustomerPayments (discount adjustments)
+        const negativeCustomerPayments = sale.customerPayments.filter(p => Number(p.amount) < 0);
         
-        // Add CustomerPayments + virtual payment (only if uncoveredAmount > 0)
-        // This ensures we count all payments exactly as the detailed ledger does
-        totalPaid += customerPaymentsSum + Math.max(0, uncoveredAmount);
+        // 3. Get matching Payment records (nonReturnRefundPayments) for this sale
+        const matchingRefundPayments = nonReturnRefundPayments.filter(p => 
+          p.sale.customerId === customer.id && p.saleId === sale.id
+        );
+        
+        // 4. Sum negative CustomerPayments that are NOT already in Payment table
+        // (to avoid double counting - Payment and CustomerPayment are separate tables)
+        const discountFromCustomerPayments = negativeCustomerPayments
+          .filter(cp => {
+            const cpAmount = Math.abs(Number(cp.amount));
+            const cpDate = new Date(cp.paymentDate).getTime();
+            // Check if this CustomerPayment matches a Payment record
+            const isMatched = matchingRefundPayments.some(rp => 
+              Math.abs(Number(rp.amount)) === cpAmount &&
+              Math.abs(new Date(rp.paymentDate).getTime() - cpDate) < 60000 // Within 1 minute
+            );
+            return !isMatched;
+          })
+          .reduce((sum, p) => sum + Math.abs(Number(p.amount)), 0);
+        
+        // 5. Sum negative Payment records (these become "Refund Payment" credits)
+        const discountFromPayments = matchingRefundPayments
+          .reduce((sum, p) => sum + Math.abs(Number(p.amount)), 0);
+        
+        // 6. Calculate virtual payment (uncovered amountPaid)
+        // This matches the detailed ledger's virtualPaymentTransactions logic
+        const coveredByPayments = positivePayments + discountFromCustomerPayments + discountFromPayments;
+        const uncoveredAmount = Math.max(0, Number(sale.amountPaid || 0) - coveredByPayments);
+        
+        // Total paid for this sale = all payment credits
+        totalPaid += positivePayments + discountFromCustomerPayments + discountFromPayments + uncoveredAmount;
       });
 
       const totalRefunds = customerIdToRefundTotal.get(customer.id) || 0;
