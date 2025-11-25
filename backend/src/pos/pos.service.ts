@@ -3019,6 +3019,7 @@ export class PosService {
       totalSales,
       transactionCount,
       paymentMethods,
+      discountAdjustmentsByMethod,
       topProducts,
       salesByUser,
       uniqueCustomers,
@@ -3027,6 +3028,7 @@ export class PosService {
       refundMethodGroups,
       processedReturnSums,
       processedReturnCostItems,
+      discountAdjustments,
     ] = await Promise.all([
       prisma.sale.aggregate({
         where,
@@ -3034,9 +3036,23 @@ export class PosService {
         _avg: { totalAmount: true },
       }),
       prisma.sale.count({ where }),
+      // Get positive payments grouped by method (actual payments)
       prisma.payment.groupBy({
         by: ['paymentMethod'],
-        where: { sale: where },
+        where: { 
+          sale: where,
+          amount: { gt: 0 }, // Only positive payments
+        },
+        _sum: { amount: true },
+        _count: { id: true },
+      }),
+      // Get discount adjustments (negative payments) grouped by method
+      prisma.payment.groupBy({
+        by: ['paymentMethod'],
+        where: { 
+          sale: where,
+          amount: { lt: 0 }, // Only negative payments (discount adjustments)
+        },
         _sum: { amount: true },
         _count: { id: true },
       }),
@@ -3118,10 +3134,25 @@ export class PosService {
           },
         },
       }),
+      // Get all negative payments (discount adjustments) for sales on this date
+      prisma.payment.findMany({
+        where: {
+          sale: where,
+          amount: { lt: 0 }, // Negative payments are discount adjustments
+        },
+        select: {
+          amount: true,
+        },
+      }),
     ]);
 
     // Calculate gross profit
     const totalRevenue = Number(totalSales._sum.subtotal || 0);
+    
+    // Calculate total discount adjustments (negative payments reduce revenue)
+    const totalDiscountAdjustments = Math.abs(
+      discountAdjustments.reduce((sum, payment) => sum + Number(payment.amount || 0), 0)
+    );
     
     // Calculate total cost: sum of (quantity * costPrice) for all items
     const totalCost = grossProfitData.reduce((sum, item) => {
@@ -3133,7 +3164,8 @@ export class PosService {
     const grossSalesAmount = Number(totalSales._sum.totalAmount || 0);
 
     const netSalesAmount = Math.max(0, grossSalesAmount - processedReturnAmount);
-    const netRevenue = Math.max(0, totalRevenue - processedReturnSubtotal);
+    // Net revenue = original revenue - returns - discount adjustments
+    const netRevenue = Math.max(0, totalRevenue - processedReturnSubtotal - totalDiscountAdjustments);
 
     const processedReturns = saleReturns.filter((r) => r.status === SaleReturnStatus.PROCESSED);
     const pendingStatuses: SaleReturnStatus[] = [SaleReturnStatus.PENDING, SaleReturnStatus.APPROVED];
@@ -3161,6 +3193,16 @@ export class PosService {
       refundMethodCountMap.set(group.refundMethod, group._count.id);
     });
 
+    // Create map for discount adjustments by payment method
+    const discountAdjustmentAmountMap = new Map<string, number>();
+    const discountAdjustmentCountMap = new Map<string, number>();
+    discountAdjustmentsByMethod.forEach((group) => {
+      // Store as positive value for easier calculation
+      const discountAmount = Math.abs(Number(group._sum.amount || 0));
+      discountAdjustmentAmountMap.set(group.paymentMethod, discountAmount);
+      discountAdjustmentCountMap.set(group.paymentMethod, group._count.id);
+    });
+
     return {
       date: targetDate.toISOString().split('T')[0],
       grossSales: grossSalesAmount,
@@ -3178,12 +3220,16 @@ export class PosService {
       paymentMethods: paymentMethods.map((method) => {
         const grossAmount = Number(method._sum.amount || 0);
         const refundAmount = refundMethodAmountMap.get(method.paymentMethod) || 0;
+        const discountAdjustment = discountAdjustmentAmountMap.get(method.paymentMethod) || 0;
+        const netAmount = Math.max(0, grossAmount - refundAmount - discountAdjustment);
         return {
           method: method.paymentMethod,
           totalAmount: grossAmount,
           refundAmount,
-          netAmount: Math.max(0, grossAmount - refundAmount),
+          discountAdjustment,
+          netAmount,
           count: method._count.id,
+          discountCount: discountAdjustmentCountMap.get(method.paymentMethod) || 0,
         };
       }),
       topProducts: topProducts.map(product => ({

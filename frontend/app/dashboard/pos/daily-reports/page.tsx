@@ -35,6 +35,8 @@ interface PaymentMethodBreakdown {
   totalAmount: number;
   count: number;
   refundAmount?: number;
+  discountAdjustment?: number;
+  discountCount?: number;
   netAmount?: number;
 }
 
@@ -129,10 +131,12 @@ export default function DailyReportsPage() {
             totalAmount: Number(method.totalAmount || 0),
             count: Number(method.count || 0),
             refundAmount: Number(method.refundAmount || 0),
+            discountAdjustment: Number(method.discountAdjustment || 0),
+            discountCount: Number(method.discountCount || 0),
             netAmount:
               method.netAmount !== undefined
                 ? Number(method.netAmount || 0)
-                : Number(method.totalAmount || 0) - Number(method.refundAmount || 0),
+                : Number(method.totalAmount || 0) - Number(method.refundAmount || 0) - Number(method.discountAdjustment || 0),
           })),
           topProducts: summaryPayload.topProducts || [],
           salesByUser: summaryPayload.salesByUser || [],
@@ -357,9 +361,18 @@ export default function DailyReportsPage() {
                     </div>
                     <div className="text-xs text-gray-500 mt-1">
                       {method.count} transactions
+                      {method.discountCount && method.discountCount > 0 && (
+                        <span className="ml-1">· {method.discountCount} discounts</span>
+                      )}
                     </div>
-                    <div className="text-[11px] text-gray-500 mt-1">
-                      Gross Rs. {method.totalAmount.toFixed(2)} · Refunds Rs. {(method.refundAmount ?? 0).toFixed(2)}
+                    <div className="text-[11px] text-gray-500 mt-1 space-y-0.5">
+                      <div>Gross Rs. {method.totalAmount.toFixed(2)}</div>
+                      {method.refundAmount && method.refundAmount > 0 && (
+                        <div className="text-red-400">Refunds Rs. {method.refundAmount.toFixed(2)}</div>
+                      )}
+                      {method.discountAdjustment && method.discountAdjustment > 0 && (
+                        <div className="text-yellow-400">Discounts Rs. {method.discountAdjustment.toFixed(2)}</div>
+                      )}
                     </div>
                   </div>
                 ))}

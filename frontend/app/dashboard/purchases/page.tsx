@@ -426,9 +426,14 @@ export default function PurchasesPage() {
                           <DropdownMenuItem onClick={() => handlePrint(purchase)}>
                             <Printer className="mr-2 h-4 w-4" /> Print Order
                           </DropdownMenuItem>
-                          <DropdownMenuItem onClick={() => router.push(`/dashboard/purchases/${purchase.id}/edit`)} className="text-blue-600">
-                            <Edit className="mr-2 h-4 w-4" /> Edit Order
-                          </DropdownMenuItem>
+                          {purchase.status !== 'RECEIVED' && (
+                            <DropdownMenuItem
+                              onClick={() => router.push(`/dashboard/purchases/${purchase.id}/edit`)}
+                              className="text-blue-600"
+                            >
+                              <Edit className="mr-2 h-4 w-4" /> Edit Order
+                            </DropdownMenuItem>
+                          )}
                           {purchase.status === 'PENDING' && (
                           <DropdownMenuItem 
                             onClick={() => handleMarkReceived(purchase.id)}

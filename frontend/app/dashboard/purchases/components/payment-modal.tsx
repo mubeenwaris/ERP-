@@ -25,7 +25,7 @@ import {
   SelectTrigger,
   SelectValue,
 } from '@/components/ui/select'
-import { DollarSign, CreditCard, AlertCircle } from 'lucide-react'
+import { CreditCard, AlertCircle } from 'lucide-react'
 const PAYMENT_METHODS = ['CASH', 'CARD', 'MOBILE_PAYMENT', 'BANK_TRANSFER', 'CHEQUE', 'OTHER', 'CREDIT'] as const
 type PaymentMethod = (typeof PAYMENT_METHODS)[number]
 
@@ -151,7 +151,7 @@ export default function PaymentModal({ isOpen, onClose, purchaseOrder }: Payment
                 onClick={() => handleQuickPayment('half')}
                 className="flex-1 border-gray-600 text-gray-300 hover:bg-gray-700 text-xs sm:text-sm"
               >
-                Pay Half (${Math.round(remainingAmount / 2 * 100) / 100})
+                Pay Half (Rs. {Math.round(remainingAmount / 2 * 100) / 100})
               </Button>
               <Button
                 type="button"
@@ -172,7 +172,9 @@ export default function PaymentModal({ isOpen, onClose, purchaseOrder }: Payment
                 Payment Amount *
               </Label>
               <div className="relative">
-                <DollarSign className="absolute left-3 top-1/2 transform -translate-y-1/2 h-4 w-4 text-gray-400" />
+                <span className="absolute left-3 top-1/2 -translate-y-1/2 text-sm text-gray-400">
+                  Rs.
+                </span>
                 <Input
                   id="amount"
                   type="number"
@@ -180,7 +182,7 @@ export default function PaymentModal({ isOpen, onClose, purchaseOrder }: Payment
                   min="0.01"
                   max={remainingAmount}
                   placeholder="0.00"
-                  className="pl-10 bg-gray-700 border-gray-600 text-white"
+                  className="pl-12 bg-gray-700 border-gray-600 text-white"
                   {...form.register('amount', { valueAsNumber: true })}
                 />
               </div>
