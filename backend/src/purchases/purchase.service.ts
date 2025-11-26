@@ -441,45 +441,157 @@ export class PurchaseService {
       throw new BadRequestException('No warehouse location found');
     }
 
-    // Process received items
+    // Compute previously received quantities from stock transactions
+    const productIds = purchaseOrder.items.map(i => i.productId);
+    const priorReceipts = await prisma.stockTransaction.findMany({
+      where: {
+        type: 'RECEIPT',
+        productId: { in: productIds },
+        OR: [
+          { purchaseOrderId: id },
+          { referenceNo: purchaseOrder.orderNumber },
+        ],
+      },
+      select: { productId: true, quantity: true },
+    });
+    const receivedSoFarByProduct = priorReceipts.reduce<Map<string, number>>((map, tr) => {
+      map.set(tr.productId, (map.get(tr.productId) || 0) + Number(tr.quantity));
+      return map;
+    }, new Map());
+
+    // Allocate previously received per item to correctly handle multiple items with same product
+    const itemsByProduct = new Map<string, typeof purchaseOrder.items>();
+    for (const item of purchaseOrder.items) {
+      const arr = itemsByProduct.get(item.productId) || [];
+      arr.push(item);
+      itemsByProduct.set(item.productId, arr);
+    }
+    // Stable order by createdAt then id
+    for (const [pid, arr] of itemsByProduct) {
+      arr.sort((a, b) => {
+        const aTime = (a as any).createdAt ? new Date((a as any).createdAt).getTime() : 0;
+        const bTime = (b as any).createdAt ? new Date((b as any).createdAt).getTime() : 0;
+        if (aTime !== bTime) return aTime - bTime;
+        return a.id.localeCompare(b.id);
+      });
+    }
+    const receivedSoFarByItemId = new Map<string, number>();
+    for (const [pid, arr] of itemsByProduct) {
+      let remainingReceivedForProduct = receivedSoFarByProduct.get(pid) || 0;
+      for (const item of arr) {
+        const orderedQty = Number(item.quantity);
+        const alloc = Math.max(0, Math.min(orderedQty, remainingReceivedForProduct));
+        receivedSoFarByItemId.set(item.id, alloc);
+        remainingReceivedForProduct -= alloc;
+        if (remainingReceivedForProduct <= 0) remainingReceivedForProduct = 0;
+      }
+    }
+
+    // Prepare per-item received plan
+    const dtoItems = markReceivedDto.receivedItems || [];
+    const dtoItemsById = new Map<string, typeof dtoItems[number]>();
+    dtoItems.forEach(ri => dtoItemsById.set(ri.itemId, ri));
+
+    // Validation and status computation
+    let willBeFullyReceived = true;
+
+    // Build concrete receive instructions per purchase item
+    const receiveInstructions = purchaseOrder.items.map(item => {
+      const ordered = Number(item.quantity);
+      const receivedSoFar = receivedSoFarByItemId.get(item.id) || 0;
+      const remaining = Math.max(0, ordered - receivedSoFar);
+
+      const dto = dtoItemsById.get(item.id);
+
+      const acceptedQuantity =
+        dto?.acceptedQuantity !== undefined
+          ? Number(dto.acceptedQuantity)
+          : dto?.receivedQuantity !== undefined
+            ? parseFloat(dto.receivedQuantity as any)
+            : remaining;
+
+      const rejectedQuantity = dto?.rejectedQuantity ? Number(dto.rejectedQuantity) : 0;
+
+      if (acceptedQuantity < 0) {
+        throw new BadRequestException(`Accepted quantity cannot be negative for item ${item.product?.name || item.productId}`);
+      }
+      if (rejectedQuantity < 0) {
+        throw new BadRequestException(`Rejected quantity cannot be negative for item ${item.product?.name || item.productId}`);
+      }
+      if (rejectedQuantity > 0 && !dto?.reason) {
+        throw new BadRequestException(`Reason is required when rejected quantity > 0 for item ${item.product?.name || item.productId}`);
+      }
+
+      // Over-receipt validation unless allowed
+      if (!markReceivedDto.allowOverReceive && acceptedQuantity > remaining) {
+        throw new BadRequestException(`Accepted quantity (${acceptedQuantity}) exceeds remaining (${remaining}) for item ${item.product?.name || item.productId}. Enable over-receive to proceed.`);
+      }
+
+      const newReceivedTotal = receivedSoFar + acceptedQuantity;
+      const stillRemaining = Math.max(0, ordered - newReceivedTotal);
+
+      if (stillRemaining > 0) {
+        willBeFullyReceived = false;
+      }
+
+      return {
+        item,
+        ordered,
+        receivedSoFar,
+        remaining,
+        acceptedQuantity,
+        rejectedQuantity,
+        reason: dto?.reason,
+        remarks: dto?.remarks,
+        stillRemaining,
+      };
+    });
+
+    // If partial remains, require nextExpectedDate
+    if (!willBeFullyReceived && !markReceivedDto.nextExpectedDate) {
+      throw new BadRequestException('Next expected date is required for partial receipts');
+    }
+
     const result = await prisma.$transaction(async (tx) => {
-      // Update purchase order status
+      // Update purchase order status and optional expected date
+      const newStatus = willBeFullyReceived ? 'RECEIVED' : 'PARTIAL';
+
       const updatedOrder = await tx.purchaseOrder.update({
         where: { id },
         data: {
-          status: 'RECEIVED',
+          status: newStatus as any,
+          expectedDate: !willBeFullyReceived && markReceivedDto.nextExpectedDate
+            ? new Date(markReceivedDto.nextExpectedDate)
+            : purchaseOrder.expectedDate,
           remarks: markReceivedDto.remarks || purchaseOrder.remarks,
         },
       });
 
-      for (const item of purchaseOrder.items) {
-        const receivedQuantity = markReceivedDto.receivedItems?.find(
-          ri => ri.itemId === item.id
-        )?.receivedQuantity || item.quantity.toString();
-
-        const quantity = parseFloat(receivedQuantity);
-
-        // Create stock transaction
-        await this.stockTransactionsService.create(tenantClient, {
-          productId: item.productId,
-          toLocationId: defaultLocation.id,
-          type: 'RECEIPT',
-          quantity,
-          referenceNo: purchaseOrder.orderNumber,
-          remarks: `Purchase order receipt: ${purchaseOrder.orderNumber}`,
-        }, userId, tx);
+      // Create stock transactions only for accepted quantities
+      for (const instr of receiveInstructions) {
+        if (instr.acceptedQuantity > 0) {
+          await this.stockTransactionsService.create(tenantClient, {
+            productId: instr.item.productId,
+            toLocationId: defaultLocation.id,
+            type: 'RECEIPT',
+            quantity: instr.acceptedQuantity,
+            referenceNo: purchaseOrder.orderNumber,
+            remarks: `PO receipt ${purchaseOrder.orderNumber}${instr.reason ? ` (${instr.reason})` : ''}`,
+            purchaseOrderId: purchaseOrder.id,
+          }, userId, tx);
+        }
 
         // Update product cost price if changed
-        if (item.costPrice !== item.product.costPrice) {
+        if (instr.item.costPrice !== instr.item.product.costPrice) {
           await tx.product.update({
-            where: { id: item.productId },
-            data: { costPrice: item.costPrice },
+            where: { id: instr.item.productId },
+            data: { costPrice: instr.item.costPrice },
           });
         }
       }
 
       return { updatedOrder };
-    });
+    }, { maxWait: 5000, timeout: 20000 });
 
     // Log audit trail
     await this.auditService.log(
@@ -487,9 +599,15 @@ export class PurchaseService {
       userId,
       'PurchaseOrder',
       id,
-      'UPDATE',
-      { status: purchaseOrder.status },
-      { status: 'RECEIVED' },
+      'MARK_RECEIVED',
+      {
+        previousStatus: purchaseOrder.status,
+      },
+      {
+        newStatus: result.updatedOrder.status,
+        receivedDate: markReceivedDto.receivedDate || new Date().toISOString(),
+        allowOverReceive: !!markReceivedDto.allowOverReceive,
+      },
     );
 
     this.logger.log(`Purchase order marked as received: ${id}`);

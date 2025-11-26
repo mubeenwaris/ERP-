@@ -48,6 +48,7 @@ import {
   Printer
 } from 'lucide-react'
 import PaymentModal from './components/payment-modal'
+import ReceiveOrderModal from './components/receive-order-modal'
 import { apiClient } from '@/lib/api-client'
 import { format } from 'date-fns'
 
@@ -124,7 +125,9 @@ export default function PurchasesPage() {
   const [showDetails, setShowDetails] = useState(false)
   const [showPaymentModal, setShowPaymentModal] = useState(false)
   const [selectedPurchaseForPayment, setSelectedPurchaseForPayment] = useState<PurchaseOrder | null>(null)
-  const [confirmAction, setConfirmAction] = useState<{ type: 'mark-received' | 'delete'; orderId: string } | null>(null)
+  const [confirmAction, setConfirmAction] = useState<{ type: 'delete'; orderId: string } | null>(null)
+  const [showReceiveModal, setShowReceiveModal] = useState(false)
+  const [selectedPurchaseForReceive, setSelectedPurchaseForReceive] = useState<PurchaseOrder | null>(null)
  
 
   // Fetch purchases
@@ -145,21 +148,6 @@ export default function PurchasesPage() {
     staleTime: 5 * 60 * 1000, // 5 minutes
   })
 
-  // Mark as received mutation
-  const markReceivedMutation = useMutation({
-    mutationFn: async (id: string) => {
-      const response = await apiClient.post(`/purchases/${id}/receive`, {})
-      return response.data
-    },
-    onSuccess: () => {
-      queryClient.invalidateQueries({ queryKey: ['purchases'] })
-      toast.success('Purchase order marked as received')
-    },
-    onError: (error: any) => {
-      toast.error(error.response?.data?.message || 'Failed to mark as received')
-    },
-  })
-
   // Delete mutation
   const deleteMutation = useMutation({
     mutationFn: async (id: string) => {
@@ -175,8 +163,9 @@ export default function PurchasesPage() {
     },
   })
 
-  const handleMarkReceived = (id: string) => {
-    setConfirmAction({ type: 'mark-received', orderId: id })
+  const handleOpenReceive = (purchase: PurchaseOrder) => {
+    setSelectedPurchaseForReceive(purchase)
+    setShowReceiveModal(true)
   }
 
   const handleDelete = (id: string) => {
@@ -219,13 +208,10 @@ export default function PurchasesPage() {
     )
   }
 
-  const confirmActionTitle =
-    confirmAction?.type === 'delete' ? 'Delete Purchase Order' : 'Mark Order as Received'
+  const confirmActionTitle = 'Delete Purchase Order'
 
   const confirmActionDescription =
-    confirmAction?.type === 'delete'
-      ? 'This will permanently remove the purchase order. This action cannot be undone.'
-      : 'Receiving the order will finalize quantities and prevent further edits.'
+    'This will permanently remove the purchase order. This action cannot be undone.'
 
   return (
     <div className="space-y-6">
@@ -434,13 +420,12 @@ export default function PurchasesPage() {
                               <Edit className="mr-2 h-4 w-4" /> Edit Order
                             </DropdownMenuItem>
                           )}
-                          {purchase.status === 'PENDING' && (
-                          <DropdownMenuItem 
-                            onClick={() => handleMarkReceived(purchase.id)}
-                            disabled={markReceivedMutation.isPending}
-                            className="text-green-600"
-                          >
-                              <Package className="mr-2 h-4 w-4" /> Mark as Received
+                          {(purchase.status === 'PENDING' || purchase.status === 'PARTIAL') && (
+                            <DropdownMenuItem 
+                              onClick={() => handleOpenReceive(purchase)}
+                              className="text-green-600"
+                            >
+                              <Package className="mr-2 h-4 w-4" /> Receive Order
                             </DropdownMenuItem>
                           )}
                           <DropdownMenuItem onClick={() => handleUpdatePayment(purchase)} className="text-indigo-600">
@@ -618,23 +603,32 @@ export default function PurchasesPage() {
               Cancel
             </Button>
             <Button
-              variant={confirmAction?.type === 'delete' ? 'destructive' : 'default'}
-              disabled={markReceivedMutation.isPending || deleteMutation.isPending}
+              variant={'destructive'}
+              disabled={deleteMutation.isPending}
               onClick={() => {
                 if (!confirmAction) return
-                if (confirmAction.type === 'delete') {
-                  deleteMutation.mutate(confirmAction.orderId)
-                } else {
-                  markReceivedMutation.mutate(confirmAction.orderId)
-                }
+                deleteMutation.mutate(confirmAction.orderId)
                 setConfirmAction(null)
               }}
             >
-              {confirmAction?.type === 'delete' ? 'Delete Order' : 'Mark as Received'}
+              Delete Order
             </Button>
           </div>
         </DialogContent>
       </Dialog>
+
+      {/* Receive Order Modal */}
+      {selectedPurchaseForReceive && (
+        <ReceiveOrderModal
+          isOpen={showReceiveModal}
+          onClose={() => {
+            setShowReceiveModal(false)
+            setSelectedPurchaseForReceive(null)
+            queryClient.invalidateQueries({ queryKey: ['purchases'] })
+          }}
+          purchaseOrder={selectedPurchaseForReceive}
+        />
+      )}
     </div>
   )
 }

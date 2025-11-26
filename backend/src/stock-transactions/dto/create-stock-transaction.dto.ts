@@ -53,4 +53,10 @@ export class CreateStockTransactionDto {
   @IsString()
   @IsUUID()
   saleReturnId?: string;
+
+  @ApiProperty({ example: 'uuid-of-purchase-order', description: 'Link to a Purchase Order when receiving stock', required: false })
+  @IsOptional()
+  @IsString()
+  @IsUUID()
+  purchaseOrderId?: string;
 }

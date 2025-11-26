@@ -40,6 +40,7 @@ export class StockTransactionsService {
       remarks,
       saleId,
       saleReturnId,
+      purchaseOrderId,
     } = createStockTransactionDto;
 
     // Validate product exists
@@ -104,6 +105,7 @@ export class StockTransactionsService {
           referenceNo: finalReferenceNo,
           remarks,
           saleId,
+          purchaseOrderId,
           createdBy: userId,
           saleReturnId,
         },
@@ -147,6 +149,7 @@ export class StockTransactionsService {
           referenceNo: finalReferenceNo,
           remarks,
           saleId,
+          purchaseOrderId,
           createdBy: userId,
           saleReturnId,
         },
