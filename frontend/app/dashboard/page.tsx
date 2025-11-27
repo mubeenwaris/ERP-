@@ -3,7 +3,7 @@
 import { useQuery } from '@tanstack/react-query'
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card'
 import { apiClient } from '@/lib/api-client'
-import { Package, MapPin, AlertTriangle, TrendingUp, Activity, Users, BarChart3, Zap, DollarSign } from 'lucide-react'
+import { Package, MapPin, AlertTriangle, TrendingUp, Activity, Users, BarChart3, Zap, DollarSign, ShoppingCart } from 'lucide-react'
 import { useBranding } from '@/hooks/useBranding'
 
 export default function DashboardPage() {
@@ -25,6 +25,13 @@ export default function DashboardPage() {
   const { data: stockBalances, isLoading: balancesLoading, error: balancesError } = useQuery({
     queryKey: ['stock-balances'],
     queryFn: () => apiClient.get('/stock/balances').then(res => res.data),
+    retry: 1,
+    staleTime: 5 * 60 * 1000, // 5 minutes
+  })
+
+  const { data: totalInventoryCost, isLoading: inventoryCostLoading } = useQuery({
+    queryKey: ['stock-balances', 'total-inventory-cost'],
+    queryFn: () => apiClient.get('/stock/balances/total-inventory-cost').then(res => res.data),
     retry: 1,
     staleTime: 5 * 60 * 1000, // 5 minutes
   })
@@ -52,6 +59,9 @@ export default function DashboardPage() {
   const totalPurchases = purchases?.data?.length || 0
   const pendingPurchases = Array.isArray(purchases?.data) ? purchases.data.filter((p: any) => p.status === 'PENDING').length : 0
   const totalPurchaseValue = Array.isArray(purchases?.data) ? purchases.data.reduce((sum: number, purchase: any) => sum + Number(purchase.totalAmount || 0), 0) : 0
+  
+  // Total inventory cost from dedicated API endpoint
+  const inventoryCostValue = Number(totalInventoryCost?.totalCost || totalInventoryCost || 0)
 
   const stats = [
     {
@@ -117,6 +127,15 @@ export default function DashboardPage() {
       borderColor: 'border-emerald-400/30',
       gradient: 'from-emerald-500/20 to-emerald-600/20',
     },
+    {
+      name: 'Total Inventory Cost',
+      value: `Rs. ${inventoryCostValue.toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`,
+      icon: ShoppingCart,
+      color: 'text-cyan-400',
+      bgColor: 'bg-cyan-500/20',
+      borderColor: 'border-cyan-400/30',
+      gradient: 'from-cyan-500/20 to-cyan-600/20',
+    },
   ]
 
   // Handle errors
@@ -137,7 +156,7 @@ export default function DashboardPage() {
     )
   }
 
-  if (productsLoading || locationsLoading || balancesLoading || alertsLoading || purchasesLoading) {
+  if (productsLoading || locationsLoading || balancesLoading || alertsLoading || purchasesLoading || inventoryCostLoading) {
     return (
       <div className="flex items-center justify-center h-64">
         <div className="relative">

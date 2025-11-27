@@ -14,7 +14,7 @@ import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@
 import { Alert, AlertDescription } from '@/components/ui/alert'
 import { Toast } from '@/components/ui/toast'
 import { apiClient } from '@/lib/api-client'
-import { Package, MapPin, Plus, Edit, ArrowRightLeft, Search, Filter, X, RefreshCw, Settings, TrendingUp, TrendingDown, ChevronDown, CheckSquare, Square, Loader2 } from 'lucide-react'
+import { Package, MapPin, Plus, Edit, ArrowRightLeft, Search, Filter, X, RefreshCw, Settings, TrendingUp, TrendingDown, ChevronDown, CheckSquare, Square, Loader2, DollarSign } from 'lucide-react'
 import { useForm } from 'react-hook-form'
 
 // Types
@@ -189,6 +189,14 @@ export default function BalancesPage() {
   const { data: locationsResponse } = useQuery({
     queryKey: ['locations'],
     queryFn: () => apiClient.get('/locations').then(res => res.data),
+  })
+
+  // Fetch location-wise inventory costs
+  const { data: locationWiseCosts } = useQuery({
+    queryKey: ['stock-balances', 'location-wise-cost'],
+    queryFn: () => apiClient.get('/stock/balances/location-wise-cost').then(res => res.data),
+    retry: 1,
+    staleTime: 5 * 60 * 1000, // 5 minutes
   })
 
   const products = productsResponse?.data || productsResponse || []
@@ -603,6 +611,33 @@ export default function BalancesPage() {
           </CardContent>
         </Card>
       </div>
+
+      {/* Location-wise Inventory Cost Stats */}
+      {locationWiseCosts && Array.isArray(locationWiseCosts) && locationWiseCosts.length > 0 && (
+        <div>
+          <h2 className="text-xl font-semibold mb-4">Location-wise Inventory Cost</h2>
+          <div className="grid grid-cols-1 gap-5 sm:grid-cols-2 lg:grid-cols-3">
+            {locationWiseCosts.map((locationCost: any) => (
+              <Card key={locationCost.locationId}>
+                <CardContent className="p-6">
+                  <div className="flex items-center">
+                    <DollarSign className="h-8 w-8 text-cyan-600" />
+                    <div className="ml-4 flex-1">
+                      <p className="text-sm font-medium text-gray-300">{locationCost.locationName}</p>
+                      <p className="text-2xl font-semibold text-white">
+                        Rs. {Number(locationCost.totalCost || 0).toLocaleString('en-US', { 
+                          minimumFractionDigits: 2, 
+                          maximumFractionDigits: 2 
+                        })}
+                      </p>
+                    </div>
+                  </div>
+                </CardContent>
+              </Card>
+            ))}
+          </div>
+        </div>
+      )}
 
       {/* Filters */}
       <Card>

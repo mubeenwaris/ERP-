@@ -58,4 +58,21 @@ export class StockBalancesController {
   ) {
     return this.stockBalancesService.getLocationStock(tenantClient, locationId);
   }
+
+  @Get('total-inventory-cost')
+  @RequirePermission('stock.read')
+  @ApiOperation({ summary: 'Get total inventory cost (sum of costPrice * quantity for all stock)' })
+  @ApiResponse({ status: 200, description: 'Total inventory cost calculated successfully' })
+  async getTotalInventoryCost(@TenantClient() tenantClient: PrismaClient) {
+    const totalCost = await this.stockBalancesService.getTotalInventoryCost(tenantClient);
+    return { totalCost };
+  }
+
+  @Get('location-wise-cost')
+  @RequirePermission('stock.read')
+  @ApiOperation({ summary: 'Get inventory cost breakdown by location' })
+  @ApiResponse({ status: 200, description: 'Location-wise inventory costs retrieved successfully' })
+  async getLocationWiseInventoryCost(@TenantClient() tenantClient: PrismaClient) {
+    return this.stockBalancesService.getLocationWiseInventoryCost(tenantClient);
+  }
 }

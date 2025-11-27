@@ -44,6 +44,7 @@ export class StockBalancesService {
               id: true,
               name: true,
               sku: true,
+              costPrice: true,
               uom: {
                 select: {
                   symbol: true
@@ -181,5 +182,75 @@ export class StockBalancesService {
       },
       orderBy: { product: { name: 'asc' } },
     });
+  }
+
+  async getTotalInventoryCost(tenantClient: PrismaClient): Promise<number> {
+    const prisma = this.getPrisma(tenantClient);
+    
+    // Get all stock balances with product cost prices
+    const stockBalances = await prisma.stockBalance.findMany({
+      include: {
+        product: {
+          select: {
+            costPrice: true,
+          },
+        },
+      },
+    });
+
+    // Calculate total: sum of (costPrice * quantity) for all balances
+    const totalCost = stockBalances.reduce((sum, balance) => {
+      const costPrice = Number(balance.product?.costPrice || 0);
+      const quantity = Number(balance.quantity || 0);
+      return sum + (costPrice * quantity);
+    }, 0);
+
+    return totalCost;
+  }
+
+  async getLocationWiseInventoryCost(tenantClient: PrismaClient): Promise<Array<{ locationId: string; locationName: string; totalCost: number }>> {
+    const prisma = this.getPrisma(tenantClient);
+    
+    // Get all stock balances with product cost prices and location info
+    const stockBalances = await prisma.stockBalance.findMany({
+      include: {
+        product: {
+          select: {
+            costPrice: true,
+          },
+        },
+        location: {
+          select: {
+            id: true,
+            name: true,
+          },
+        },
+      },
+    });
+
+    // Group by location and calculate total cost per location
+    const locationCosts = new Map<string, { locationName: string; totalCost: number }>();
+
+    stockBalances.forEach((balance) => {
+      const locationId = balance.locationId;
+      const locationName = balance.location.name;
+      const costPrice = Number(balance.product?.costPrice || 0);
+      const quantity = Number(balance.quantity || 0);
+      const itemCost = costPrice * quantity;
+
+      if (!locationCosts.has(locationId)) {
+        locationCosts.set(locationId, { locationName, totalCost: 0 });
+      }
+
+      const current = locationCosts.get(locationId)!;
+      current.totalCost += itemCost;
+    });
+
+    // Convert to array format
+    return Array.from(locationCosts.entries()).map(([locationId, data]) => ({
+      locationId,
+      locationName: data.locationName,
+      totalCost: data.totalCost,
+    }));
   }
 }

@@ -1,8 +1,6 @@
 'use client';
 
-import { useState, useEffect } from 'react';
-import { Search, Plus } from 'lucide-react';
-import { Button } from '@/components/ui/button';
+import { Search } from 'lucide-react';
 import { Input } from '@/components/ui/input';
 import { Product } from '@/hooks/pos/useProducts';
 
@@ -94,9 +92,6 @@ export default function ProductSearch({
           )}
         </div>
       </div>
-      <Button className="bg-green-600 hover:bg-green-700 text-white">
-        <Plus className="h-4 w-4" />
-      </Button>
     </div>
   );
 }
