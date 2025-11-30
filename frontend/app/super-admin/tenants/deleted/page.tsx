@@ -154,7 +154,8 @@ export default function DeletedTenantsPage() {
 				<DialogHeader>
 					<DialogTitle>Permanent Delete Tenant</DialogTitle>
 					<DialogDescription>
-						This will wipe all data in the tenant&apos;s database and remove it from the master database.
+						This will attempt to wipe all data in the tenant&apos;s database and remove it from the master database.
+						If the database is unreachable, the tenant will still be removed from the master database.
 						Type DELETE to confirm.
 					</DialogDescription>
 				</DialogHeader>

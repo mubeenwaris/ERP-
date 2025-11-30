@@ -126,6 +126,7 @@ export class TenantMigrationService {
   private async ensureCoreTables(client: PrismaClient): Promise<void> {
     await client.user.count();
     await client.uOM.count();
+    await client.permission.count();
   }
 
   private isFailedMigrationError(error: any): boolean {

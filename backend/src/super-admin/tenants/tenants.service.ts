@@ -694,7 +694,8 @@ export class TenantsService {
 
   /**
    * Hard delete a tenant:
-   * - Wipes the tenant database by dropping and recreating the public schema
+   * - Attempts to wipe the tenant database by dropping and recreating the public schema
+   * - If database is unreachable, logs a warning but continues with deletion
    * - Removes the tenant record from the master database (cascades to subscriptions/payments/migrations)
    */
   async permanentDelete(id: string) {
@@ -716,29 +717,44 @@ export class TenantsService {
       databaseUrl = tenant.databaseUrl;
     }
 
-    // Connect to tenant DB and wipe all data by dropping and recreating schema
+    // Attempt to connect to tenant DB and wipe all data by dropping and recreating schema
+    // If this fails (e.g., database server is down), we'll still proceed with master DB deletion
     const tenantClient = new PrismaClient({
       datasources: { db: { url: databaseUrl } },
     });
 
+    let databaseWiped = false;
     try {
       await tenantClient.$connect();
       // Drop and recreate schema to ensure a full wipe
       await tenantClient.$executeRawUnsafe('DROP SCHEMA IF EXISTS public CASCADE');
       await tenantClient.$executeRawUnsafe('CREATE SCHEMA public');
+      databaseWiped = true;
+      this.logger.log(`✅ Successfully wiped tenant database for ${id}`);
     } catch (error: any) {
-      this.logger.error(`Failed to wipe tenant DB for ${id}: ${error.message}`);
-      throw new BadRequestException(`Failed to wipe tenant database: ${error.message}`);
+      // Log warning but don't throw - we'll still delete from master DB
+      this.logger.warn(
+        `⚠️ Could not wipe tenant database for ${id}: ${error.message}. Proceeding with master database deletion anyway.`,
+      );
     } finally {
       await tenantClient.$disconnect().catch(() => {});
     }
 
     // Delete tenant from master DB (cascades will remove related rows)
+    // This happens regardless of whether database wipe succeeded
     await this.masterPrisma.tenant.delete({
       where: { id },
     });
 
-    return { success: true };
+    this.logger.log(`✅ Tenant ${id} permanently deleted from master database${databaseWiped ? ' and database wiped' : ' (database wipe skipped due to connection failure)'}`);
+
+    return { 
+      success: true,
+      databaseWiped,
+      message: databaseWiped 
+        ? 'Tenant permanently deleted and database wiped' 
+        : 'Tenant permanently deleted from master database (database wipe skipped - database may be unreachable)',
+    };
   }
 
   private formatBranding(tenant: {

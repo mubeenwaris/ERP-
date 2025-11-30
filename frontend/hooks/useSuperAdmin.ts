@@ -241,9 +241,16 @@ export function useHardDeleteTenant() {
 
   return useMutation({
     mutationFn: (id: string) => superAdminApiClient.delete(`/super-admin/tenants/${id}/permanent`),
-    onSuccess: () => {
+    onSuccess: (response: any) => {
       queryClient.invalidateQueries({ queryKey: ['super-admin', 'tenants'] })
-      toast.success('Tenant permanently deleted and data wiped')
+      // Use the message from the response if available, otherwise use default
+      const message = response?.data?.message || 'Tenant permanently deleted and data wiped'
+      if (response?.data?.databaseWiped === false) {
+        // Show warning if database wasn't wiped
+        toast(message, { icon: '⚠️' })
+      } else {
+        toast.success(message)
+      }
     },
     onError: (error: any) => {
       toast.error(error.response?.data?.message || 'Failed to permanently delete tenant')
