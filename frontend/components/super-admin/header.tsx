@@ -18,16 +18,16 @@ export function Header() {
   }, [])
 
   return (
-    <header className="sticky top-0 z-30 bg-gray-900/80 backdrop-blur-lg border-b border-white/10">
+    <header className="sticky top-0 z-30 bg-white border-b border-gray-200 shadow-sm">
       <div className="mx-auto max-w-7xl px-4 sm:px-6 lg:px-8">
         <div className="flex h-16 items-center justify-between">
           <div className="flex items-center space-x-3">
-            <div className="p-2 bg-gradient-to-br from-green-500 to-blue-500 rounded-lg">
+            <div className="p-2 bg-gradient-to-br from-blue-600 to-green-600 rounded-lg">
               <Shield className="h-5 w-5 text-white" />
             </div>
             <div>
-              <h1 className="text-lg font-semibold text-white">Super Admin Panel</h1>
-              <p className="text-xs text-gray-400">Multi-Tenant Management System</p>
+              <h1 className="text-lg font-semibold text-gray-900">Super Admin Panel</h1>
+              <p className="text-xs text-gray-600">Multi-Tenant Management System</p>
             </div>
           </div>
 
@@ -35,10 +35,10 @@ export function Header() {
             {user && (
               <div className="flex items-center space-x-3">
                 <div className="text-right">
-                  <p className="text-sm font-medium text-white">{user.name}</p>
-                  <p className="text-xs text-gray-400">{user.email}</p>
+                  <p className="text-sm font-medium text-gray-900">{user.name}</p>
+                  <p className="text-xs text-gray-600">{user.email}</p>
                 </div>
-                <div className="h-10 w-10 rounded-full bg-gradient-to-br from-green-500 to-blue-500 flex items-center justify-center">
+                <div className="h-10 w-10 rounded-full bg-gradient-to-br from-blue-600 to-green-600 flex items-center justify-center">
                   <span className="text-white font-semibold text-sm">
                     {user.name?.charAt(0).toUpperCase() || 'A'}
                   </span>

@@ -19,7 +19,6 @@ import { useForm } from 'react-hook-form'
 interface Location {
   id: string
   name: string
-  type: 'WAREHOUSE' | 'STORE'
   address?: string
   createdAt: string
   updatedAt: string
@@ -27,7 +26,6 @@ interface Location {
 
 interface LocationFormData {
   name: string
-  type: 'WAREHOUSE' | 'STORE'
   address?: string
 }
 
@@ -181,7 +179,6 @@ export default function LocationsPage() {
   const handleEdit = (location: Location) => {
     setEditingLocation(location)
     setValue('name', location.name)
-    setValue('type', location.type)
     setValue('address', location.address || '')
     setIsEditOpen(true)
   }
@@ -236,8 +233,8 @@ export default function LocationsPage() {
       {/* Header */}
       <div className="flex justify-between items-center">
         <div>
-          <h1 className="text-3xl font-bold text-white">Locations</h1>
-          <p className="text-lg text-gray-300">Manage your warehouse and store locations</p>
+          <h1 className="text-3xl font-bold text-gray-900">Locations</h1>
+          <p className="text-lg text-gray-600">Manage your warehouse and store locations</p>
         </div>
         <Button onClick={() => setIsCreateOpen(true)}>
           <Plus className="h-4 w-4 mr-2" />
@@ -251,7 +248,7 @@ export default function LocationsPage() {
           <div className="flex flex-col sm:flex-row gap-4">
             <div className="flex-1">
               <div className="relative">
-                <Search className="absolute left-3 top-1/2 transform -translate-y-1/2 text-gray-400 h-4 w-4" />
+                <Search className="absolute left-3 top-1/2 transform -translate-y-1/2 text-gray-500 h-4 w-4" />
                 <Input
                   placeholder="Search locations..."
                   value={search}
@@ -260,16 +257,7 @@ export default function LocationsPage() {
                 />
               </div>
             </div>
-            <Select value={typeFilter} onValueChange={setTypeFilter}>
-              <SelectTrigger className="w-full sm:w-48">
-                <SelectValue placeholder="Filter by type" />
-              </SelectTrigger>
-              <SelectContent>
-                <SelectItem value="all">All Types</SelectItem>
-                <SelectItem value="WAREHOUSE">Warehouse</SelectItem>
-                <SelectItem value="STORE">Store</SelectItem>
-              </SelectContent>
-            </Select>
+            {/* Type filter removed: locations are now purely geographic without a WAREHOUSE/STORE type */}
             <div className="flex gap-2">
               <Button
                 variant="outline"
@@ -306,28 +294,20 @@ export default function LocationsPage() {
             <Card key={location.id}>
               <CardHeader>
                 <div className="flex items-center gap-2">
-                  {location.type === 'WAREHOUSE' ? (
-                    <Warehouse className="h-5 w-5 text-blue-600" />
-                  ) : (
-                    <MapPin className="h-5 w-5 text-green-600" />
-                  )}
+                  <MapPin className="h-5 w-5 text-green-600" />
                   <CardTitle className="text-lg">{location.name}</CardTitle>
                 </div>
-                <CardDescription className="capitalize">
-                  {location.type.toLowerCase()}
-                </CardDescription>
+                {location.address && (
+                  <CardDescription className="text-sm text-gray-600">
+                    {location.address}
+                  </CardDescription>
+                )}
               </CardHeader>
               <CardContent>
                 <div className="space-y-2">
-                  <div className="flex justify-between">
-                    <span className="text-sm text-gray-300">Type:</span>
-                    <span className="text-sm font-medium capitalize">
-                      {location.type.toLowerCase()}
-                    </span>
-                  </div>
                   {location.address && (
                     <div className="flex justify-between">
-                      <span className="text-sm text-gray-300">Address:</span>
+                      <span className="text-sm text-gray-600">Address:</span>
                       <span className="text-sm font-medium">{location.address}</span>
                     </div>
                   )}
@@ -371,7 +351,6 @@ export default function LocationsPage() {
             <TableHeader>
               <TableRow>
                 <TableHead>Name</TableHead>
-                <TableHead>Type</TableHead>
                 <TableHead>Address</TableHead>
                 <TableHead>Created</TableHead>
                 <TableHead className="text-right">Actions</TableHead>
@@ -382,16 +361,9 @@ export default function LocationsPage() {
                 <TableRow key={location.id}>
                   <TableCell className="font-medium">
                     <div className="flex items-center gap-2">
-                      {location.type === 'WAREHOUSE' ? (
-                        <Warehouse className="h-4 w-4 text-blue-600" />
-                      ) : (
-                        <MapPin className="h-4 w-4 text-green-600" />
-                      )}
+                      <MapPin className="h-4 w-4 text-green-600" />
                       {location.name}
                     </div>
-                  </TableCell>
-                  <TableCell>
-                    <span className="capitalize">{location.type.toLowerCase()}</span>
                   </TableCell>
                   <TableCell>{location.address || 'N/A'}</TableCell>
                   <TableCell>
@@ -437,9 +409,9 @@ export default function LocationsPage() {
 
       {(locations?.data || locations || [])?.length === 0 && (
         <div className="text-center py-12">
-          <MapPin className="h-12 w-12 text-gray-400 mx-auto mb-4" />
-          <p className="text-gray-300">No locations found</p>
-          <p className="text-sm text-gray-400 mt-2">
+          <MapPin className="h-12 w-12 text-gray-500 mx-auto mb-4" />
+          <p className="text-gray-900">No locations found</p>
+          <p className="text-sm text-gray-600 mt-2">
             {search || typeFilter !== 'all' 
               ? 'Try adjusting your search or filters' 
               : 'Get started by adding your first location'
@@ -469,21 +441,7 @@ export default function LocationsPage() {
                 <p className="text-sm text-red-600 mt-1">{errors.name.message}</p>
               )}
             </div>
-            <div>
-              <Label htmlFor="type">Type *</Label>
-              <Select onValueChange={(value: 'WAREHOUSE' | 'STORE') => setValue('type', value)}>
-                <SelectTrigger>
-                  <SelectValue placeholder="Select location type" />
-                </SelectTrigger>
-                <SelectContent>
-                  <SelectItem value="WAREHOUSE">Warehouse</SelectItem>
-                  <SelectItem value="STORE">Store</SelectItem>
-                </SelectContent>
-              </Select>
-              {errors.type && (
-                <p className="text-sm text-red-600 mt-1">{errors.type.message}</p>
-              )}
-            </div>
+            {/* Type selection removed: locations are generic geographic places */}
             <div>
               <Label htmlFor="address">Address</Label>
               <Input
@@ -525,21 +483,7 @@ export default function LocationsPage() {
                 <p className="text-sm text-red-600 mt-1">{errors.name.message}</p>
               )}
             </div>
-            <div>
-              <Label htmlFor="edit-type">Type *</Label>
-              <Select onValueChange={(value: 'WAREHOUSE' | 'STORE') => setValue('type', value)}>
-                <SelectTrigger>
-                  <SelectValue placeholder="Select location type" />
-                </SelectTrigger>
-                <SelectContent>
-                  <SelectItem value="WAREHOUSE">Warehouse</SelectItem>
-                  <SelectItem value="STORE">Store</SelectItem>
-                </SelectContent>
-              </Select>
-              {errors.type && (
-                <p className="text-sm text-red-600 mt-1">{errors.type.message}</p>
-              )}
-            </div>
+            {/* Type selection removed: locations are generic geographic places */}
             <div>
               <Label htmlFor="edit-address">Address</Label>
               <Input
@@ -615,13 +559,9 @@ export default function LocationsPage() {
                   {stockBalances.length} product{stockBalances.length !== 1 ? 's' : ''} in stock
                 </p>
                 <div className="flex items-center gap-2">
-                  {selectedLocation?.type === 'WAREHOUSE' ? (
-                    <Warehouse className="h-4 w-4 text-blue-600" />
-                  ) : (
-                    <MapPin className="h-4 w-4 text-green-600" />
-                  )}
-                  <span className="text-sm font-medium capitalize">
-                    {selectedLocation?.type.toLowerCase()}
+                  <MapPin className="h-4 w-4 text-green-600" />
+                  <span className="text-sm font-medium">
+                    {selectedLocation?.name}
                   </span>
                 </div>
               </div>
@@ -682,9 +622,9 @@ export default function LocationsPage() {
             </div>
           ) : (
             <div className="text-center py-12">
-              <Package className="h-12 w-12 text-gray-400 mx-auto mb-4" />
-              <p className="text-gray-300">No stock found at this location</p>
-              <p className="text-sm text-gray-400 mt-2">
+              <Package className="h-12 w-12 text-gray-500 mx-auto mb-4" />
+              <p className="text-gray-900">No stock found at this location</p>
+              <p className="text-sm text-gray-600 mt-2">
                 Products will appear here once they are added to this location
               </p>
             </div>

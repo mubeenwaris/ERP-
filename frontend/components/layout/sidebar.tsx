@@ -2,7 +2,7 @@
 
 import Link from 'next/link'
 import Image from 'next/image'
-import { usePathname, useRouter } from 'next/navigation'
+import { usePathname, useRouter, useSearchParams } from 'next/navigation'
 import { cn } from '@/lib/utils'
 import {
   Package,
@@ -36,6 +36,10 @@ import {
   Wallet,
   Warehouse,
   Shield,
+  Factory,
+  TrendingUp,
+  CheckCircle,
+  Activity,
 } from 'lucide-react'
 import { Button } from '@/components/ui/button'
 import { Badge } from '@/components/ui/badge'
@@ -46,120 +50,324 @@ import { useBranding } from '@/hooks/useBranding'
 
 const STORAGE_KEY = 'sidebar-expanded-items'
 
-const navigation = [
-  { name: 'Dashboard', href: '/dashboard', icon: BarChart3 },
-  { 
-    name: 'Sales', 
-    href: '/dashboard/pos', 
-    icon: CreditCard,
-    hasSubmenu: true,
-    submenu: [
-      { name: 'Sales History', href: '/dashboard/pos/history', icon: Receipt },
-      { name: 'Credit Sales', href: '/dashboard/pos/credit-sales', icon: CreditCard },
-      { name: 'Daily Reports', href: '/dashboard/pos/daily-reports', icon: BarChart3 },
-      { name: 'Reports', href: '/dashboard/pos/reports', icon: BarChart3 },
-      { name: 'Cash in Hand', href: '/dashboard/cash-in-hand', icon: Wallet },
-      { name: 'Sale Returns', href: '/dashboard/pos/returns', icon: RotateCcw },
-      { name: 'Create Sale Return', href: '/dashboard/pos/returns/create', icon: Plus },
+// Organized navigation with sections
+const navigationSections = [
+  {
+    name: 'Overview',
+    items: [
+      { name: 'Dashboard', href: '/dashboard', icon: BarChart3, hasSubmenu: false },
+      { name: 'Factory Dashboard', href: '/dashboard/factory', icon: Factory, hasSubmenu: false },
     ]
   },
-  { 
-    name: 'Customers', 
-    href: '/dashboard/customers', 
-    icon: Users,
+  {
+    name: 'Warehouse Management',
+    items: [
+      { 
+        name: 'Warehouses', 
+        href: '/dashboard/factory/warehouses', 
+        icon: Warehouse,
+        hasSubmenu: true,
+        submenu: [
+          { name: 'All Warehouses', href: '/dashboard/factory/warehouses', icon: Warehouse },
+          { name: 'Storage Warehouses', href: '/dashboard/factory/warehouses?type=STORAGE', icon: Package },
+          { name: 'Dispatch Warehouses', href: '/dashboard/factory/warehouses?type=DISPATCH', icon: TrendingUp },
+        ]
+      },
+      { 
+        name: 'Zones', 
+        href: '/dashboard/factory/zones', 
+        icon: MapPin,
+        hasSubmenu: false,
+      },
+      { 
+        name: 'Warehouse Stock', 
+        href: '/dashboard/warehouse-stock', 
+        icon: Warehouse,
     hasSubmenu: true,
     submenu: [
-      { name: 'Customer List', href: '/dashboard/customers', icon: Users },
-      { name: 'Customer Ledger', href: '/dashboard/customers/ledger', icon: FileText },
+          { name: 'Stock Overview', href: '/dashboard/warehouse-stock', icon: Package },
+          { name: 'Stock by Warehouse', href: '/dashboard/warehouse-stock/warehouses', icon: Warehouse },
+          { name: 'Stock by Zone', href: '/dashboard/warehouse-stock/zones', icon: MapPin },
+          { name: 'Stock Transactions', href: '/dashboard/warehouse-stock/transactions', icon: ArrowLeftRight },
+          { name: 'Capacity Alerts', href: '/dashboard/warehouse-stock/alerts', icon: AlertTriangle },
+        ]
+      },
+      { 
+        name: 'Batches', 
+        href: '/dashboard/batches', 
+        icon: Package,
+        hasSubmenu: true,
+        badge: 'Phase 3',
+        submenu: [
+          { name: 'All Batches', href: '/dashboard/batches', icon: Package },
+          { name: 'Active Batches', href: '/dashboard/batches?status=ACTIVE', icon: CheckCircle },
+          { name: 'Expiring Batches', href: '/dashboard/batches/expiring', icon: AlertTriangle },
+          { name: 'Expiring in 7 Days', href: '/dashboard/batches/expiring?days=7', icon: AlertTriangle },
+          { name: 'Expiring in 30 Days', href: '/dashboard/batches/expiring?days=30', icon: AlertTriangle },
+          { name: 'Expired Batches', href: '/dashboard/batches?status=EXPIRED', icon: X },
+          { name: 'Quarantine', href: '/dashboard/batches?status=QUARANTINE', icon: AlertTriangle },
+        ]
+      },
     ]
   },
-  { 
-    name: 'Products', 
-    href: '/dashboard/products', 
-    icon: Package,
-    hasSubmenu: true,
-    submenu: [
-      { name: 'Products', href: '/dashboard/products', icon: Package },
-      { name: 'Add Product', href: '/dashboard/products/add', icon: Plus },
-      { name: 'Bulk Import', href: '/dashboard/products/bulk-import', icon: Upload },
-      { name: 'Import History', href: '/dashboard/products/bulk-import-history', icon: FileText },
-      { name: 'Companies', href: '/dashboard/products/companies', icon: Tag },
-      { name: 'Categories', href: '/dashboard/products/categories', icon: Tag },
-      { name: 'UOMs', href: '/dashboard/products/uoms', icon: Ruler },
-      { name: 'Deleted Products', href: '/dashboard/products/deleted', icon: Trash2 },
+  {
+    name: 'Material Management',
+    items: [
+      { 
+        name: 'Material Requests', 
+        href: '/dashboard/factory/material-requests', 
+        icon: ClipboardList,
+        hasSubmenu: true,
+        badge: 'Phase 2',
+        submenu: [
+          { name: 'All Requests', href: '/dashboard/factory/material-requests', icon: ClipboardList },
+          { name: 'Create Request', href: '/dashboard/factory/material-requests/create', icon: Plus },
+          { name: 'Drafts', href: '/dashboard/factory/material-requests?status=DRAFT', icon: FileText },
+          { name: 'Pending Approval', href: '/dashboard/factory/material-requests?status=PENDING', icon: AlertTriangle },
+          { name: 'Approved', href: '/dashboard/factory/material-requests?status=APPROVED', icon: CheckCircle },
+          { name: 'Rejected', href: '/dashboard/factory/material-requests?status=REJECTED', icon: X },
+          { name: 'Released', href: '/dashboard/factory/material-requests?status=RELEASED', icon: ArrowLeftRight },
+          { name: 'Completed', href: '/dashboard/factory/material-requests?status=COMPLETED', icon: CheckCircle },
+        ]
+      },
+      { 
+        name: 'Material Transfers', 
+        href: '/dashboard/factory/material-transfers', 
+        icon: ArrowLeftRight,
+        hasSubmenu: true,
+        badge: 'Phase 2',
+        submenu: [
+          { name: 'All Transfers', href: '/dashboard/factory/material-transfers', icon: ArrowLeftRight },
+          { name: 'Create Transfer', href: '/dashboard/factory/material-transfers/create', icon: Plus },
+          { name: 'Pending', href: '/dashboard/factory/material-transfers?status=PENDING', icon: AlertTriangle },
+          { name: 'In Transit', href: '/dashboard/factory/material-transfers?status=IN_TRANSIT', icon: Activity },
+          { name: 'Received', href: '/dashboard/factory/material-transfers?status=RECEIVED', icon: CheckCircle },
+          { name: 'Completed', href: '/dashboard/factory/material-transfers?status=COMPLETED', icon: CheckCircle },
+          { name: 'Cancelled', href: '/dashboard/factory/material-transfers?status=CANCELLED', icon: X },
+        ]
+      },
+      { 
+        name: 'Material Receiving', 
+        href: '/dashboard/factory/receiving', 
+        icon: PackageSearch,
+        hasSubmenu: true,
+        badge: 'Phase 2',
+        submenu: [
+          { name: 'All Receiving', href: '/dashboard/factory/receiving', icon: PackageSearch },
+          { name: 'Create Receiving', href: '/dashboard/factory/receiving/create', icon: Plus },
+          { name: 'Pending', href: '/dashboard/factory/receiving?status=PENDING', icon: AlertTriangle },
+          { name: 'Received', href: '/dashboard/factory/receiving?status=RECEIVED', icon: PackageSearch },
+          { name: 'Quality Check', href: '/dashboard/factory/receiving?status=QUALITY_CHECK', icon: AlertTriangle },
+          { name: 'Accepted', href: '/dashboard/factory/receiving?status=ACCEPTED', icon: CheckCircle },
+          { name: 'Rejected', href: '/dashboard/factory/receiving?status=REJECTED', icon: X },
+        ]
+      },
     ]
   },
-  { 
-    name: 'Suppliers', 
-    href: '/dashboard/suppliers', 
-    icon: Truck,
-    badge: 'Dev',
-    hasSubmenu: true,
-    submenu: [
-      { name: 'Supplier List', href: '/dashboard/suppliers', icon: Truck },
-      { name: 'Supplier Ledger', href: '/dashboard/suppliers/ledger', icon: FileText },
+  {
+    name: 'Production',
+    items: [
+      { 
+        name: 'Production Orders', 
+        href: '/dashboard/production-orders', 
+        icon: Factory,
+        hasSubmenu: true,
+        badge: 'Phase 5',
+        submenu: [
+          { name: 'All Orders', href: '/dashboard/production-orders', icon: Factory },
+          { name: 'Create Order', href: '/dashboard/production-orders/create', icon: Plus },
+          { name: 'Drafts', href: '/dashboard/production-orders?status=DRAFT', icon: FileText },
+          { name: 'Planned', href: '/dashboard/production-orders?status=PLANNED', icon: BarChart3 },
+          { name: 'In Progress', href: '/dashboard/production-orders?status=IN_PROGRESS', icon: Activity },
+          { name: 'Completed', href: '/dashboard/production-orders?status=COMPLETED', icon: CheckCircle },
+          { name: 'Cancelled', href: '/dashboard/production-orders?status=CANCELLED', icon: X },
+        ]
+      },
+      { 
+        name: 'Plants', 
+        href: '/dashboard/plants', 
+        icon: Factory,
+        hasSubmenu: true,
+        badge: 'Phase 2',
+        submenu: [
+          { name: 'All Plants', href: '/dashboard/plants', icon: Factory },
+          { name: 'Create Plant', href: '/dashboard/factory/plants/create', icon: Plus },
+          { name: 'Production Lines', href: '/dashboard/plants/lines', icon: TrendingUp },
+          { name: 'Machines', href: '/dashboard/plants/machines', icon: Settings },
+        ]
+      },
+      { 
+        name: 'Work Orders', 
+        href: '/dashboard/work-orders', 
+        icon: ClipboardList,
+        hasSubmenu: true,
+        badge: 'Phase 4',
+        submenu: [
+          { name: 'All Work Orders', href: '/dashboard/work-orders', icon: ClipboardList },
+          { name: 'Create Work Order', href: '/dashboard/work-orders/create', icon: Plus },
+          { name: 'Drafts', href: '/dashboard/work-orders?status=DRAFT', icon: FileText },
+          { name: 'Scheduled', href: '/dashboard/work-orders?status=SCHEDULED', icon: BarChart3 },
+          { name: 'Schedule', href: '/dashboard/work-orders/schedule', icon: BarChart3 },
+          { name: 'In Progress', href: '/dashboard/work-orders?status=IN_PROGRESS', icon: Activity },
+          { name: 'Completed', href: '/dashboard/work-orders?status=COMPLETED', icon: CheckCircle },
+          { name: 'Cancelled', href: '/dashboard/work-orders?status=CANCELLED', icon: X },
+        ]
+      },
+      { 
+        name: 'BOM', 
+        href: '/dashboard/bom', 
+        icon: FileText,
+        hasSubmenu: true,
+        badge: 'Phase 4',
+        submenu: [
+          { name: 'All BOMs', href: '/dashboard/bom', icon: FileText },
+          { name: 'Create BOM', href: '/dashboard/bom/create', icon: Plus },
+          { name: 'Drafts', href: '/dashboard/bom?status=DRAFT', icon: FileText },
+          { name: 'Active BOMs', href: '/dashboard/bom?status=ACTIVE', icon: CheckCircle },
+          { name: 'Obsolete', href: '/dashboard/bom?status=OBSOLETE', icon: X },
+        ]
+      },
     ]
   },
-  { 
-    name: 'Purchases', 
-    href: '/dashboard/purchases', 
-    icon: Package,
-    hasSubmenu: true,
-    badge: 'Dev',
-    submenu: [
-      { name: 'Dashboard', href: '/dashboard/purchases/dashboard', icon: LayoutDashboard },
-      { name: 'Purchase Orders', href: '/dashboard/purchases', icon: PackageSearch },
-      { name: 'Add Purchase', href: '/dashboard/purchases/add', icon: Plus },
-      { name: 'Purchase History', href: '/dashboard/purchases/history', icon: History },
-      { name: 'Purchase Returns', href: '/dashboard/purchases/returns', icon: RotateCcw },
-      { name: 'Return List', href: '/dashboard/purchases/returns/list', icon: RotateCcw },
-      { name: 'Purchase Reports', href: '/dashboard/purchases/reports', icon: BarChart3 },
+  {
+    name: 'Quality & Control',
+    items: [
+      { 
+        name: 'Quality Control', 
+        href: '/dashboard/quality', 
+        icon: AlertTriangle,
+        hasSubmenu: true,
+        badge: 'Phase 6',
+        submenu: [
+          { name: 'Inspections', href: '/dashboard/quality', icon: AlertTriangle },
+          { name: 'Create Inspection', href: '/dashboard/quality/create', icon: Plus },
+          { name: 'Pending', href: '/dashboard/quality?status=PENDING', icon: AlertTriangle },
+          { name: 'Passed', href: '/dashboard/quality?status=PASSED', icon: CheckCircle },
+          { name: 'Failed', href: '/dashboard/quality?status=FAILED', icon: X },
+          { name: 'Conditional', href: '/dashboard/quality?status=CONDITIONAL', icon: AlertTriangle },
+          { name: 'Incoming', href: '/dashboard/quality?type=INCOMING', icon: PackageSearch },
+          { name: 'In-Process', href: '/dashboard/quality?type=IN_PROCESS', icon: Activity },
+          { name: 'Final', href: '/dashboard/quality?type=FINAL', icon: CheckCircle },
+        ]
+      },
+      { 
+        name: 'Waste Management', 
+        href: '/dashboard/factory/waste', 
+        icon: Trash2,
+        hasSubmenu: true,
+        badge: 'Phase 6',
+        submenu: [
+          { name: 'All Records', href: '/dashboard/factory/waste', icon: Trash2 },
+          { name: 'Record Waste', href: '/dashboard/factory/waste/create', icon: Plus },
+          { name: 'By Type', href: '/dashboard/factory/waste?type=SCRAP', icon: Tag },
+        ]
+      },
     ]
   },
-  { 
-    name: 'Expenses', 
-    href: '/dashboard/expenses', 
-    icon: Receipt,
-    hasSubmenu: true,
-    badge: 'Dev',
-    submenu: [
-      { name: 'All Expenses', href: '/dashboard/expenses', icon: Receipt },
-      { name: 'Add Expense', href: '/dashboard/expenses/add', icon: Plus },
-      { name: 'Categories', href: '/dashboard/expenses/categories', icon: Tag },
-      { name: 'Reports', href: '/dashboard/expenses/reports', icon: BarChart3 },
+  {
+    name: 'Costing & Reports',
+    items: [
+      { 
+        name: 'Costing', 
+        href: '/dashboard/factory/costing', 
+        icon: Wallet,
+        hasSubmenu: true,
+        badge: 'Phase 7',
+        submenu: [
+          { name: 'Cost Dashboard', href: '/dashboard/factory/costing', icon: BarChart3 },
+          { name: 'Cost Reports', href: '/dashboard/factory/costing/reports', icon: FileText },
+        ]
+      },
+      { 
+        name: 'Factory Reports', 
+        href: '/dashboard/factory/reports', 
+        icon: FileText,
+        hasSubmenu: true,
+        badge: 'Phase 7',
+        submenu: [
+          { name: 'Reports Dashboard', href: '/dashboard/factory/reports', icon: FileText },
+          { name: 'Production Reports', href: '/dashboard/factory/reports/production', icon: Factory },
+          { name: 'Material Reports', href: '/dashboard/factory/reports/material', icon: Package },
+          { name: 'Quality Reports', href: '/dashboard/factory/reports/quality', icon: AlertTriangle },
+          { name: 'Waste Reports', href: '/dashboard/factory/reports/waste', icon: Trash2 },
+          { name: 'Warehouse Reports', href: '/dashboard/factory/reports/warehouse', icon: Warehouse },
+        ]
+      },
     ]
   },
-  { name: 'Locations', href: '/dashboard/locations', icon: MapPin },
-  { 
-    name: 'Stock', 
-    href: '/dashboard/stock', 
-    icon: Warehouse,
-    hasSubmenu: true,
-    submenu: [
-      { name: 'Current Stock', href: '/dashboard/stock', icon: Package },
-      { name: 'Stock Balances', href: '/dashboard/stock/balances', icon: ClipboardList },
-      { name: 'Stock Transactions', href: '/dashboard/stock/transactions', icon: ArrowLeftRight },
-      { name: 'Stocktake', href: '/dashboard/stock/stocktake', icon: ClipboardList },
-      { name: 'Reorder Alerts', href: '/dashboard/stock/reorder', icon: AlertTriangle },
+  {
+    name: 'Master Data',
+    items: [
+      { 
+        name: 'Products', 
+        href: '/dashboard/products', 
+        icon: Package,
+        hasSubmenu: true,
+        submenu: [
+          { name: 'Products', href: '/dashboard/products', icon: Package },
+          { name: 'Add Product', href: '/dashboard/products/add', icon: Plus },
+          { name: 'Bulk Import', href: '/dashboard/products/bulk-import', icon: Upload },
+          { name: 'Import History', href: '/dashboard/products/bulk-import-history', icon: FileText },
+          { name: 'Companies', href: '/dashboard/products/companies', icon: Tag },
+          { name: 'Categories', href: '/dashboard/products/categories', icon: Tag },
+          { name: 'UOMs', href: '/dashboard/products/uoms', icon: Ruler },
+          { name: 'Deleted Products', href: '/dashboard/products/deleted', icon: Trash2 },
+        ]
+      },
+      { 
+        name: 'Locations', 
+        href: '/dashboard/locations', 
+        icon: MapPin,
+        hasSubmenu: false,
+        badge: undefined,
+      },
+      { 
+        name: 'Suppliers', 
+        href: '/dashboard/suppliers', 
+        icon: Truck,
+        hasSubmenu: true,
+        submenu: [
+          { name: 'Supplier List', href: '/dashboard/suppliers', icon: Truck },
+          { name: 'Add Supplier', href: '/dashboard/suppliers/add', icon: Plus },
+          { name: 'Supplier Ledger', href: '/dashboard/suppliers/ledger', icon: FileText },
+        ]
+      },
     ]
   },
-  { name: 'Audit Logs', href: '/dashboard/audit', icon: FileText },
-  { name: 'Users', href: '/dashboard/users', icon: UserCog },
-  { 
-    name: 'Settings', 
-    href: '/settings/account', 
-    icon: Settings,
-    hasSubmenu: true,
-    submenu: [
-      { name: 'Account Settings', href: '/settings/account', icon: Settings },
-      { name: 'Invoice Settings', href: '/settings/invoice', icon: Receipt },
-      { name: 'Roles & Permissions', href: '/dashboard/settings/roles', icon: Shield },
+  {
+    name: 'System',
+    items: [
+      { name: 'Audit Logs', href: '/dashboard/audit', icon: FileText, hasSubmenu: false },
+      { 
+        name: 'Users', 
+        href: '/dashboard/users', 
+        icon: UserCog, 
+        hasSubmenu: true,
+        submenu: [
+          { name: 'All Users', href: '/dashboard/users', icon: UserCog },
+          { name: 'Create User', href: '/dashboard/users/create', icon: Plus },
+        ]
+      },
+      { 
+        name: 'Settings', 
+        href: '/settings/account', 
+        icon: Settings,
+        hasSubmenu: true,
+        submenu: [
+          { name: 'Account Settings', href: '/settings/account', icon: Settings },
+          { name: 'Roles & Permissions', href: '/dashboard/settings/roles', icon: Shield },
+        ]
+      },
     ]
   },
 ]
 
+// Flatten for backward compatibility
+const navigation = navigationSections.flatMap(section => section.items)
+
 export function Sidebar() {
   const pathname = usePathname()
+  const searchParams = useSearchParams()
   const router = useRouter()
   const { isOpen, toggleSidebar } = useSidebar()
   const { data: branding } = useBranding()
@@ -201,14 +409,60 @@ export function Sidebar() {
   }
 
   const isItemActive = (item: any) => {
-    if (item.hasSubmenu) {
-      return item.submenu.some((subItem: any) => pathname === subItem.href)
+    // Remove query params for comparison
+    const currentPath = pathname.split('?')[0]
+    const itemHref = item.href.split('?')[0]
+    
+    // Check if any submenu item is active first
+    if (item.hasSubmenu && item.submenu) {
+      return item.submenu.some((subItem: any) => {
+        const subHref = subItem.href.split('?')[0] // Remove query params
+        // Exact match or child path
+        return currentPath === subHref || currentPath.startsWith(subHref + '/')
+      })
     }
-    return pathname === item.href
+    
+    // For items without submenu, only match exact paths
+    // This prevents /dashboard from matching /dashboard/factory/warehouses
+    // and /dashboard/factory from matching /dashboard/factory/warehouses
+    return currentPath === itemHref
   }
 
   const isSubItemActive = (subItem: any) => {
-    return pathname === subItem.href
+    const currentPath = pathname.split('?')[0] // Remove query params from pathname
+    const subHref = subItem.href.split('?')[0] // Remove query params from submenu href
+    const subQuery = subItem.href.includes('?') ? subItem.href.split('?')[1] : null // Get query params from submenu href
+    
+    // Check path match first
+    const pathMatches = currentPath === subHref || currentPath.startsWith(subHref + '/')
+    
+    if (!pathMatches) {
+      return false
+    }
+    
+    // If submenu item has query params, check if they match
+    if (subQuery) {
+      const subQueryParams = new URLSearchParams(subQuery)
+      
+      // Check if all query params in submenu item match current URL params
+      const entries = Array.from(subQueryParams.entries())
+      for (const [key, value] of entries) {
+        if (searchParams.get(key) !== value) {
+          return false
+        }
+      }
+      return true
+    }
+    
+    // If submenu item has no query params (like "All Warehouses"), 
+    // it should only be active if current URL also has no query params for that key
+    // For warehouses, "All Warehouses" should be active if there's no "type" param
+    if (subHref === '/dashboard/factory/warehouses' && !subQuery) {
+      // "All Warehouses" should be active if there are no type query params
+      return !searchParams.has('type')
+    }
+    
+    return true
   }
 
   return (
@@ -216,7 +470,7 @@ export function Sidebar() {
       {/* Mobile sidebar overlay */}
       {isOpen && (
         <div 
-          className="fixed inset-0 z-40 bg-black/60 backdrop-blur-sm lg:hidden"
+          className="fixed inset-0 z-40 bg-gray-900/50 backdrop-blur-sm lg:hidden"
           onClick={toggleSidebar}
         />
       )}
@@ -224,10 +478,10 @@ export function Sidebar() {
       {/* Sidebar */}
       <div className={cn(
         "fixed inset-y-0 z-50 flex flex-col transition-all duration-300 ease-in-out",
-        isOpen ? "translate-x-0 w-64" : "-translate-x-full lg:translate-x-0 lg:w-16"
+        isOpen ? "translate-x-0 w-72" : "-translate-x-full lg:translate-x-0 lg:w-16"
       )}>
         <div className={cn(
-          "flex grow flex-col gap-y-2 overflow-y-auto bg-black/20 backdrop-blur-xl border-r border-white/10 shadow-2xl scrollbar-visible",
+          "flex grow flex-col gap-y-2 overflow-y-auto bg-white border-r border-gray-200 shadow-lg scrollbar-visible",
           isOpen ? "px-4 pb-4" : "px-2 pb-2"
         )}>
           <div className={cn(
@@ -239,13 +493,13 @@ export function Sidebar() {
               <Link href="/dashboard" className="cursor-pointer hover:opacity-80 transition-opacity group flex items-center justify-center p-0 m-0 h-full w-full">
                 <div className={cn(
                   "flex flex-shrink-0 items-center justify-center overflow-hidden p-0 m-0 transition-all duration-300",
-                  isOpen ? "h-24 w-24" : "h-12 w-12"
+                  isOpen ? "h-28 w-28" : "h-14 w-14"
                 )}>
                   <Image
-                    src={branding?.logoUrl || '/images/Marketing-malindtech (1).png'}
+                    src={branding?.logoUrl || '/images/logo.png'}
                     alt={`${branding?.name || 'Malind Tech'} Logo`}
-                    width={isOpen ? 112 : 48}
-                    height={isOpen ? 112 : 48}
+                    width={isOpen ? 128 : 56}
+                    height={isOpen ? 128 : 56}
                     className="object-contain p-0 m-0 transition-all duration-300"
                     priority
                   />
@@ -261,11 +515,22 @@ export function Sidebar() {
               </Button>
             </div>
           </div>
-        <nav className="flex flex-1 flex-col">
-          <ul role="list" className="flex flex-1 flex-col gap-y-7">
-            <li>
+        <nav className="flex flex-1 flex-col overflow-y-auto">
+          <ul role="list" className="flex flex-1 flex-col gap-y-4">
+            {navigationSections.map((section, sectionIndex) => (
+              <li key={section.name} className={sectionIndex > 0 ? 'mt-2' : ''}>
+                {isOpen && (
+                  <div className="px-3 mb-2 mt-4 first:mt-0">
+                    <h3 className="text-xs font-semibold text-gray-500 uppercase tracking-wider">
+                      {section.name}
+                    </h3>
+                  </div>
+                )}
+                {!isOpen && sectionIndex > 0 && (
+                  <div className="h-px bg-gray-200 mx-2 my-3" />
+                )}
               <ul role="list" className="space-y-1">
-                {navigation.map((item) => {
+                  {section.items.map((item) => {
                   const isActive = isItemActive(item)
                   const isExpanded = expandedItems.includes(item.name)
                   
@@ -285,32 +550,32 @@ export function Sidebar() {
                             title={!isOpen ? `Go to ${item.name}` : undefined}
                             className={cn(
                               isActive
-                                ? 'bg-green-500/20 text-green-400 border border-green-400/30'
-                                : 'text-gray-300 hover:text-green-400 hover:bg-white/10',
-                              'group flex w-full items-center rounded-xl text-sm leading-6 font-semibold transition-all duration-300 backdrop-blur-sm overflow-hidden',
+                                ? 'bg-green-50 text-green-700 border-2 border-green-400 shadow-sm'
+                                : 'text-gray-700 hover:text-green-600 hover:bg-gray-50 border border-gray-200 hover:border-gray-300',
+                              'group flex w-full items-center rounded-lg text-sm leading-6 font-semibold transition-all duration-300',
                               isOpen ? 'gap-x-2 p-3' : 'justify-center p-2'
                             )}
                           >
                             <item.icon
                               className={cn(
-                                isActive ? 'text-green-400' : 'text-gray-400 group-hover:text-green-400',
+                                isActive ? 'text-green-600' : 'text-gray-500 group-hover:text-green-600',
                                 'h-6 w-6 shrink-0 transition-colors duration-300',
                                 !isOpen && 'mx-auto'
                               )}
                               aria-hidden="true"
                             />
                             <span className={cn(
-                              "text-left transition-all duration-300 whitespace-nowrap min-w-0",
-                              isOpen ? "opacity-100 flex-1 truncate" : "opacity-0 w-0 overflow-hidden"
+                              "text-left transition-all duration-300 whitespace-nowrap",
+                              isOpen ? "opacity-100 flex-1 overflow-visible" : "opacity-0 w-0 overflow-hidden"
                             )}>{item.name}</span>
-                            {isOpen && item.badge && (
+                            {isOpen && (item as any).badge && (
                               <Badge 
                                 variant="secondary" 
                                 title="This module is currently under development. Please avoid heavy use until the final release."
                                 aria-label="Module under development"
-                                className="text-[10px] leading-tight px-1.5 py-0.5 bg-yellow-500/20 text-yellow-400 border border-yellow-400/30 hover:bg-yellow-500/30 transition-all duration-300 shrink-0 font-medium whitespace-nowrap"
+                                className="text-[10px] leading-tight px-1.5 py-0.5 bg-yellow-50 text-yellow-600 border border-yellow-200 hover:bg-yellow-100 transition-all duration-300 shrink-0 font-medium whitespace-nowrap ml-1"
                               >
-                                {item.badge}
+                                {(item as any).badge}
                               </Badge>
                             )}
                             {isOpen && (
@@ -323,7 +588,7 @@ export function Sidebar() {
                               </div>
                             )}
                           </button>
-                          {isExpanded && isOpen && (
+                          {isExpanded && isOpen && item.submenu && (
                             <ul className="mt-1 space-y-1 ml-2">
                               {item.submenu.map((subItem: any) => {
                                 const isSubActive = isSubItemActive(subItem)
@@ -333,12 +598,12 @@ export function Sidebar() {
                                       href={subItem.href}
                                       className={cn(
                                         isSubActive
-                                          ? 'bg-green-500/10 text-green-400 font-medium border-l-2 border-green-400'
-                                          : 'text-gray-400 hover:text-green-400 hover:bg-white/5',
-                                        'group flex items-center gap-x-3 rounded-lg px-3 py-2 text-sm transition-all duration-300'
+                                          ? 'bg-green-50 text-green-700 font-semibold border-l-4 border-green-500 shadow-sm'
+                                          : 'text-gray-600 hover:text-green-600 hover:bg-gray-50 border-l-2 border-transparent hover:border-gray-300',
+                                        'group flex items-center gap-x-3 rounded-md px-3 py-2 text-sm transition-all duration-300'
                                       )}
                                     >
-                                      <div className="w-1 h-1 bg-gray-400 rounded-full shrink-0" />
+                                      <div className="w-1 h-1 bg-gray-300 rounded-full shrink-0" />
                                       <span className="whitespace-nowrap">{subItem.name}</span>
                                     </Link>
                                   </li>
@@ -352,16 +617,16 @@ export function Sidebar() {
                           href={item.href}
                           className={cn(
                             isActive
-                              ? 'bg-green-500/20 text-green-400 border border-green-400/30'
-                              : 'text-gray-300 hover:text-green-400 hover:bg-white/10',
-                            'group flex rounded-xl text-sm leading-6 font-semibold transition-all duration-300 backdrop-blur-sm',
+                              ? 'bg-green-50 text-green-700 border-2 border-green-400 shadow-sm'
+                              : 'text-gray-700 hover:text-green-600 hover:bg-gray-50 border border-gray-200 hover:border-gray-300',
+                            'group flex rounded-lg text-sm leading-6 font-semibold transition-all duration-300',
                             isOpen ? 'gap-x-3 p-3' : 'justify-center p-2'
                           )}
                           title={!isOpen ? item.name : undefined}
                         >
                           <item.icon
                             className={cn(
-                              isActive ? 'text-green-400' : 'text-gray-400 group-hover:text-green-400',
+                              isActive ? 'text-green-600' : 'text-gray-500 group-hover:text-green-600',
                               'h-6 w-6 shrink-0 transition-colors duration-300',
                               !isOpen && 'mx-auto'
                             )}
@@ -378,11 +643,12 @@ export function Sidebar() {
                 })}
               </ul>
             </li>
+            ))}
             <li className="mt-auto pb-2">
               <Button
                 variant="ghost"
                 className={cn(
-                  "w-full text-gray-300 hover:text-red-400 hover:bg-red-500/10 rounded-xl transition-all duration-300",
+                  "w-full text-gray-700 hover:text-red-600 hover:bg-red-50 rounded-xl transition-all duration-300",
                   isOpen ? "justify-start p-3" : "justify-center p-2"
                 )}
                 onClick={() => {

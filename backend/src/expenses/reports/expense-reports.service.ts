@@ -198,7 +198,7 @@ export class ExpenseReportsService {
     const locationIds = locationBreakdown.map(l => l.locationId).filter(Boolean);
     const locations = locationIds.length > 0 ? await tenantClient.location.findMany({
       where: { id: { in: locationIds } },
-      select: { id: true, name: true, type: true },
+      select: { id: true, name: true },
     }) : [];
 
     const locationMap = new Map(locations.map(l => [l.id, l]));

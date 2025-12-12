@@ -779,9 +779,6 @@ export default function BalancesPage() {
                     <TableCell>
                       <div>
                         <div className="font-medium">{balance.location.name}</div>
-                        <div className="text-sm text-gray-300 capitalize">
-                          {balance.location.type.toLowerCase()}
-                        </div>
                       </div>
                     </TableCell>
                     <TableCell>
@@ -1034,7 +1031,7 @@ export default function BalancesPage() {
                 <SelectContent>
                   {(locations?.data || locations)?.map((location: Location) => (
                     <SelectItem key={location.id} value={location.id}>
-                      {location.name} ({location.type})
+                      {location.name}
                     </SelectItem>
                   ))}
                 </SelectContent>
@@ -1152,7 +1149,7 @@ export default function BalancesPage() {
                 <SelectContent>
                   {(locations?.data || locations)?.map((location: Location) => (
                     <SelectItem key={location.id} value={location.id}>
-                      {location.name} ({location.type})
+                      {location.name}
                     </SelectItem>
                   ))}
                 </SelectContent>
@@ -1167,7 +1164,7 @@ export default function BalancesPage() {
                 <SelectContent>
                   {(locations?.data || locations)?.map((location: Location) => (
                     <SelectItem key={location.id} value={location.id}>
-                      {location.name} ({location.type})
+                      {location.name}
                     </SelectItem>
                   ))}
                 </SelectContent>
@@ -1398,7 +1395,7 @@ function BulkAdjustDialog({
             <SelectContent>
               {locations.map((location: Location) => (
                 <SelectItem key={location.id} value={location.id}>
-                  {location.name} ({location.type})
+                  {location.name}
                 </SelectItem>
               ))}
             </SelectContent>
@@ -1547,7 +1544,7 @@ function BulkTransferDialog({
             <SelectContent>
               {locations.map((location: Location) => (
                 <SelectItem key={location.id} value={location.id}>
-                  {location.name} ({location.type})
+                  {location.name}
                 </SelectItem>
               ))}
             </SelectContent>
@@ -1564,7 +1561,7 @@ function BulkTransferDialog({
           <SelectContent>
             {locations.map((location: Location) => (
               <SelectItem key={location.id} value={location.id}>
-                {location.name} ({location.type})
+                {location.name}
               </SelectItem>
             ))}
           </SelectContent>

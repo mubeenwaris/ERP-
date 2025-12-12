@@ -140,7 +140,6 @@ export class StocktakeService {
             select: {
               id: true,
               name: true,
-              type: true,
             },
           },
           performer: {
@@ -182,7 +181,6 @@ export class StocktakeService {
           select: {
             id: true,
             name: true,
-            type: true,
           },
         },
         performer: {
@@ -229,7 +227,6 @@ export class StocktakeService {
           select: {
             id: true,
             name: true,
-            type: true,
           },
         },
       },

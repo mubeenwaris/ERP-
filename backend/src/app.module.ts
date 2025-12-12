@@ -2,6 +2,7 @@ import { Module, MiddlewareConsumer, NestModule } from '@nestjs/common';
 import { ConfigModule } from '@nestjs/config';
 import { APP_GUARD } from '@nestjs/core';
 import { ThrottlerModule, ThrottlerGuard } from '@nestjs/throttler';
+import { ScheduleModule } from '@nestjs/schedule';
 import { PrismaModule } from './prisma/prisma.module';
 import { AuthModule } from './auth/auth.module';
 import { UsersModule } from './users/users.module';
@@ -29,6 +30,7 @@ import { InvoiceSettingsModule } from './invoice-settings/invoice-settings.modul
 import { SuperAdminModule } from './super-admin/super-admin.module';
 import { MasterPrismaModule } from './master-prisma/master-prisma.module';
 import { MultiTenantPrismaModule } from './prisma/multi-tenant-prisma.module';
+import { WarehousesModule } from './warehouses/warehouses.module';
 import { LoggerMiddleware } from './common/middleware/logger.middleware';
 import { TenantContextModule } from './common/middleware/tenant-context.module';
 import { TenantContextMiddleware } from './common/middleware/tenant-context.middleware';
@@ -38,6 +40,7 @@ import { TenantContextMiddleware } from './common/middleware/tenant-context.midd
     ConfigModule.forRoot({
       isGlobal: true,
     }),
+    ScheduleModule.forRoot(),
     ThrottlerModule.forRoot([{
       ttl: 60000, // 60 seconds
       limit: 100, // 100 requests per ttl
@@ -70,6 +73,7 @@ import { TenantContextMiddleware } from './common/middleware/tenant-context.midd
     MultiTenantPrismaModule,
     TenantContextModule,
     SuperAdminModule,
+    WarehousesModule,
   ],
   providers: [
     {

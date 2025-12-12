@@ -328,6 +328,64 @@ export const PERMISSIONS = {
     action: 'approve',
     description: 'Approve cash counts',
   },
+
+  // Warehouses
+  'warehouses.create': {
+    module: 'warehouses',
+    action: 'create',
+    description: 'Create warehouses',
+  },
+  'warehouses.view': {
+    module: 'warehouses',
+    action: 'view',
+    description: 'View warehouses',
+  },
+  'warehouses.update': {
+    module: 'warehouses',
+    action: 'update',
+    description: 'Update warehouses',
+  },
+  'warehouses.delete': {
+    module: 'warehouses',
+    action: 'delete',
+    description: 'Delete warehouses',
+  },
+  'warehouses.manage_capacity': {
+    module: 'warehouses',
+    action: 'manage_capacity',
+    description: 'Manage warehouse capacity',
+  },
+  'warehouses.assign_manager': {
+    module: 'warehouses',
+    action: 'assign_manager',
+    description: 'Assign warehouse managers',
+  },
+  // Zones
+  'zones.create': {
+    module: 'zones',
+    action: 'create',
+    description: 'Create zones',
+  },
+  'zones.view': {
+    module: 'zones',
+    action: 'view',
+    description: 'View zones',
+  },
+  'zones.update': {
+    module: 'zones',
+    action: 'update',
+    description: 'Update zones',
+  },
+  'zones.delete': {
+    module: 'zones',
+    action: 'delete',
+    description: 'Delete zones',
+  },
+  'zones.manage_capacity': {
+    module: 'zones',
+    action: 'manage_capacity',
+    description: 'Manage zone capacity',
+  },
 } as const;
 
 export type PermissionName = keyof typeof PERMISSIONS;

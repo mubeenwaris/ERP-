@@ -85,35 +85,35 @@ export default function SubscriptionsPage() {
     <div className="space-y-6">
       <div className="flex items-center justify-between">
         <div>
-          <h1 className="text-3xl font-bold gradient-text">Subscriptions</h1>
-          <p className="text-gray-400 mt-2">Manage tenant subscriptions</p>
+          <h1 className="text-3xl font-bold text-gray-900">Subscriptions</h1>
+          <p className="text-gray-600 mt-2">Manage tenant subscriptions</p>
         </div>
         <Button
           onClick={() => {
             resetForm()
             setShowAddDialog(true)
           }}
-          className="bg-gradient-to-r from-green-500 to-blue-500 hover:from-green-600 hover:to-blue-600"
+          className="bg-gradient-to-r from-green-600 to-blue-600 hover:from-green-700 hover:to-blue-700 text-white"
         >
           <Plus className="h-4 w-4 mr-2" />
           Add Subscription
         </Button>
       </div>
 
-      <Card className="glass-card">
+      <Card className="factory-light-card">
         <CardContent className="pt-6">
           <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
             <div className="relative">
-              <Search className="absolute left-3 top-1/2 transform -translate-y-1/2 h-4 w-4 text-gray-400" />
+              <Search className="absolute left-3 top-1/2 transform -translate-y-1/2 h-4 w-4 text-gray-500" />
               <Input
                 placeholder="Search..."
                 value={searchTerm}
                 onChange={(e) => setSearchTerm(e.target.value)}
-                className="pl-10 bg-white/5 border-white/10"
+                className="pl-10 factory-input"
               />
             </div>
             <Select value={statusFilter} onValueChange={setStatusFilter}>
-              <SelectTrigger className="bg-white/5 border-white/10">
+              <SelectTrigger className="factory-input">
                 <SelectValue placeholder="Status" />
               </SelectTrigger>
               <SelectContent>
@@ -124,60 +124,60 @@ export default function SubscriptionsPage() {
                 <SelectItem value="SUSPENDED">Suspended</SelectItem>
               </SelectContent>
             </Select>
-            <div className="text-sm text-gray-400 flex items-center">
+            <div className="text-sm text-gray-600 flex items-center">
               Total: {data?.meta?.total || 0} subscriptions
             </div>
           </div>
         </CardContent>
       </Card>
 
-      <Card className="glass-card">
+      <Card className="factory-light-card">
         <CardHeader>
-          <CardTitle>Subscriptions</CardTitle>
+          <CardTitle className="text-gray-900">Subscriptions</CardTitle>
         </CardHeader>
         <CardContent>
           {isLoading ? (
-            <div className="text-center py-8 text-gray-400">Loading...</div>
+            <div className="text-center py-8 text-gray-600">Loading...</div>
           ) : subscriptions.length === 0 ? (
-            <div className="text-center py-8 text-gray-400">No subscriptions found</div>
+            <div className="text-center py-8 text-gray-600">No subscriptions found</div>
           ) : (
             <>
               <div className="overflow-x-auto">
                 <Table>
                   <TableHeader>
-                    <TableRow className="border-white/10">
-                      <TableHead>Tenant</TableHead>
-                      <TableHead>Type</TableHead>
-                      <TableHead>Amount</TableHead>
-                      <TableHead>Period</TableHead>
-                      <TableHead>Status</TableHead>
-                      <TableHead className="text-right">Actions</TableHead>
+                    <TableRow className="border-gray-200">
+                      <TableHead className="text-gray-700">Tenant</TableHead>
+                      <TableHead className="text-gray-700">Type</TableHead>
+                      <TableHead className="text-gray-700">Amount</TableHead>
+                      <TableHead className="text-gray-700">Period</TableHead>
+                      <TableHead className="text-gray-700">Status</TableHead>
+                      <TableHead className="text-right text-gray-700">Actions</TableHead>
                     </TableRow>
                   </TableHeader>
                   <TableBody>
                     {subscriptions.map((subscription: Subscription) => (
-                      <TableRow key={subscription.id} className="border-white/10">
+                      <TableRow key={subscription.id} className="border-gray-200 hover:bg-gray-50">
                         <TableCell>
-                          <div className="font-medium text-white">
+                          <div className="font-medium text-gray-900">
                             {subscription.tenant?.name || 'N/A'}
                           </div>
-                          <div className="text-sm text-gray-400">{subscription.tenant?.email}</div>
+                          <div className="text-sm text-gray-600">{subscription.tenant?.email}</div>
                         </TableCell>
                         <TableCell>
                           <Badge>{subscription.type}</Badge>
                         </TableCell>
                         <TableCell>
-                          <div className="font-medium text-white">
+                          <div className="font-medium text-gray-900">
                             Rs. {Number(subscription.amount).toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}
                           </div>
-                          <div className="text-sm text-gray-400">{subscription.currency}</div>
+                          <div className="text-sm text-gray-600">{subscription.currency}</div>
                         </TableCell>
                         <TableCell>
-                          <div className="text-sm text-gray-300">
+                          <div className="text-sm text-gray-700">
                             {format(new Date(subscription.startDate), 'MMM dd, yyyy')}
                           </div>
                           {subscription.endDate && (
-                            <div className="text-sm text-gray-400">
+                            <div className="text-sm text-gray-600">
                               to {format(new Date(subscription.endDate), 'MMM dd, yyyy')}
                             </div>
                           )}
@@ -186,12 +186,12 @@ export default function SubscriptionsPage() {
                           <Badge
                             className={
                               subscription.status === 'ACTIVE'
-                                ? 'bg-green-500/20 text-green-400'
+                                ? 'bg-green-100 text-green-700 border-green-200'
                                 : subscription.status === 'CANCELLED'
-                                ? 'bg-red-500/20 text-red-400'
+                                ? 'bg-red-100 text-red-700 border-red-200'
                                 : subscription.status === 'EXPIRED'
-                                ? 'bg-orange-500/20 text-orange-400'
-                                : 'bg-gray-500/20 text-gray-400'
+                                ? 'bg-orange-100 text-orange-700 border-orange-200'
+                                : 'bg-gray-100 text-gray-700 border-gray-200'
                             }
                           >
                             {subscription.status}
@@ -205,7 +205,7 @@ export default function SubscriptionsPage() {
                                 size="sm"
                                 onClick={() => handleCancel(subscription.id)}
                               >
-                                <X className="h-4 w-4 text-red-400" />
+                                <X className="h-4 w-4 text-red-600" />
                               </Button>
                             )}
                           </div>
@@ -225,7 +225,7 @@ export default function SubscriptionsPage() {
                   >
                     Previous
                   </Button>
-                  <span className="text-sm text-gray-400">
+                  <span className="text-sm text-gray-600">
                     Page {currentPage} of {totalPages}
                   </span>
                   <Button
@@ -252,7 +252,7 @@ export default function SubscriptionsPage() {
             <div>
               <Label>Tenant *</Label>
               <Select value={formData.tenantId} onValueChange={(value) => setFormData({ ...formData, tenantId: value })}>
-                <SelectTrigger className="bg-white/5 border-white/10">
+                <SelectTrigger className="factory-input">
                   <SelectValue placeholder="Select tenant" />
                 </SelectTrigger>
                 <SelectContent>
@@ -268,7 +268,7 @@ export default function SubscriptionsPage() {
               <div>
                 <Label>Type *</Label>
                 <Select value={formData.type} onValueChange={(value: any) => setFormData({ ...formData, type: value })}>
-                  <SelectTrigger className="bg-white/5 border-white/10">
+                  <SelectTrigger className="factory-input">
                     <SelectValue />
                   </SelectTrigger>
                   <SelectContent>
@@ -286,7 +286,7 @@ export default function SubscriptionsPage() {
                   step="0.01"
                   value={formData.amount}
                   onChange={(e) => setFormData({ ...formData, amount: e.target.value })}
-                  className="bg-white/5 border-white/10"
+                  className="factory-input"
                 />
               </div>
             </div>
@@ -297,7 +297,7 @@ export default function SubscriptionsPage() {
                   type="datetime-local"
                   value={formData.startDate ? new Date(formData.startDate).toISOString().slice(0, 16) : ''}
                   onChange={(e) => setFormData({ ...formData, startDate: new Date(e.target.value).toISOString() })}
-                  className="bg-white/5 border-white/10"
+                  className="factory-input"
                 />
               </div>
               <div>
@@ -306,7 +306,7 @@ export default function SubscriptionsPage() {
                   type="datetime-local"
                   value={formData.endDate ? new Date(formData.endDate).toISOString().slice(0, 16) : ''}
                   onChange={(e) => setFormData({ ...formData, endDate: e.target.value ? new Date(e.target.value).toISOString() : '' })}
-                  className="bg-white/5 border-white/10"
+                  className="factory-input"
                 />
               </div>
             </div>
@@ -318,7 +318,7 @@ export default function SubscriptionsPage() {
             <Button
               onClick={handleCreate}
               disabled={createSubscription.isPending}
-              className="bg-gradient-to-r from-green-500 to-blue-500 hover:from-green-600 hover:to-blue-600"
+              className="bg-gradient-to-r from-green-600 to-blue-600 hover:from-green-700 hover:to-blue-700 text-white"
             >
               {createSubscription.isPending ? 'Creating...' : 'Create'}
             </Button>

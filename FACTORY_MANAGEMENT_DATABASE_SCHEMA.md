@@ -17,15 +17,51 @@
 
 ## 🎯 Overview
 
-This document contains the complete database schema for the Factory Management System, including:
-- Warehouse Management (Storage & Dispatch)
-- Plant Management
-- Material Flow & Transfers
-- Batch/Lot Tracking
-- Warehouse Capacity & Zoning
-- Production Operations
-- Quality Control
-- Costing & Reporting
+This document contains the complete database schema for converting the existing **Retailer Inventory Management System** into a **Factory Management System**.
+
+### Conversion Strategy
+
+This schema extends and transforms the existing database to support factory management operations:
+
+**Existing Models (Extended):**
+- `Location` → Extended with `warehouses` and `plants` relations
+- `Product` → Extended with factory-related relations (BOM, batches, production orders)
+- `User` → Extended with factory management roles (warehouse manager, plant manager, etc.)
+- `StockTransaction` → Extended with factory operation types (RECEIPT, ISSUE, TRANSFER)
+- `PurchaseOrder` → Extended with receiving relations
+- `Supplier` → Extended with receiving and batch relations
+
+**New Models (Added):**
+- `Warehouse` - Storage and dispatch warehouses
+- `WarehouseZone` - Zones within warehouses
+- `WarehouseStockBalance` - Stock tracking by warehouse, zone, and batch
+- `WarehouseCapacityAlert` - Capacity monitoring alerts
+- `Plant` - Production facilities
+- `Batch` - Batch/lot tracking
+- `MaterialRequest` - Material requests from plants
+- `MaterialTransfer` - Material transfers between warehouses/plants
+- `ReceivingRecord` - Material receiving from suppliers
+- `ProductionLine`, `Machine`, `Shift` - Production infrastructure
+- `BillOfMaterials`, `WorkOrder`, `ProductionOrder` - Production planning and execution
+- `QualityInspection`, `WasteRecord` - Quality and waste management
+- `ProductionCost` - Production costing
+
+**Current Implementation Status:**
+- ✅ Warehouse models (Warehouse, WarehouseZone, WarehouseStockBalance, WarehouseCapacityAlert)
+- ✅ Batch model (minimal implementation)
+- ✅ Location model extended
+- ✅ User model extended
+- ⏳ Remaining models to be added in subsequent phases
+
+This document includes:
+- Warehouse Management (Storage & Dispatch) ✅
+- Plant Management 📋
+- Material Flow & Transfers 📋
+- Batch/Lot Tracking 📋
+- Warehouse Capacity & Zoning ✅
+- Production Operations 📋
+- Quality Control 📋
+- Costing & Reporting 📋
 
 ---
 
@@ -1478,9 +1514,44 @@ Stock Transaction Integration:
 
 ---
 
-**Document Version:** 1.1  
+**Document Version:** 2.0  
 **Last Updated:** 2025-01-XX  
+**Conversion Approach:** Complete transformation of retailer system to factory management system  
 **Related Documents:** 
 - FACTORY_MANAGEMENT_IMPLEMENTATION.md
 - FACTORY_MANAGEMENT_PHASES.md
+
+---
+
+## 📝 Conversion Notes
+
+### Database Migration Strategy
+
+1. **Additive Changes First**: New factory models are added without breaking existing retailer models
+2. **Gradual Transformation**: Existing models are extended with new relations and fields
+3. **Backward Compatibility**: Existing retailer functionality remains intact during conversion
+4. **Data Migration**: When ready, retailer data can be migrated to factory models
+
+### Model Status
+
+- ✅ = Implemented in database schema
+- 📋 = Planned for future phases
+- ⏳ = In progress
+
+**Phase 1 (Complete):**
+- ✅ Warehouse, WarehouseZone, WarehouseStockBalance, WarehouseCapacityAlert
+- ✅ Batch (minimal)
+- ✅ Location, User (extended)
+
+**Phase 2 (Planned):**
+- 📋 Plant, MaterialRequest, MaterialTransfer
+
+**Phase 3 (Planned):**
+- 📋 ReceivingRecord, ReceivingItem (transform from PurchaseOrder)
+- 📋 Batch (full implementation)
+
+**Phase 4-7 (Planned):**
+- 📋 Production models (BOM, WorkOrder, ProductionOrder, etc.)
+- 📋 Quality and waste models
+- 📋 Costing models
 

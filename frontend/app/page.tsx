@@ -1,14 +1,27 @@
 'use client'
 
-import { useEffect } from 'react'
+import { useEffect, useState } from 'react'
 import { useSession } from 'next-auth/react'
 import { useRouter } from 'next/navigation'
 
 export default function Home() {
   const { data: session, status } = useSession()
   const router = useRouter()
+  const [authBypass, setAuthBypass] = useState(false)
 
   useEffect(() => {
+    if (typeof window !== 'undefined') {
+      setAuthBypass(localStorage.getItem('authBypass') === 'true')
+    }
+  }, [])
+
+  useEffect(() => {
+    // TEMPORARY: If bypassing, go straight to dashboard
+    if (authBypass) {
+      router.push('/dashboard')
+      return
+    }
+
     if (status === 'loading') return // Still loading
 
     if (session) {
@@ -16,7 +29,7 @@ export default function Home() {
     } else {
       router.push('/auth/login')
     }
-  }, [session, status, router])
+  }, [session, status, router, authBypass])
 
   // Show loading state while determining redirect
   return (

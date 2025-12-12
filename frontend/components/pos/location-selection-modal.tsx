@@ -65,26 +65,14 @@ export default function LocationSelectionModal({
     }
   };
 
-  const getLocationIcon = (type?: string) => {
-    switch (type) {
-      case 'WAREHOUSE':
-        return <Warehouse className="w-5 h-5 text-blue-600" />;
-      case 'STORE':
-        return <Building2 className="w-5 h-5 text-green-600" />;
-      default:
-        return <MapPin className="w-5 h-5 text-gray-600" />;
-    }
+  const getLocationIcon = () => {
+    // Locations are now generic geographic places; use a single consistent icon
+    return <MapPin className="w-5 h-5 text-gray-600" />;
   };
 
-  const getLocationTypeColor = (type?: string) => {
-    switch (type) {
-      case 'WAREHOUSE':
-        return 'bg-gradient-to-r from-sky-50 to-white border border-sky-100 hover:shadow-md';
-      case 'STORE':
-        return 'bg-gradient-to-r from-emerald-50 to-white border border-emerald-100 hover:shadow-md';
-      default:
-        return 'bg-gradient-to-r from-slate-50 to-white border border-slate-100 hover:shadow-md';
-    }
+  const getLocationCardStyle = () => {
+    // Single visual style for all locations
+    return 'bg-gradient-to-r from-slate-50 to-white border border-slate-100 hover:shadow-md';
   };
 
   if (!isOpen) return null;
@@ -137,26 +125,17 @@ export default function LocationSelectionModal({
                   className={`cursor-pointer transition-all duration-300 border-2 rounded-2xl shadow-sm ${
                     selectedLocationId === location.id
                       ? 'border-emerald-500 bg-gradient-to-r from-emerald-50 to-sky-50 shadow-lg scale-[1.01]'
-                      : getLocationTypeColor(location.type)
+                      : getLocationCardStyle()
                   }`}
                   onClick={() => setSelectedLocationId(location.id)}
                 >
                   <CardContent className="p-4">
                     <div className="flex items-center space-x-3">
-                      {getLocationIcon(location.type)}
+                      {getLocationIcon()}
                       <div className="flex-1">
                         <h3 className="font-semibold text-slate-900 text-lg">{location.name}</h3>
                         {location.address && (
                           <p className="text-sm text-slate-600 mt-1">{location.address}</p>
-                        )}
-                        {location.type && (
-                          <span className={`inline-block px-2 py-1 text-xs font-medium rounded-full mt-2 ${
-                            location.type === 'WAREHOUSE' 
-                              ? 'bg-blue-100 text-blue-800'
-                              : 'bg-green-100 text-green-800'
-                          }`}>
-                            {location.type}
-                          </span>
                         )}
                       </div>
                       <div className={`w-5 h-5 rounded-full border-2 flex items-center justify-center ${

@@ -41,8 +41,11 @@ export function ProtectedRoute({
   const router = useRouter()
   const { hasPermission, hasAnyPermission, hasAllPermissions, isLoading } = usePermissionCheck()
 
-  // Wait for session to load
-  if (sessionStatus === 'loading' || isLoading) {
+  // TEMPORARY: Check for auth bypass flag
+  const authBypass = typeof window !== 'undefined' && localStorage.getItem('authBypass') === 'true'
+
+  // Wait for session to load (only if not bypassing)
+  if (!authBypass && (sessionStatus === 'loading' || isLoading)) {
     return (
       <div className="flex items-center justify-center min-h-[400px]">
         <div className="text-center">
@@ -53,10 +56,15 @@ export function ProtectedRoute({
     )
   }
 
-  // Check if user is authenticated
-  if (!session) {
+  // Check if user is authenticated (skip if bypassing)
+  if (!authBypass && !session) {
     router.push('/auth/login')
     return null
+  }
+
+  // If bypassing, skip permission checks and allow access
+  if (authBypass) {
+    return <>{children}</>
   }
 
   // Check permissions

@@ -2,6 +2,7 @@ import { Injectable, NotFoundException, ConflictException, BadRequestException, 
 import { MasterPrismaService } from '../../master-prisma/master-prisma.service';
 import { EncryptionService } from '../../prisma/encryption.service';
 import { TenantProvisioningService } from './tenant-provisioning.service';
+import { TenantMigrationService } from './tenant-migration.service';
 import { CreateTenantDto } from './dto/create-tenant.dto';
 import { UpdateTenantDto } from './dto/update-tenant.dto';
 import { TenantFiltersDto } from './dto/tenant-filters.dto';
@@ -23,6 +24,7 @@ export class TenantsService {
     private masterPrisma: MasterPrismaService,
     private encryptionService: EncryptionService,
     private tenantProvisioningService: TenantProvisioningService,
+    private tenantMigrationService: TenantMigrationService,
     private multiTenantPrisma: MultiTenantPrismaService,
     private shortIdService: ShortIdService,
     private passwordEncryptionService: PasswordEncryptionService,
@@ -149,6 +151,7 @@ export class TenantsService {
             databaseName,
             databaseUrl: encryptedDatabaseUrl, // Store encrypted connection string
             brandingName: createTenantDto.name,
+            brandingLogoUrl: '/images/logo.png', // Set default logo for new tenants
             subscriptionType: createTenantDto.subscriptionType,
             subscriptionStartDate: new Date(createTenantDto.subscriptionStartDate),
             subscriptionEndDate: createTenantDto.subscriptionEndDate
@@ -766,7 +769,7 @@ export class TenantsService {
   }) {
     return {
       name: tenant.brandingName || tenant.name,
-      logoUrl: tenant.brandingLogoUrl || '/images/Marketing-malindtech (1).png',
+      logoUrl: tenant.brandingLogoUrl || '/images/logo.png',
       logoId: tenant.brandingLogoId,
       updatedAt: tenant.brandingUpdatedAt,
     };
@@ -852,6 +855,166 @@ export class TenantsService {
     });
 
     return this.formatBranding(updatedTenant);
+  }
+
+  /**
+   * Update tenant database schema to latest version
+   * Runs pending migrations on the tenant database
+   * @param tenantIdentifier - Tenant ID or short code
+   * @returns Promise with update result
+   */
+  async updateTenantSchema(tenantIdentifier: string): Promise<{
+    success: boolean;
+    message: string;
+    migrationsApplied?: number;
+    tenantName?: string;
+  }> {
+    this.logger.log(`Updating schema for tenant: ${tenantIdentifier}`);
+
+    const tenantId = await this.resolveTenantIdentifier(tenantIdentifier);
+
+    // Get tenant information
+    const tenant = await this.masterPrisma.tenant.findUnique({
+      where: { id: tenantId },
+      select: {
+        id: true,
+        name: true,
+        databaseUrl: true,
+        isActive: true,
+      },
+    });
+
+    if (!tenant) {
+      throw new NotFoundException('Tenant not found');
+    }
+
+    if (!tenant.isActive) {
+      throw new BadRequestException('Cannot update schema for inactive tenant. Please activate the tenant first.');
+    }
+
+    // Decrypt database URL
+    let connectionString: string;
+    try {
+      connectionString = this.encryptionService.decrypt(tenant.databaseUrl);
+    } catch (error: any) {
+      this.logger.error(`Failed to decrypt database URL: ${error.message}`);
+      throw new BadRequestException('Failed to decrypt tenant database connection string');
+    }
+
+    // Update schema using migration service
+    const result = await this.tenantMigrationService.updateTenantSchema(connectionString);
+
+    if (result.success) {
+      this.logger.log(`✅ Schema updated successfully for tenant: ${tenant.name}`);
+    } else {
+      this.logger.error(`❌ Schema update failed for tenant: ${tenant.name} - ${result.message}`);
+    }
+
+    return {
+      ...result,
+      tenantName: tenant.name,
+    };
+  }
+
+  /**
+   * Update schemas for all active tenants
+   * Useful for bulk updates when schema changes are made
+   * @returns Promise with update results
+   */
+  async updateAllTenantsSchema(): Promise<{
+    total: number;
+    successful: number;
+    failed: number;
+    results: Array<{
+      tenantId: string;
+      tenantName: string;
+      success: boolean;
+      message: string;
+    }>;
+  }> {
+    this.logger.log('Starting bulk schema update for all active tenants...');
+
+    // Get all active tenants
+    const tenants = await this.masterPrisma.tenant.findMany({
+      where: {
+        isActive: true,
+        deletedAt: null,
+      },
+      select: {
+        id: true,
+        name: true,
+        databaseUrl: true,
+      },
+    });
+
+    this.logger.log(`Found ${tenants.length} active tenants to update`);
+
+    const results: Array<{
+      tenantId: string;
+      tenantName: string;
+      success: boolean;
+      message: string;
+    }> = [];
+
+    let successful = 0;
+    let failed = 0;
+
+    // Update each tenant's schema
+    for (const tenant of tenants) {
+      try {
+        // Decrypt database URL
+        let connectionString: string;
+        try {
+          connectionString = this.encryptionService.decrypt(tenant.databaseUrl);
+        } catch (error: any) {
+          this.logger.error(`Failed to decrypt database URL for tenant ${tenant.name}: ${error.message}`);
+          results.push({
+            tenantId: tenant.id,
+            tenantName: tenant.name,
+            success: false,
+            message: `Failed to decrypt database connection string: ${error.message}`,
+          });
+          failed++;
+          continue;
+        }
+
+        // Update schema
+        const result = await this.tenantMigrationService.updateTenantSchema(connectionString);
+
+        if (result.success) {
+          successful++;
+          this.logger.log(`✅ Schema updated for tenant: ${tenant.name}`);
+        } else {
+          failed++;
+          this.logger.error(`❌ Schema update failed for tenant: ${tenant.name} - ${result.message}`);
+        }
+
+        results.push({
+          tenantId: tenant.id,
+          tenantName: tenant.name,
+          success: result.success,
+          message: result.message,
+        });
+      } catch (error: any) {
+        failed++;
+        this.logger.error(`❌ Error updating schema for tenant ${tenant.name}: ${error.message}`);
+        results.push({
+          tenantId: tenant.id,
+          tenantName: tenant.name,
+          success: false,
+          message: `Error: ${error.message}`,
+        });
+      }
+    }
+
+    this.logger.log(`Bulk schema update completed: ${successful} successful, ${failed} failed out of ${tenants.length} total`);
+
+    return {
+      total: tenants.length,
+      successful,
+      failed,
+      results,
+    };
   }
 }
 

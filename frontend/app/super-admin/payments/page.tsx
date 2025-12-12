@@ -79,15 +79,15 @@ export default function PaymentsPage() {
     <div className="space-y-6">
       <div className="flex items-center justify-between">
         <div>
-          <h1 className="text-3xl font-bold gradient-text">Payments</h1>
-          <p className="text-gray-400 mt-2">Track and manage all payments</p>
+          <h1 className="text-3xl font-bold text-gray-900">Payments</h1>
+          <p className="text-gray-600 mt-2">Track and manage all payments</p>
         </div>
         <Button
           onClick={() => {
             resetForm()
             setShowAddDialog(true)
           }}
-          className="bg-gradient-to-r from-green-500 to-blue-500 hover:from-green-600 hover:to-blue-600"
+          className="bg-gradient-to-r from-green-600 to-blue-600 hover:from-green-700 hover:to-blue-700 text-white"
         >
           <Plus className="h-4 w-4 mr-2" />
           Add Payment
@@ -96,55 +96,55 @@ export default function PaymentsPage() {
 
       {/* Stats Cards */}
       <div className="grid grid-cols-1 md:grid-cols-4 gap-4">
-        <Card className="glass-card">
+        <Card className="factory-light-card">
           <CardHeader className="flex flex-row items-center justify-between pb-2">
-            <CardTitle className="text-sm font-medium text-gray-400">Total Revenue</CardTitle>
-            <DollarSign className="h-4 w-4 text-green-400" />
+            <CardTitle className="text-sm font-medium text-gray-600">Total Revenue</CardTitle>
+            <DollarSign className="h-4 w-4 text-green-600" />
           </CardHeader>
           <CardContent>
-            <div className="text-2xl font-bold text-green-400">
+            <div className="text-2xl font-bold text-green-600">
               Rs. {stats?.totalAmount?.toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 }) || '0.00'}
             </div>
           </CardContent>
         </Card>
-        <Card className="glass-card">
+        <Card className="factory-light-card">
           <CardHeader className="flex flex-row items-center justify-between pb-2">
-            <CardTitle className="text-sm font-medium text-gray-400">Total Payments</CardTitle>
-            <CreditCard className="h-4 w-4 text-blue-400" />
+            <CardTitle className="text-sm font-medium text-gray-600">Total Payments</CardTitle>
+            <CreditCard className="h-4 w-4 text-blue-600" />
           </CardHeader>
           <CardContent>
-            <div className="text-2xl font-bold text-blue-400">{stats?.totalPayments || 0}</div>
+            <div className="text-2xl font-bold text-blue-600">{stats?.totalPayments || 0}</div>
           </CardContent>
         </Card>
-        <Card className="glass-card">
+        <Card className="factory-light-card">
           <CardHeader className="flex flex-row items-center justify-between pb-2">
-            <CardTitle className="text-sm font-medium text-gray-400">Completed</CardTitle>
-            <TrendingUp className="h-4 w-4 text-green-400" />
+            <CardTitle className="text-sm font-medium text-gray-600">Completed</CardTitle>
+            <TrendingUp className="h-4 w-4 text-green-600" />
           </CardHeader>
           <CardContent>
-            <div className="text-2xl font-bold text-green-400">
+            <div className="text-2xl font-bold text-green-600">
               {stats?.byStatus?.find((s: any) => s.status === 'COMPLETED')?.count || 0}
             </div>
           </CardContent>
         </Card>
-        <Card className="glass-card">
+        <Card className="factory-light-card">
           <CardHeader className="flex flex-row items-center justify-between pb-2">
-            <CardTitle className="text-sm font-medium text-gray-400">Pending</CardTitle>
-            <Calendar className="h-4 w-4 text-orange-400" />
+            <CardTitle className="text-sm font-medium text-gray-600">Pending</CardTitle>
+            <Calendar className="h-4 w-4 text-orange-600" />
           </CardHeader>
           <CardContent>
-            <div className="text-2xl font-bold text-orange-400">
+            <div className="text-2xl font-bold text-orange-600">
               {stats?.byStatus?.find((s: any) => s.status === 'PENDING')?.count || 0}
             </div>
           </CardContent>
         </Card>
       </div>
 
-      <Card className="glass-card">
+      <Card className="factory-light-card">
         <CardContent className="pt-6">
           <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
             <Select value={statusFilter} onValueChange={setStatusFilter}>
-              <SelectTrigger className="bg-white/5 border-white/10">
+              <SelectTrigger className="factory-input">
                 <SelectValue placeholder="Status" />
               </SelectTrigger>
               <SelectContent>
@@ -156,7 +156,7 @@ export default function PaymentsPage() {
               </SelectContent>
             </Select>
             <Select value={paymentMethodFilter} onValueChange={setPaymentMethodFilter}>
-              <SelectTrigger className="bg-white/5 border-white/10">
+              <SelectTrigger className="factory-input">
                 <SelectValue placeholder="Payment Method" />
               </SelectTrigger>
               <SelectContent>
@@ -168,65 +168,65 @@ export default function PaymentsPage() {
                 <SelectItem value="PAYPAL">PayPal</SelectItem>
               </SelectContent>
             </Select>
-            <div className="text-sm text-gray-400 flex items-center">
+            <div className="text-sm text-gray-600 flex items-center">
               Total: {data?.meta?.total || 0} payments
             </div>
           </div>
         </CardContent>
       </Card>
 
-      <Card className="glass-card">
+      <Card className="factory-light-card">
         <CardHeader>
-          <CardTitle>Payment History</CardTitle>
+          <CardTitle className="text-gray-900">Payment History</CardTitle>
         </CardHeader>
         <CardContent>
           {isLoading ? (
-            <div className="text-center py-8 text-gray-400">Loading...</div>
+            <div className="text-center py-8 text-gray-600">Loading...</div>
           ) : payments.length === 0 ? (
-            <div className="text-center py-8 text-gray-400">No payments found</div>
+            <div className="text-center py-8 text-gray-600">No payments found</div>
           ) : (
             <>
               <div className="overflow-x-auto">
                 <Table>
                   <TableHeader>
-                    <TableRow className="border-white/10">
-                      <TableHead>Tenant</TableHead>
-                      <TableHead>Amount</TableHead>
-                      <TableHead>Method</TableHead>
-                      <TableHead>Date</TableHead>
-                      <TableHead>Status</TableHead>
-                      <TableHead className="text-right">Actions</TableHead>
+                    <TableRow className="border-gray-200">
+                      <TableHead className="text-gray-700">Tenant</TableHead>
+                      <TableHead className="text-gray-700">Amount</TableHead>
+                      <TableHead className="text-gray-700">Method</TableHead>
+                      <TableHead className="text-gray-700">Date</TableHead>
+                      <TableHead className="text-gray-700">Status</TableHead>
+                      <TableHead className="text-right text-gray-700">Actions</TableHead>
                     </TableRow>
                   </TableHeader>
                   <TableBody>
                     {payments.map((payment: Payment) => (
-                      <TableRow key={payment.id} className="border-white/10">
+                      <TableRow key={payment.id} className="border-gray-200 hover:bg-gray-50">
                         <TableCell>
-                          <div className="font-medium text-white">
+                          <div className="font-medium text-gray-900">
                             {payment.subscription?.tenant?.name || 'N/A'}
                           </div>
                         </TableCell>
                         <TableCell>
-                          <div className="font-medium text-white">
+                          <div className="font-medium text-gray-900">
                             Rs. {Number(payment.amount).toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}
                           </div>
                         </TableCell>
                         <TableCell>
                           <Badge>{payment.paymentMethod}</Badge>
                         </TableCell>
-                        <TableCell className="text-gray-400 text-sm">
+                        <TableCell className="text-gray-600 text-sm">
                           {format(new Date(payment.paymentDate), 'MMM dd, yyyy')}
                         </TableCell>
                         <TableCell>
                           <Badge
                             className={
                               payment.status === 'COMPLETED'
-                                ? 'bg-green-500/20 text-green-400'
+                                ? 'bg-green-100 text-green-700 border-green-200'
                                 : payment.status === 'PENDING'
-                                ? 'bg-orange-500/20 text-orange-400'
+                                ? 'bg-orange-100 text-orange-700 border-orange-200'
                                 : payment.status === 'FAILED'
-                                ? 'bg-red-500/20 text-red-400'
-                                : 'bg-gray-500/20 text-gray-400'
+                                ? 'bg-red-100 text-red-700 border-red-200'
+                                : 'bg-gray-100 text-gray-700 border-gray-200'
                             }
                           >
                             {payment.status}
@@ -239,7 +239,7 @@ export default function PaymentsPage() {
                               size="sm"
                               onClick={() => deletePayment.mutate(payment.id)}
                             >
-                              <Trash2 className="h-4 w-4 text-red-400" />
+                              <Trash2 className="h-4 w-4 text-red-600" />
                             </Button>
                           )}
                         </TableCell>
@@ -258,7 +258,7 @@ export default function PaymentsPage() {
                   >
                     Previous
                   </Button>
-                  <span className="text-sm text-gray-400">
+                  <span className="text-sm text-gray-600">
                     Page {currentPage} of {totalPages}
                   </span>
                   <Button
@@ -285,7 +285,7 @@ export default function PaymentsPage() {
             <div>
               <Label>Subscription *</Label>
               <Select value={formData.subscriptionId} onValueChange={(value) => setFormData({ ...formData, subscriptionId: value })}>
-                <SelectTrigger className="bg-white/5 border-white/10">
+                <SelectTrigger className="factory-input">
                   <SelectValue placeholder="Select subscription" />
                 </SelectTrigger>
                 <SelectContent>
@@ -305,13 +305,13 @@ export default function PaymentsPage() {
                   step="0.01"
                   value={formData.amount}
                   onChange={(e) => setFormData({ ...formData, amount: e.target.value })}
-                  className="bg-white/5 border-white/10"
+                  className="factory-input"
                 />
               </div>
               <div>
                 <Label>Payment Method *</Label>
                 <Select value={formData.paymentMethod} onValueChange={(value: any) => setFormData({ ...formData, paymentMethod: value })}>
-                  <SelectTrigger className="bg-white/5 border-white/10">
+                  <SelectTrigger className="factory-input">
                     <SelectValue />
                   </SelectTrigger>
                   <SelectContent>
@@ -332,7 +332,7 @@ export default function PaymentsPage() {
                   type="datetime-local"
                   value={formData.paymentDate}
                   onChange={(e) => setFormData({ ...formData, paymentDate: e.target.value })}
-                  className="bg-white/5 border-white/10"
+                  className="factory-input"
                 />
               </div>
               <div>
@@ -340,7 +340,7 @@ export default function PaymentsPage() {
                 <Input
                   value={formData.referenceNumber}
                   onChange={(e) => setFormData({ ...formData, referenceNumber: e.target.value })}
-                  className="bg-white/5 border-white/10"
+                  className="factory-input"
                   placeholder="Optional"
                 />
               </div>
@@ -353,7 +353,7 @@ export default function PaymentsPage() {
             <Button
               onClick={handleCreate}
               disabled={createPayment.isPending}
-              className="bg-gradient-to-r from-green-500 to-blue-500 hover:from-green-600 hover:to-blue-600"
+              className="bg-gradient-to-r from-green-600 to-blue-600 hover:from-green-700 hover:to-blue-700 text-white"
             >
               {createPayment.isPending ? 'Creating...' : 'Create Payment'}
             </Button>

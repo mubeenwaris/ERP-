@@ -15,13 +15,40 @@
 
 ## 🎯 Overview
 
-This document contains the complete implementation structure for the Factory Management System, including:
-- Backend module structure (NestJS)
-- Frontend page structure (Next.js)
-- Service implementations
-- Controller endpoints
-- Component architecture
-- API specifications
+This document contains the complete implementation structure for converting the existing **Retailer Inventory Management System** into a **Factory Management System**.
+
+### Conversion Strategy
+
+This is a **complete transformation** approach where existing retailer features are being converted to factory management features:
+
+**Backend Transformations:**
+- `pos/` → `production-orders/` (Sales → Production Orders)
+- `purchases/` → `receiving/` (Purchases → Material Receiving)
+- `stock-balances/` → `warehouse-stock/` (Stock → Warehouse Stock)
+- `locations/` → Extended with `warehouses/` and `plants/` (Locations → Warehouses/Plants)
+- `customers/` → `suppliers/` or remove (Customers → Suppliers)
+
+**Frontend Transformations:**
+- `/dashboard/pos` → `/dashboard/production-orders`
+- `/dashboard/purchases` → `/dashboard/receiving`
+- `/dashboard/stock` → `/dashboard/warehouse-stock`
+- `/dashboard/locations` → `/dashboard/warehouses` and `/dashboard/plants`
+- `/dashboard/customers` → `/dashboard/suppliers` or remove
+
+**Current Implementation Status:**
+- ✅ **Warehouses Module**: Complete (backend + frontend)
+- ✅ **Zones Module**: Complete (backend + frontend)
+- ✅ **Navigation**: Converted to factory management
+- ✅ **Dashboard**: Converted to factory dashboard
+- ⏳ **Remaining Modules**: To be implemented/transformed in subsequent phases
+
+This document includes:
+- Backend module structure (NestJS) - existing and new modules
+- Frontend page structure (Next.js) - converted pages
+- Service implementations - transformed services
+- Controller endpoints - updated APIs
+- Component architecture - factory-specific components
+- API specifications - factory management APIs
 
 ---
 
@@ -29,24 +56,28 @@ This document contains the complete implementation structure for the Factory Man
 
 ### Module Organization
 
+**Current Implementation Status:**
+- ✅ = Complete
+- ⏳ = In Progress
+- 📋 = Planned
+
 ```
 backend/src/
-├── warehouses/
+├── warehouses/ ✅ COMPLETE
 │   ├── warehouses.module.ts
 │   ├── warehouses.controller.ts
 │   ├── warehouses.service.ts
 │   ├── zones/
 │   │   ├── zones.controller.ts
+│   │   ├── zones-direct.controller.ts ✅
 │   │   └── zones.service.ts
-│   ├── capacity/
-│   │   ├── capacity.controller.ts
-│   │   └── capacity.service.ts
 │   └── dto/
 │       ├── create-warehouse.dto.ts
 │       ├── update-warehouse.dto.ts
 │       ├── warehouse-filters.dto.ts
-│       └── capacity-alert.dto.ts
-├── plants/
+│       ├── update-capacity.dto.ts
+│       └── assign-manager.dto.ts
+├── plants/ 📋 PLANNED (Phase 2)
 │   ├── plants.module.ts
 │   ├── plants.controller.ts
 │   ├── plants.service.ts
@@ -54,7 +85,7 @@ backend/src/
 │       ├── create-plant.dto.ts
 │       ├── update-plant.dto.ts
 │       └── plant-filters.dto.ts
-├── batches/
+├── batches/ 📋 PLANNED (Phase 3)
 │   ├── batches.module.ts
 │   ├── batches.controller.ts
 │   ├── batches.service.ts
@@ -62,7 +93,7 @@ backend/src/
 │       ├── create-batch.dto.ts
 │       ├── update-batch.dto.ts
 │       └── batch-filters.dto.ts
-├── material-requests/
+├── material-requests/ 📋 PLANNED (Phase 2)
 │   ├── material-requests.module.ts
 │   ├── material-requests.controller.ts
 │   ├── material-requests.service.ts
@@ -71,7 +102,7 @@ backend/src/
 │       ├── update-material-request.dto.ts
 │       ├── approve-material-request.dto.ts
 │       └── material-request-filters.dto.ts
-├── material-transfers/
+├── material-transfers/ 📋 PLANNED (Phase 2)
 │   ├── material-transfers.module.ts
 │   ├── material-transfers.controller.ts
 │   ├── material-transfers.service.ts
@@ -79,22 +110,22 @@ backend/src/
 │       ├── create-material-transfer.dto.ts
 │       ├── receive-material-transfer.dto.ts
 │       └── transfer-filters.dto.ts
-├── receiving/
-│   ├── receiving.module.ts
+├── receiving/ 📋 PLANNED (Phase 3)
+│   ├── receiving.module.ts (Transform from purchases/)
 │   ├── receiving.controller.ts
 │   ├── receiving.service.ts
 │   └── dto/
 │       ├── create-receiving.dto.ts
 │       ├── quality-check.dto.ts
 │       └── receiving-filters.dto.ts
-├── production-lines/
+├── production-lines/ 📋 PLANNED (Phase 4)
 │   ├── production-lines.module.ts
 │   ├── production-lines.controller.ts
 │   ├── production-lines.service.ts
 │   └── dto/
 │       ├── create-production-line.dto.ts
 │       └── update-production-line.dto.ts
-├── machines/
+├── machines/ 📋 PLANNED (Phase 4)
 │   ├── machines.module.ts
 │   ├── machines.controller.ts
 │   ├── machines.service.ts
@@ -104,14 +135,14 @@ backend/src/
 │   └── dto/
 │       ├── create-machine.dto.ts
 │       └── schedule-maintenance.dto.ts
-├── shifts/
+├── shifts/ 📋 PLANNED (Phase 4)
 │   ├── shifts.module.ts
 │   ├── shifts.controller.ts
 │   ├── shifts.service.ts
 │   └── dto/
 │       ├── create-shift.dto.ts
 │       └── update-shift.dto.ts
-├── bom/
+├── bom/ 📋 PLANNED (Phase 4)
 │   ├── bom.module.ts
 │   ├── bom.controller.ts
 │   ├── bom.service.ts
@@ -119,7 +150,7 @@ backend/src/
 │       ├── create-bom.dto.ts
 │       ├── create-bom-item.dto.ts
 │       └── bom-filters.dto.ts
-├── work-orders/
+├── work-orders/ 📋 PLANNED (Phase 4)
 │   ├── work-orders.module.ts
 │   ├── work-orders.controller.ts
 │   ├── work-orders.service.ts
@@ -127,8 +158,8 @@ backend/src/
 │       ├── create-work-order.dto.ts
 │       ├── schedule-work-order.dto.ts
 │       └── work-order-filters.dto.ts
-├── production-orders/
-│   ├── production-orders.module.ts
+├── production-orders/ 📋 PLANNED (Phase 5)
+│   ├── production-orders.module.ts (Transform from pos/)
 │   ├── production-orders.controller.ts
 │   ├── production-orders.service.ts
 │   ├── material-issue.service.ts
@@ -137,31 +168,42 @@ backend/src/
 │       ├── start-production.dto.ts
 │       ├── complete-production.dto.ts
 │       └── issue-material.dto.ts
-├── quality-control/
+├── quality-control/ 📋 PLANNED (Phase 6)
 │   ├── quality-control.module.ts
 │   ├── quality-control.controller.ts
 │   ├── quality-control.service.ts
 │   └── dto/
 │       ├── create-inspection.dto.ts
 │       └── quality-filters.dto.ts
-├── waste/
+├── waste/ 📋 PLANNED (Phase 6)
 │   ├── waste.module.ts
 │   ├── waste.controller.ts
 │   ├── waste.service.ts
 │   └── dto/
 │       ├── create-waste-record.dto.ts
 │       └── waste-filters.dto.ts
-├── production-costing/
+├── production-costing/ 📋 PLANNED (Phase 7)
 │   ├── production-costing.module.ts
 │   ├── production-costing.controller.ts
 │   ├── production-costing.service.ts
 │   └── dto/
 │       ├── calculate-cost.dto.ts
 │       └── cost-analysis.dto.ts
-└── production-reports/
+└── production-reports/ 📋 PLANNED (Phase 7)
     ├── production-reports.module.ts
     ├── production-reports.controller.ts
     └── production-reports.service.ts
+
+**Existing Modules (To be transformed or kept):**
+├── locations/ ✅ (Extended with warehouse/plant relations)
+├── stock-balances/ 📋 (To be extended for warehouse stock)
+├── stock-transactions/ ✅ (Keep for factory operations)
+├── purchases/ 📋 (Transform to receiving/ in Phase 3)
+├── pos/ 📋 (Transform to production-orders/ in Phase 5)
+├── customers/ 📋 (Transform to suppliers/ or remove)
+├── suppliers/ ✅ (Keep as-is)
+├── products/ ✅ (Keep as-is)
+└── users/ ✅ (Keep as-is)
 ```
 
 ---

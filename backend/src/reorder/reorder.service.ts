@@ -33,7 +33,6 @@ export class ReorderService {
           select: {
             id: true,
             name: true,
-            type: true,
           },
         },
       },
@@ -77,7 +76,6 @@ export class ReorderService {
               select: {
                 id: true,
                 name: true,
-                type: true,
               },
             },
           },

@@ -23,8 +23,5 @@ export class LocationsQueryDto {
   @IsString()
   search?: string;
 
-  @ApiProperty({ required: false, description: 'Filter by type' })
-  @IsOptional()
-  @IsString()
-  type?: string;
+  // Type field removed: locations are now purely geographic references without a WAREHOUSE/STORE type
 }

@@ -37,7 +37,6 @@ export class LocationsService {
     tenantClient: PrismaClient,
     paginationDto: PaginationDto,
     search?: string,
-    type?: string
   ) {
     const prisma = this.getPrisma(tenantClient);
     const { page = 1, limit = 10 } = paginationDto;
@@ -52,10 +51,6 @@ export class LocationsService {
       ];
     }
     
-    if (type) {
-      where.type = type;
-    }
-
     const [locations, total] = await Promise.all([
       prisma.location.findMany({
         where,
@@ -78,7 +73,6 @@ export class LocationsService {
       select: {
         id: true,
         name: true,
-        type: true,
         address: true,
         createdAt: true,
         updatedAt: true
@@ -148,10 +142,6 @@ export class LocationsService {
     });
 
     return { message: 'Location deleted successfully' };
-  }
-
-  async getTypes() {
-    return ['WAREHOUSE', 'STORE'];
   }
 
   async bulkDelete(tenantClient: PrismaClient, ids: string[]) {

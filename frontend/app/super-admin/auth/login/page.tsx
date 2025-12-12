@@ -34,8 +34,15 @@ export default function SuperAdminLoginPage() {
         // Store token in localStorage
         localStorage.setItem('superAdminToken', response.data.access_token)
         localStorage.setItem('superAdminUser', JSON.stringify(response.data.user))
+        
+        // Ensure localStorage is written before navigation
+        // Use a small delay to ensure state is persisted
+        await new Promise(resolve => setTimeout(resolve, 50))
+        
         toast.success('Login successful!')
-        router.push('/super-admin/dashboard')
+        
+        // Use replace to avoid adding to history
+        router.replace('/super-admin/dashboard')
       }
     } catch (error: any) {
       const errorMessage = error.response?.data?.message || 'Invalid email or password'
@@ -47,40 +54,35 @@ export default function SuperAdminLoginPage() {
   }
 
   return (
-    <div className="min-h-screen flex relative bg-gradient-to-br from-gray-900 via-gray-800 to-black">
-      {/* Background Video */}
-      <div className="absolute inset-0 z-0 overflow-hidden">
-        <div className="absolute inset-0 bg-gradient-to-br from-green-900/20 via-blue-900/20 to-purple-900/20"></div>
-      </div>
-
+    <div className="min-h-screen flex relative bg-gray-50">
       {/* Content */}
       <div className="relative z-10 flex-1 flex items-center justify-center p-4">
         <div className="w-full max-w-md">
-          <div className="glass-card p-8 space-y-6">
+          <div className="factory-light-card p-8 space-y-6 shadow-lg">
             {/* Logo and Title */}
             <div className="text-center space-y-4">
               <div className="flex justify-center">
-                <div className="p-3 bg-gradient-to-br from-green-500 to-blue-500 rounded-xl">
+                <div className="p-3 bg-gradient-to-br from-blue-600 to-green-600 rounded-xl">
                   <Shield className="h-8 w-8 text-white" />
                 </div>
               </div>
               <div>
-                <h1 className="text-3xl font-bold gradient-text">Super Admin</h1>
-                <p className="text-gray-400 mt-2">Access the admin control panel</p>
+                <h1 className="text-3xl font-bold text-gray-900">Super Admin</h1>
+                <p className="text-gray-600 mt-2">Access the admin control panel</p>
               </div>
             </div>
 
             {/* Error Alert */}
             {error && (
-              <Alert className="bg-red-500/10 border-red-500/50">
-                <AlertDescription className="text-red-400">{error}</AlertDescription>
+              <Alert className="bg-red-50 border-red-200">
+                <AlertDescription className="text-red-900">{error}</AlertDescription>
               </Alert>
             )}
 
             {/* Login Form */}
             <form onSubmit={handleSubmit} className="space-y-4">
               <div className="space-y-2">
-                <Label htmlFor="email">Email</Label>
+                <Label htmlFor="email" className="text-gray-700">Email</Label>
                 <Input
                   id="email"
                   type="email"
@@ -89,12 +91,12 @@ export default function SuperAdminLoginPage() {
                   onChange={(e) => setEmail(e.target.value)}
                   required
                   disabled={isLoading}
-                  className="bg-white/5 border-white/10"
+                  className="factory-input"
                 />
               </div>
 
               <div className="space-y-2">
-                <Label htmlFor="password">Password</Label>
+                <Label htmlFor="password" className="text-gray-700">Password</Label>
                 <div className="relative">
                   <Input
                     id="password"
@@ -104,12 +106,12 @@ export default function SuperAdminLoginPage() {
                     onChange={(e) => setPassword(e.target.value)}
                     required
                     disabled={isLoading}
-                    className="bg-white/5 border-white/10 pr-10"
+                    className="factory-input pr-10"
                   />
                   <button
                     type="button"
                     onClick={() => setShowPassword(!showPassword)}
-                    className="absolute right-3 top-1/2 -translate-y-1/2 text-gray-400 hover:text-white transition-colors"
+                    className="absolute right-3 top-1/2 -translate-y-1/2 text-gray-500 hover:text-gray-900 transition-colors"
                   >
                     {showPassword ? <EyeOff className="h-4 w-4" /> : <Eye className="h-4 w-4" />}
                   </button>
@@ -119,7 +121,7 @@ export default function SuperAdminLoginPage() {
               <Button
                 type="submit"
                 disabled={isLoading}
-                className="w-full bg-gradient-to-r from-green-500 to-blue-500 hover:from-green-600 hover:to-blue-600"
+                className="w-full bg-gradient-to-r from-green-600 to-blue-600 hover:from-green-700 hover:to-blue-700 text-white"
               >
                 {isLoading ? (
                   <span className="flex items-center">

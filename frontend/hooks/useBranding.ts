@@ -13,7 +13,7 @@ export interface BrandingResponse {
 
 const defaultBranding: BrandingResponse = {
   name: 'Malind Tech',
-  logoUrl: '/images/Marketing-malindtech (1).png',
+  logoUrl: '/images/logo.png',
   logoId: null,
   updatedAt: null,
 }
@@ -77,11 +77,28 @@ export function useBranding() {
   return useQuery({
     queryKey: BRANDING_QUERY_KEY,
     queryFn: async (): Promise<BrandingResponse> => {
-      const response = await apiClient.get<BrandingResponse>('/auth/branding')
-      return enhanceBranding(response.data)
+      // TEMPORARY: Check for auth bypass - return default branding without API call
+      if (typeof window !== 'undefined' && localStorage.getItem('authBypass') === 'true') {
+        return defaultBranding
+      }
+      
+      try {
+        const response = await apiClient.get<BrandingResponse>('/auth/branding')
+        return enhanceBranding(response.data)
+      } catch (error: any) {
+        // If backend is unavailable, return default branding
+        // Only log warning if bypass is not enabled (to avoid console spam)
+        const authBypass = typeof window !== 'undefined' && localStorage.getItem('authBypass') === 'true'
+        if (!authBypass) {
+          console.warn('Branding API unavailable, using default branding:', error?.message || 'Connection refused')
+        }
+        return defaultBranding
+      }
     },
     staleTime: 0,
     placeholderData: () => defaultBranding,
+    retry: false, // Don't retry if backend is down
+    refetchOnWindowFocus: false, // Don't refetch on window focus
   })
 }
 

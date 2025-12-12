@@ -182,5 +182,22 @@ export class TenantsController {
   permanentRemove(@Param('id') id: string) {
     return this.tenantsService.permanentDelete(id);
   }
+
+  @Post(':id/update-schema')
+  @ApiOperation({ summary: 'Update tenant database schema to latest version' })
+  @ApiParam({ name: 'id', description: 'Tenant identifier (UUID or short code)' })
+  @ApiResponse({ status: 200, description: 'Schema updated successfully' })
+  @ApiResponse({ status: 404, description: 'Tenant not found' })
+  @ApiResponse({ status: 400, description: 'Bad request or update failed' })
+  updateSchema(@Param('id') id: string) {
+    return this.tenantsService.updateTenantSchema(id);
+  }
+
+  @Post('update-schema/all')
+  @ApiOperation({ summary: 'Update database schema for all active tenants' })
+  @ApiResponse({ status: 200, description: 'Bulk schema update completed' })
+  updateAllSchemas() {
+    return this.tenantsService.updateAllTenantsSchema();
+  }
 }
 

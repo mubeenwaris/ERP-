@@ -214,16 +214,16 @@ export default function SuperAdminDashboardPage() {
     <div className="space-y-6">
       {/* Header */}
       <div>
-        <h1 className="text-3xl font-bold gradient-text">Dashboard</h1>
-        <p className="text-gray-400 mt-2">Overview of your multi-tenant system</p>
+        <h1 className="text-3xl font-bold text-gray-900">Dashboard</h1>
+        <p className="text-gray-600 mt-2">Overview of your multi-tenant system</p>
       </div>
 
       {/* Stats Grid */}
-      <div className="dashboard-grid">
+      <div className="factory-dashboard-grid">
         {stats.map((stat) => (
-          <Card key={stat.name} className={`stat-card ${stat.bgColor} ${stat.borderColor} border`}>
+          <Card key={stat.name} className="factory-stat-card">
             <CardHeader className="flex flex-row items-center justify-between space-y-0 pb-2">
-              <CardTitle className="text-sm font-medium text-gray-400">{stat.name}</CardTitle>
+              <CardTitle className="text-sm font-medium text-gray-600">{stat.name}</CardTitle>
               <stat.icon className={`h-5 w-5 ${stat.color}`} />
             </CardHeader>
             <CardContent>
@@ -242,15 +242,15 @@ export default function SuperAdminDashboardPage() {
       {/* Charts Grid */}
       <div className="grid grid-cols-1 lg:grid-cols-2 gap-6">
         {/* Monthly Revenue Chart */}
-        <Card className="glass-card">
+        <Card className="factory-light-card">
           <CardHeader>
-            <CardTitle>Monthly Revenue</CardTitle>
-            <CardDescription>Revenue over the last 6 months</CardDescription>
+            <CardTitle className="text-gray-900">Monthly Revenue</CardTitle>
+            <CardDescription className="text-gray-600">Revenue over the last 6 months</CardDescription>
           </CardHeader>
           <CardContent>
             {isLoading ? (
               <div className="h-64 flex items-center justify-center">
-                <span className="animate-pulse text-gray-400">Loading chart...</span>
+                <span className="animate-pulse text-gray-600">Loading chart...</span>
               </div>
             ) : (
               <Line
@@ -267,18 +267,18 @@ export default function SuperAdminDashboardPage() {
                     y: {
                       beginAtZero: true,
                       ticks: {
-                        color: '#9CA3AF',
+                        color: '#6B7280',
                       },
                       grid: {
-                        color: 'rgba(255, 255, 255, 0.1)',
+                        color: '#E5E7EB',
                       },
                     },
                     x: {
                       ticks: {
-                        color: '#9CA3AF',
+                        color: '#6B7280',
                       },
                       grid: {
-                        color: 'rgba(255, 255, 255, 0.1)',
+                        color: '#E5E7EB',
                       },
                     },
                   },
@@ -290,15 +290,15 @@ export default function SuperAdminDashboardPage() {
         </Card>
 
         {/* Subscription Types Chart */}
-        <Card className="glass-card">
+        <Card className="factory-light-card">
           <CardHeader>
-            <CardTitle>Subscription Types</CardTitle>
-            <CardDescription>Distribution of subscription types</CardDescription>
+            <CardTitle className="text-gray-900">Subscription Types</CardTitle>
+            <CardDescription className="text-gray-600">Distribution of subscription types</CardDescription>
           </CardHeader>
           <CardContent>
             {isLoading ? (
               <div className="h-64 flex items-center justify-center">
-                <span className="animate-pulse text-gray-400">Loading chart...</span>
+                <span className="animate-pulse text-gray-600">Loading chart...</span>
               </div>
             ) : (
               <Doughnut
@@ -310,7 +310,7 @@ export default function SuperAdminDashboardPage() {
                     legend: {
                       position: 'bottom',
                       labels: {
-                        color: '#9CA3AF',
+                        color: '#6B7280',
                       },
                     },
                   },
@@ -322,15 +322,15 @@ export default function SuperAdminDashboardPage() {
         </Card>
 
         {/* Payment Methods Chart */}
-        <Card className="glass-card lg:col-span-2">
+        <Card className="factory-light-card lg:col-span-2">
           <CardHeader>
-            <CardTitle>Revenue by Payment Method</CardTitle>
-            <CardDescription>Total revenue breakdown by payment method</CardDescription>
+            <CardTitle className="text-gray-900">Revenue by Payment Method</CardTitle>
+            <CardDescription className="text-gray-600">Total revenue breakdown by payment method</CardDescription>
           </CardHeader>
           <CardContent>
             {isLoading ? (
               <div className="h-64 flex items-center justify-center">
-                <span className="animate-pulse text-gray-400">Loading chart...</span>
+                <span className="animate-pulse text-gray-600">Loading chart...</span>
               </div>
             ) : (
               <Bar
@@ -347,18 +347,18 @@ export default function SuperAdminDashboardPage() {
                     y: {
                       beginAtZero: true,
                       ticks: {
-                        color: '#9CA3AF',
+                        color: '#6B7280',
                       },
                       grid: {
-                        color: 'rgba(255, 255, 255, 0.1)',
+                        color: '#E5E7EB',
                       },
                     },
                     x: {
                       ticks: {
-                        color: '#9CA3AF',
+                        color: '#6B7280',
                       },
                       grid: {
-                        color: 'rgba(255, 255, 255, 0.1)',
+                        color: '#E5E7EB',
                       },
                     },
                   },
@@ -373,35 +373,35 @@ export default function SuperAdminDashboardPage() {
       {/* Recent Activity */}
       <div className="grid grid-cols-1 lg:grid-cols-2 gap-6">
         {/* Recent Tenants */}
-        <Card className="glass-card">
+        <Card className="factory-light-card">
           <CardHeader>
-            <CardTitle>Recent Tenants</CardTitle>
-            <CardDescription>Latest tenant registrations</CardDescription>
+            <CardTitle className="text-gray-900">Recent Tenants</CardTitle>
+            <CardDescription className="text-gray-600">Latest tenant registrations</CardDescription>
           </CardHeader>
           <CardContent>
             {isLoading ? (
-              <div className="text-center py-8 text-gray-400">Loading...</div>
+              <div className="text-center py-8 text-gray-600">Loading...</div>
             ) : tenants.length === 0 ? (
-              <div className="text-center py-8 text-gray-400">No tenants yet</div>
+              <div className="text-center py-8 text-gray-600">No tenants yet</div>
             ) : (
               <div className="space-y-4">
                 {tenants.slice(0, 5).map((tenant: any) => (
-                  <div key={tenant.id} className="flex items-center justify-between p-3 rounded-lg bg-white/5">
+                  <div key={tenant.id} className="flex items-center justify-between p-3 rounded-lg bg-gray-50 border border-gray-200">
                     <div>
-                      <p className="font-medium text-white">{tenant.name}</p>
-                      <p className="text-sm text-gray-400">{tenant.email}</p>
+                      <p className="font-medium text-gray-900">{tenant.name}</p>
+                      <p className="text-sm text-gray-600">{tenant.email}</p>
                     </div>
                     <div className="text-right">
-                      <p className="text-sm text-gray-400">
+                      <p className="text-sm text-gray-600">
                         {format(new Date(tenant.createdAt), 'MMM dd, yyyy')}
                       </p>
                       <span
                         className={`inline-block mt-1 px-2 py-0.5 rounded text-xs ${
                           tenant.isActive && !tenant.isSuspended
-                            ? 'bg-green-500/20 text-green-400'
+                            ? 'bg-green-100 text-green-700 border border-green-200'
                             : tenant.isSuspended
-                            ? 'bg-red-500/20 text-red-400'
-                            : 'bg-gray-500/20 text-gray-400'
+                            ? 'bg-red-100 text-red-700 border border-red-200'
+                            : 'bg-gray-100 text-gray-700 border border-gray-200'
                         }`}
                       >
                         {tenant.isSuspended ? 'Suspended' : tenant.isActive ? 'Active' : 'Inactive'}
@@ -415,34 +415,34 @@ export default function SuperAdminDashboardPage() {
         </Card>
 
         {/* Recent Payments */}
-        <Card className="glass-card">
+        <Card className="factory-light-card">
           <CardHeader>
-            <CardTitle>Recent Payments</CardTitle>
-            <CardDescription>Latest payment transactions</CardDescription>
+            <CardTitle className="text-gray-900">Recent Payments</CardTitle>
+            <CardDescription className="text-gray-600">Latest payment transactions</CardDescription>
           </CardHeader>
           <CardContent>
             {isLoading ? (
-              <div className="text-center py-8 text-gray-400">Loading...</div>
+              <div className="text-center py-8 text-gray-600">Loading...</div>
             ) : payments.length === 0 ? (
-              <div className="text-center py-8 text-gray-400">No payments yet</div>
+              <div className="text-center py-8 text-gray-600">No payments yet</div>
             ) : (
               <div className="space-y-4">
                 {payments
                   .filter((p: any) => p.status === 'COMPLETED')
                   .slice(0, 5)
                   .map((payment: any) => (
-                    <div key={payment.id} className="flex items-center justify-between p-3 rounded-lg bg-white/5">
+                    <div key={payment.id} className="flex items-center justify-between p-3 rounded-lg bg-gray-50 border border-gray-200">
                       <div>
-                        <p className="font-medium text-white">
+                        <p className="font-medium text-gray-900">
                           Rs. {Number(payment.amount).toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}
                         </p>
-                        <p className="text-sm text-gray-400">{payment.paymentMethod}</p>
+                        <p className="text-sm text-gray-600">{payment.paymentMethod}</p>
                       </div>
                       <div className="text-right">
-                        <p className="text-sm text-gray-400">
+                        <p className="text-sm text-gray-600">
                           {format(new Date(payment.paymentDate), 'MMM dd, yyyy')}
                         </p>
-                        <span className="inline-block mt-1 px-2 py-0.5 rounded text-xs bg-green-500/20 text-green-400">
+                        <span className="inline-block mt-1 px-2 py-0.5 rounded text-xs bg-green-100 text-green-700 border border-green-200">
                           {payment.status}
                         </span>
                       </div>

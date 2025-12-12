@@ -67,7 +67,6 @@ export class CsvService {
         location: {
           select: {
             name: true,
-            type: true,
           },
         },
       },
@@ -84,7 +83,6 @@ export class CsvService {
         { id: 'productSku', title: 'Product SKU' },
         { id: 'productUnit', title: 'Unit' },
         { id: 'locationName', title: 'Location Name' },
-        { id: 'locationType', title: 'Location Type' },
         { id: 'quantity', title: 'Quantity' },
         { id: 'lastUpdated', title: 'Last Updated' },
       ],
@@ -95,7 +93,6 @@ export class CsvService {
       productSku: balance.product.sku,
       productUnit: balance.product.uom.symbol,
       locationName: balance.location.name,
-      locationType: balance.location.type,
       quantity: balance.quantity,
       lastUpdated: balance.lastUpdated,
     }));
@@ -123,13 +120,11 @@ export class CsvService {
         fromLocation: {
           select: {
             name: true,
-            type: true,
           },
         },
         toLocation: {
           select: {
             name: true,
-            type: true,
           },
         },
         creator: {

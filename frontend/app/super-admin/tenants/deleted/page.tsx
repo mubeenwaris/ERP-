@@ -46,52 +46,52 @@ export default function DeletedTenantsPage() {
 						<ArrowLeft className="h-4 w-4 mr-2" />
 						Back
 					</Button>
-					<h1 className="text-3xl font-bold gradient-text">Deleted Tenants</h1>
+					<h1 className="text-3xl font-bold text-gray-900">Deleted Tenants</h1>
 				</div>
-				<Badge className="bg-red-500/20 text-red-400">
+				<Badge className="bg-red-100 text-red-700 border-red-200">
 					<AlertTriangle className="h-3 w-3 mr-1" />
 					Use restore to bring a tenant back
 				</Badge>
 			</div>
 
-			<Card className="glass-card">
+			<Card className="factory-light-card">
 				<CardHeader>
-					<CardTitle>Soft-deleted Tenants</CardTitle>
+					<CardTitle className="text-gray-900">Soft-deleted Tenants</CardTitle>
 				</CardHeader>
 				<CardContent>
 					{isLoading ? (
-						<div className="text-center py-8 text-gray-400">Loading...</div>
+						<div className="text-center py-8 text-gray-600">Loading...</div>
 					) : tenants.length === 0 ? (
-						<div className="text-center py-8 text-gray-400">No deleted tenants</div>
+						<div className="text-center py-8 text-gray-600">No deleted tenants</div>
 					) : (
 						<>
 							<div className="overflow-x-auto">
 								<Table>
 									<TableHeader>
-										<TableRow className="border-white/10">
-											<TableHead>Name</TableHead>
-											<TableHead>Email</TableHead>
-											<TableHead>Deleted On</TableHead>
-											<TableHead className="text-right">Actions</TableHead>
+										<TableRow className="border-gray-200">
+											<TableHead className="text-gray-700">Name</TableHead>
+											<TableHead className="text-gray-700">Email</TableHead>
+											<TableHead className="text-gray-700">Deleted On</TableHead>
+											<TableHead className="text-right text-gray-700">Actions</TableHead>
 										</TableRow>
 									</TableHeader>
 									<TableBody>
 										{tenants.map((tenant: any) => (
-											<TableRow key={tenant.id} className="border-white/10">
-												<TableCell className="text-white">{tenant.name}</TableCell>
+											<TableRow key={tenant.id} className="border-gray-200 hover:bg-gray-50">
+												<TableCell className="text-gray-900">{tenant.name}</TableCell>
 												<TableCell>
 													<div className="flex items-center space-x-2">
-														<Mail className="h-4 w-4 text-gray-400" />
-														<span className="text-gray-300">{tenant.email}</span>
+														<Mail className="h-4 w-4 text-gray-500" />
+														<span className="text-gray-700">{tenant.email}</span>
 													</div>
 													{tenant.phone && (
 														<div className="flex items-center space-x-2 mt-1">
-															<Phone className="h-4 w-4 text-gray-400" />
-															<span className="text-sm text-gray-400">{tenant.phone}</span>
+															<Phone className="h-4 w-4 text-gray-500" />
+															<span className="text-sm text-gray-600">{tenant.phone}</span>
 														</div>
 													)}
 												</TableCell>
-												<TableCell className="text-gray-400 text-sm">
+												<TableCell className="text-gray-600 text-sm">
 													{tenant.deletedAt ? format(new Date(tenant.deletedAt), 'MMM dd, yyyy') : '-'}
 												</TableCell>
 												<TableCell className="text-right">
@@ -130,7 +130,7 @@ export default function DeletedTenantsPage() {
 									>
 										Previous
 									</Button>
-									<span className="text-sm text-gray-400">
+									<span className="text-sm text-gray-600">
 										Page {currentPage} of {totalPages}
 									</span>
 									<Button

@@ -14,19 +14,60 @@ export default function SuperAdminLayout({
   const router = useRouter()
   const pathname = usePathname()
   const [isLoading, setIsLoading] = useState(true)
+  const [isAuthenticated, setIsAuthenticated] = useState(false)
 
   useEffect(() => {
-    // Check if user is authenticated
-    const token = localStorage.getItem('superAdminToken')
-    const user = localStorage.getItem('superAdminUser')
-
-    if (!token || !user) {
-      router.push('/super-admin/auth/login')
+    // Don't check auth on login page or root page
+    if (pathname === '/super-admin/auth/login' || pathname === '/super-admin') {
+      setIsLoading(false)
+      setIsAuthenticated(false)
       return
     }
 
-    setIsLoading(false)
-  }, [router])
+    // Check if user is authenticated
+    const checkAuth = () => {
+      try {
+        const token = localStorage.getItem('superAdminToken')
+        const user = localStorage.getItem('superAdminUser')
+
+        if (!token || !user) {
+          setIsAuthenticated(false)
+          setIsLoading(false)
+          router.replace('/super-admin/auth/login')
+          return
+        }
+
+        // Verify token and user are valid
+        try {
+          if (user) {
+            JSON.parse(user) // Validate JSON
+          }
+        } catch {
+          // Invalid user data, clear and redirect
+          localStorage.removeItem('superAdminToken')
+          localStorage.removeItem('superAdminUser')
+          setIsAuthenticated(false)
+          setIsLoading(false)
+          router.replace('/super-admin/auth/login')
+          return
+        }
+
+        setIsAuthenticated(true)
+        setIsLoading(false)
+      } catch (error) {
+        console.error('Auth check error:', error)
+        setIsAuthenticated(false)
+        setIsLoading(false)
+        router.replace('/super-admin/auth/login')
+      }
+    }
+
+    // Check auth immediately and also after a small delay to catch localStorage updates
+    checkAuth()
+    const timeoutId = setTimeout(checkAuth, 150)
+    
+    return () => clearTimeout(timeoutId)
+  }, [router, pathname])
 
   // Don't check auth on login page or root page (root page handles its own redirect)
   if (pathname === '/super-admin/auth/login' || pathname === '/super-admin') {
@@ -35,22 +76,25 @@ export default function SuperAdminLayout({
 
   if (isLoading) {
     return (
-      <div className="min-h-screen flex items-center justify-center bg-gradient-to-br from-gray-900 via-gray-800 to-black">
+      <div className="min-h-screen flex items-center justify-center bg-gray-50">
         <div className="relative">
-          <div className="animate-spin rounded-full h-32 w-32 border-4 border-transparent border-t-green-400 border-r-blue-400"></div>
-          <div className="absolute inset-0 rounded-full h-32 w-32 border-4 border-transparent border-b-purple-400 border-l-red-400 animate-spin" style={{animationDirection: 'reverse', animationDuration: '1.5s'}}></div>
+          <div className="animate-spin rounded-full h-32 w-32 border-4 border-transparent border-t-blue-600 border-r-green-600"></div>
         </div>
       </div>
     )
   }
 
+  if (!isAuthenticated) {
+    return null
+  }
+
   return (
     <SidebarProvider>
-      <div className="min-h-screen bg-gradient-to-br from-gray-900 via-gray-800 to-black">
+      <div className="min-h-screen bg-gray-50">
         <Sidebar />
         <div className="lg:pl-64 transition-all duration-300">
           <Header />
-          <main className="py-6 relative">
+          <main className="py-6 relative bg-gray-50">
             <div className="mx-auto max-w-7xl px-4 sm:px-6 lg:px-8">
               {children}
             </div>

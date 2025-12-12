@@ -44,7 +44,7 @@ export function Sidebar() {
       {/* Mobile menu button */}
       <button
         onClick={() => setIsMobileMenuOpen(!isMobileMenuOpen)}
-        className="lg:hidden fixed top-4 left-4 z-50 p-2 rounded-lg bg-white/10 backdrop-blur-lg border border-white/20 text-white"
+        className="lg:hidden fixed top-4 left-4 z-50 p-2 rounded-lg bg-white border border-gray-200 text-gray-700 hover:bg-gray-50 shadow-md"
       >
         {isMobileMenuOpen ? <X className="h-6 w-6" /> : <Menu className="h-6 w-6" />}
       </button>
@@ -52,20 +52,20 @@ export function Sidebar() {
       {/* Sidebar */}
       <aside
         className={cn(
-          'fixed left-0 top-0 z-40 h-screen w-64 bg-gray-900/95 backdrop-blur-lg border-r border-white/10 transition-transform duration-300 ease-in-out',
+          'fixed left-0 top-0 z-40 h-screen w-64 bg-white border-r border-gray-200 shadow-lg transition-transform duration-300 ease-in-out',
           isMobileMenuOpen ? 'translate-x-0' : '-translate-x-full lg:translate-x-0'
         )}
       >
         <div className="flex h-full flex-col">
           {/* Logo */}
-          <div className="flex h-16 items-center justify-between px-6 border-b border-white/10">
+          <div className="flex h-16 items-center justify-between px-6 border-b border-gray-200">
             <div className="flex items-center space-x-3">
-              <div className="p-2 bg-gradient-to-br from-green-500 to-blue-500 rounded-lg">
+              <div className="p-2 bg-gradient-to-br from-blue-600 to-green-600 rounded-lg">
                 <Shield className="h-5 w-5 text-white" />
               </div>
               <div>
-                <h1 className="text-lg font-bold text-white">Super Admin</h1>
-                <p className="text-xs text-gray-400">Control Panel</p>
+                <h1 className="text-lg font-bold text-gray-900">Super Admin</h1>
+                <p className="text-xs text-gray-600">Control Panel</p>
               </div>
             </div>
           </div>
@@ -83,11 +83,11 @@ export function Sidebar() {
                   className={cn(
                     'flex items-center space-x-3 px-3 py-2.5 rounded-lg text-sm font-medium transition-colors',
                     isActive
-                      ? 'bg-gradient-to-r from-green-500/20 to-blue-500/20 text-white border border-green-500/30'
-                      : 'text-gray-300 hover:bg-white/5 hover:text-white'
+                      ? 'bg-blue-50 text-blue-700 border-2 border-blue-400 shadow-sm'
+                      : 'text-gray-700 hover:bg-gray-50 hover:text-blue-600 border border-gray-200 hover:border-gray-300'
                   )}
                 >
-                  <item.icon className={cn('h-5 w-5', isActive ? 'text-green-400' : 'text-gray-400')} />
+                  <item.icon className={cn('h-5 w-5', isActive ? 'text-blue-600' : 'text-gray-500')} />
                   <span>{item.name}</span>
                 </Link>
               )
@@ -95,10 +95,10 @@ export function Sidebar() {
           </nav>
 
           {/* Footer */}
-          <div className="border-t border-white/10 p-4">
+          <div className="border-t border-gray-200 p-4">
             <button
               onClick={handleLogout}
-              className="flex items-center space-x-3 w-full px-3 py-2.5 rounded-lg text-sm font-medium text-gray-300 hover:bg-red-500/10 hover:text-red-400 transition-colors"
+              className="flex items-center space-x-3 w-full px-3 py-2.5 rounded-lg text-sm font-medium text-gray-700 hover:bg-red-50 hover:text-red-600 transition-colors"
             >
               <LogOut className="h-5 w-5" />
               <span>Sign Out</span>
@@ -110,7 +110,7 @@ export function Sidebar() {
       {/* Overlay for mobile */}
       {isMobileMenuOpen && (
         <div
-          className="lg:hidden fixed inset-0 bg-black/50 z-30"
+          className="lg:hidden fixed inset-0 bg-gray-900/50 z-30"
           onClick={() => setIsMobileMenuOpen(false)}
         />
       )}

@@ -158,48 +158,48 @@ export default function AnalyticsPage() {
   return (
     <div className="space-y-6">
       <div>
-        <h1 className="text-3xl font-bold gradient-text">Analytics</h1>
-        <p className="text-gray-400 mt-2">Comprehensive insights and reports</p>
+        <h1 className="text-3xl font-bold text-gray-900">Analytics</h1>
+        <p className="text-gray-600 mt-2">Comprehensive insights and reports</p>
       </div>
 
       {/* Key Metrics */}
       <div className="grid grid-cols-1 md:grid-cols-4 gap-4">
-        <Card className="glass-card">
+        <Card className="factory-light-card">
           <CardHeader className="flex flex-row items-center justify-between pb-2">
-            <CardTitle className="text-sm font-medium text-gray-400">Total Revenue</CardTitle>
-            <DollarSign className="h-4 w-4 text-green-400" />
+            <CardTitle className="text-sm font-medium text-gray-600">Total Revenue</CardTitle>
+            <DollarSign className="h-4 w-4 text-green-600" />
           </CardHeader>
           <CardContent>
-            <div className="text-2xl font-bold text-green-400">
+            <div className="text-2xl font-bold text-green-600">
               Rs. {totalRevenue.toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}
             </div>
           </CardContent>
         </Card>
-        <Card className="glass-card">
+        <Card className="factory-light-card">
           <CardHeader className="flex flex-row items-center justify-between pb-2">
-            <CardTitle className="text-sm font-medium text-gray-400">Active Tenants</CardTitle>
-            <Users className="h-4 w-4 text-blue-400" />
+            <CardTitle className="text-sm font-medium text-gray-600">Active Tenants</CardTitle>
+            <Users className="h-4 w-4 text-blue-600" />
           </CardHeader>
           <CardContent>
-            <div className="text-2xl font-bold text-blue-400">{activeTenants}</div>
+            <div className="text-2xl font-bold text-blue-600">{activeTenants}</div>
           </CardContent>
         </Card>
-        <Card className="glass-card">
+        <Card className="factory-light-card">
           <CardHeader className="flex flex-row items-center justify-between pb-2">
-            <CardTitle className="text-sm font-medium text-gray-400">Total Subscriptions</CardTitle>
-            <CreditCard className="h-4 w-4 text-purple-400" />
+            <CardTitle className="text-sm font-medium text-gray-600">Total Subscriptions</CardTitle>
+            <CreditCard className="h-4 w-4 text-purple-600" />
           </CardHeader>
           <CardContent>
-            <div className="text-2xl font-bold text-purple-400">{subscriptions.length}</div>
+            <div className="text-2xl font-bold text-purple-600">{subscriptions.length}</div>
           </CardContent>
         </Card>
-        <Card className="glass-card">
+        <Card className="factory-light-card">
           <CardHeader className="flex flex-row items-center justify-between pb-2">
-            <CardTitle className="text-sm font-medium text-gray-400">Avg Revenue/Tenant</CardTitle>
-            <TrendingUp className="h-4 w-4 text-orange-400" />
+            <CardTitle className="text-sm font-medium text-gray-600">Avg Revenue/Tenant</CardTitle>
+            <TrendingUp className="h-4 w-4 text-orange-600" />
           </CardHeader>
           <CardContent>
-            <div className="text-2xl font-bold text-orange-400">
+            <div className="text-2xl font-bold text-orange-600">
               Rs. {activeTenants > 0 ? (totalRevenue / activeTenants).toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 }) : '0.00'}
             </div>
           </CardContent>
@@ -208,10 +208,10 @@ export default function AnalyticsPage() {
 
       {/* Charts */}
       <div className="grid grid-cols-1 lg:grid-cols-2 gap-6">
-        <Card className="glass-card">
+        <Card className="factory-light-card">
           <CardHeader>
-            <CardTitle>Revenue Trend (12 Months)</CardTitle>
-            <CardDescription>Monthly revenue over the past year</CardDescription>
+            <CardTitle className="text-gray-900">Revenue Trend (12 Months)</CardTitle>
+            <CardDescription className="text-gray-600">Monthly revenue over the past year</CardDescription>
           </CardHeader>
           <CardContent>
             <Line
@@ -225,12 +225,12 @@ export default function AnalyticsPage() {
                 scales: {
                   y: {
                     beginAtZero: true,
-                    ticks: { color: '#9CA3AF' },
-                    grid: { color: 'rgba(255, 255, 255, 0.1)' },
+                    ticks: { color: '#6B7280' },
+                    grid: { color: '#E5E7EB' },
                   },
                   x: {
-                    ticks: { color: '#9CA3AF' },
-                    grid: { color: 'rgba(255, 255, 255, 0.1)' },
+                    ticks: { color: '#6B7280' },
+                    grid: { color: '#E5E7EB' },
                   },
                 },
               }}
@@ -239,10 +239,10 @@ export default function AnalyticsPage() {
           </CardContent>
         </Card>
 
-        <Card className="glass-card">
+        <Card className="factory-light-card">
           <CardHeader>
-            <CardTitle>Subscription Types</CardTitle>
-            <CardDescription>Distribution of subscription types</CardDescription>
+            <CardTitle className="text-gray-900">Subscription Types</CardTitle>
+            <CardDescription className="text-gray-600">Distribution of subscription types</CardDescription>
           </CardHeader>
           <CardContent>
             <Doughnut
@@ -253,7 +253,7 @@ export default function AnalyticsPage() {
                 plugins: {
                   legend: {
                     position: 'bottom',
-                    labels: { color: '#9CA3AF' },
+                    labels: { color: '#6B7280' },
                   },
                 },
               }}
@@ -262,10 +262,10 @@ export default function AnalyticsPage() {
           </CardContent>
         </Card>
 
-        <Card className="glass-card">
+        <Card className="factory-light-card">
           <CardHeader>
-            <CardTitle>Revenue by Payment Method</CardTitle>
-            <CardDescription>Total revenue breakdown</CardDescription>
+            <CardTitle className="text-gray-900">Revenue by Payment Method</CardTitle>
+            <CardDescription className="text-gray-600">Total revenue breakdown</CardDescription>
           </CardHeader>
           <CardContent>
             <Bar
@@ -279,12 +279,12 @@ export default function AnalyticsPage() {
                 scales: {
                   y: {
                     beginAtZero: true,
-                    ticks: { color: '#9CA3AF' },
-                    grid: { color: 'rgba(255, 255, 255, 0.1)' },
+                    ticks: { color: '#6B7280' },
+                    grid: { color: '#E5E7EB' },
                   },
                   x: {
-                    ticks: { color: '#9CA3AF' },
-                    grid: { color: 'rgba(255, 255, 255, 0.1)' },
+                    ticks: { color: '#6B7280' },
+                    grid: { color: '#E5E7EB' },
                   },
                 },
               }}
@@ -293,10 +293,10 @@ export default function AnalyticsPage() {
           </CardContent>
         </Card>
 
-        <Card className="glass-card">
+        <Card className="factory-light-card">
           <CardHeader>
-            <CardTitle>Tenant Growth</CardTitle>
-            <CardDescription>Total tenants over time</CardDescription>
+            <CardTitle className="text-gray-900">Tenant Growth</CardTitle>
+            <CardDescription className="text-gray-600">Total tenants over time</CardDescription>
           </CardHeader>
           <CardContent>
             <Line
@@ -310,12 +310,12 @@ export default function AnalyticsPage() {
                 scales: {
                   y: {
                     beginAtZero: true,
-                    ticks: { color: '#9CA3AF' },
-                    grid: { color: 'rgba(255, 255, 255, 0.1)' },
+                    ticks: { color: '#6B7280' },
+                    grid: { color: '#E5E7EB' },
                   },
                   x: {
-                    ticks: { color: '#9CA3AF' },
-                    grid: { color: 'rgba(255, 255, 255, 0.1)' },
+                    ticks: { color: '#6B7280' },
+                    grid: { color: '#E5E7EB' },
                   },
                 },
               }}

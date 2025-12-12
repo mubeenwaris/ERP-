@@ -752,3 +752,81 @@ export function useAnalyticsUsage() {
   })
 }
 
+// ==================== SCHEMA UPDATES ====================
+
+export interface UpdateSchemaResponse {
+  success: boolean
+  message: string
+  migrationsApplied?: number
+  tenantName?: string
+}
+
+export interface UpdateAllSchemasResponse {
+  total: number
+  successful: number
+  failed: number
+  results: Array<{
+    tenantId: string
+    tenantName: string
+    success: boolean
+    message: string
+  }>
+}
+
+export function useUpdateTenantSchema() {
+  const queryClient = useQueryClient()
+
+  return useMutation({
+    mutationFn: async (tenantId: string) => {
+      const response = await superAdminApiClient.post(`/super-admin/tenants/${tenantId}/update-schema`)
+      return response.data as UpdateSchemaResponse
+    },
+    onSuccess: (data) => {
+      queryClient.invalidateQueries({ queryKey: ['super-admin', 'tenants'] })
+      if (data.success) {
+        toast.success(
+          data.migrationsApplied && data.migrationsApplied > 0
+            ? `Schema updated successfully for ${data.tenantName || 'tenant'}. Applied ${data.migrationsApplied} migration(s).`
+            : `Schema is already up to date for ${data.tenantName || 'tenant'}.`
+        )
+      } else {
+        toast.error(data.message || 'Failed to update schema')
+      }
+    },
+    onError: (error: any) => {
+      toast.error(error.response?.data?.message || 'Failed to update tenant schema')
+    },
+  })
+}
+
+export function useUpdateAllTenantsSchema() {
+  const queryClient = useQueryClient()
+
+  return useMutation({
+    mutationFn: async () => {
+      const response = await superAdminApiClient.post('/super-admin/tenants/update-schema/all')
+      return response.data as UpdateAllSchemasResponse
+    },
+    onSuccess: (data) => {
+      queryClient.invalidateQueries({ queryKey: ['super-admin', 'tenants'] })
+      if (data.total === 0) {
+        toast.success('No active tenants to update')
+      } else if (data.successful > 0 && data.failed === 0) {
+        toast.success(
+          `✅ Successfully updated schemas for all ${data.successful} tenant(s)`
+        )
+      } else if (data.successful > 0 && data.failed > 0) {
+        toast(
+          `⚠️ Schema update completed: ${data.successful} successful, ${data.failed} failed out of ${data.total} tenants`,
+          { duration: 6000, icon: '⚠️' }
+        )
+      } else {
+        toast.error(`❌ Schema update failed for all ${data.failed} tenant(s)`)
+      }
+    },
+    onError: (error: any) => {
+      toast.error(error.response?.data?.message || 'Failed to update all tenant schemas')
+    },
+  })
+}
+

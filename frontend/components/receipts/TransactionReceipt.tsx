@@ -23,11 +23,9 @@ interface TransactionReceiptProps {
     remarks?: string
     fromLocation?: {
       name: string
-      type: string
     }
     toLocation?: {
       name: string
-      type: string
     }
     creator: {
       name: string
@@ -175,11 +173,11 @@ export default function TransactionReceipt({ transaction, onClose }: Transaction
     yPosition = addLine(yPosition)
     
     if (transaction.fromLocation) {
-      yPosition = addText(`From: ${transaction.fromLocation.name} (${transaction.fromLocation.type})`, 20, yPosition, 12)
+      yPosition = addText(`From: ${transaction.fromLocation.name}`, 20, yPosition, 12)
     }
     
     if (transaction.toLocation) {
-      yPosition = addText(`To: ${transaction.toLocation.name} (${transaction.toLocation.type})`, 20, yPosition, 12)
+      yPosition = addText(`To: ${transaction.toLocation.name}`, 20, yPosition, 12)
     }
     
     yPosition += 10
@@ -408,13 +406,13 @@ export default function TransactionReceipt({ transaction, onClose }: Transaction
               {transaction.fromLocation && (
                 <div className="mb-2">
                   <p className="text-sm text-gray-300">From Location</p>
-                  <p className="font-medium text-white">{transaction.fromLocation.name} ({transaction.fromLocation.type})</p>
+                  <p className="font-medium text-white">{transaction.fromLocation.name}</p>
                 </div>
               )}
               {transaction.toLocation && (
                 <div>
                   <p className="text-sm text-gray-300">To Location</p>
-                  <p className="font-medium text-white">{transaction.toLocation.name} ({transaction.toLocation.type})</p>
+                  <p className="font-medium text-white">{transaction.toLocation.name}</p>
                 </div>
               )}
             </div>

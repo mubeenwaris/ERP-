@@ -175,7 +175,7 @@ export default function StocktakePage() {
                     <SelectContent>
                       {(locations?.data || locations)?.map((location: any) => (
                         <SelectItem key={location.id} value={location.id}>
-                          {location.name} ({location.type})
+                          {location.name}
                         </SelectItem>
                       ))}
                     </SelectContent>

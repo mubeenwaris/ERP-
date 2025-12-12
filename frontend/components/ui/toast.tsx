@@ -29,7 +29,7 @@ export function Toast({ message, type = 'success', isVisible, onClose }: ToastPr
           "px-4 py-3 rounded-lg shadow-lg text-white font-medium",
           type === 'success' && "bg-green-500",
           type === 'error' && "bg-red-500",
-          type === 'info' && "bg-blue-500"
+          type === 'info' && "bg-green-500"
         )}
       >
         {message}

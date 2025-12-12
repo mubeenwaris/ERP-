@@ -233,14 +233,12 @@ export class StockTransactionsService {
             select: {
               id: true,
               name: true,
-              type: true,
             },
           },
           toLocation: {
             select: {
               id: true,
               name: true,
-              type: true,
             },
           },
           creator: {
@@ -282,14 +280,12 @@ export class StockTransactionsService {
           select: {
             id: true,
             name: true,
-            type: true,
           },
         },
         toLocation: {
           select: {
             id: true,
             name: true,
-            type: true,
           },
         },
         creator: {

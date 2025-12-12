@@ -95,7 +95,16 @@ apiClient.interceptors.response.use(
     const urlPath = `${error.config?.url ?? ''}`.toLowerCase()
     const isSuperAdminRequest = urlPath.includes('/super-admin/')
 
-    if (error.response?.status === 401 && !isSuperAdminRequest) {
+    // TEMPORARY: Skip 401 redirect if auth bypass is enabled
+    const authBypass = typeof window !== 'undefined' && localStorage.getItem('authBypass') === 'true'
+    
+    // When bypass is enabled, suppress connection errors (they're expected)
+    if (authBypass && (error.code === 'ERR_NETWORK' || error.code === 'ERR_CONNECTION_REFUSED' || error.message?.includes('Network Error'))) {
+      // Silently handle connection errors when bypassing - don't log to console
+      return Promise.reject(error) // Still reject so hooks can handle it, but don't redirect
+    }
+    
+    if (error.response?.status === 401 && !isSuperAdminRequest && !authBypass) {
       // Redirect to login on unauthorized
       if (typeof window !== 'undefined') {
         window.location.href = '/auth/login'

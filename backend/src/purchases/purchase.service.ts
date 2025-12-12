@@ -432,9 +432,9 @@ export class PurchaseService {
       throw new BadRequestException('Purchase order already marked as received');
     }
 
-    // Get default location (warehouse)
+    // Get default location (geographic place where stock is tracked)
     const defaultLocation = await prisma.location.findFirst({
-      where: { type: 'WAREHOUSE' },
+      orderBy: { createdAt: 'asc' },
     });
 
     if (!defaultLocation) {

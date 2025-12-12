@@ -266,7 +266,7 @@ export class AuthService {
   }) {
     return {
       name: tenant.brandingName?.trim() || tenant.name || 'Malind Tech',
-      logoUrl: tenant.brandingLogoUrl || '/images/Marketing-malindtech (1).png',
+      logoUrl: tenant.brandingLogoUrl || '/images/logo.png',
       logoId: tenant.brandingLogoId,
       updatedAt: tenant.brandingUpdatedAt,
     };

@@ -33,9 +33,9 @@ export class LocationsController {
   @ApiOperation({ summary: 'Get all locations' })
   @ApiResponse({ status: 200, description: 'Locations retrieved successfully' })
   findAll(@TenantClient() tenantClient: PrismaClient, @Query() queryDto: LocationsQueryDto) {
-    const { page, limit, search, type } = queryDto;
+    const { page, limit, search } = queryDto;
     const paginationDto = { page, limit };
-    return this.locationsService.findAll(tenantClient, paginationDto, search, type);
+    return this.locationsService.findAll(tenantClient, paginationDto, search);
   }
 
   @Get('pos')
@@ -44,14 +44,6 @@ export class LocationsController {
   @ApiResponse({ status: 200, description: 'Locations retrieved successfully for POS' })
   findAllForPOS(@TenantClient() tenantClient: PrismaClient) {
     return this.locationsService.findAllForPOS(tenantClient);
-  }
-
-  @Get('types')
-  @RequirePermission('locations.read')
-  @ApiOperation({ summary: 'Get all location types' })
-  @ApiResponse({ status: 200, description: 'Types retrieved successfully' })
-  getTypes() {
-    return this.locationsService.getTypes();
   }
 
   @Get(':id')

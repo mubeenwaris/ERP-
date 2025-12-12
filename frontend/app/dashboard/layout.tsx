@@ -2,18 +2,19 @@
 
 import { useSession } from 'next-auth/react'
 import { useRouter } from 'next/navigation'
-import { useEffect } from 'react'
+import { useEffect, useState } from 'react'
 import { Sidebar } from '@/components/layout/sidebar'
 import { Header } from '@/components/layout/header'
 import { SidebarProvider, useSidebar } from '@/contexts/sidebar-context'
+import { Loader2 } from 'lucide-react'
 
 function MainContent({ children }: { children: React.ReactNode }) {
   const { isOpen } = useSidebar()
   
   return (
-    <div className={`transition-all duration-300 ease-in-out ${isOpen ? 'lg:pl-64' : 'lg:pl-16'}`}>
+    <div className={`transition-all duration-300 ease-in-out ${isOpen ? 'lg:pl-72' : 'lg:pl-16'}`}>
       <Header />
-      <main className="py-6 relative">
+      <main className="py-6 relative bg-gray-50 min-h-screen">
         <div className="mx-auto max-w-7xl px-4 sm:px-6 lg:px-8">
           {children}
         </div>
@@ -30,17 +31,55 @@ export default function DashboardLayout({
   const { data: session, status } = useSession()
   const router = useRouter()
 
+  // TEMPORARY: Check for auth bypass flag - start with false to match server render
+  const [authBypass, setAuthBypass] = useState(false)
+  const [isClient, setIsClient] = useState(false)
+
+  // Check localStorage after mount to avoid hydration mismatch
   useEffect(() => {
+    setIsClient(true)
+    const bypass = localStorage.getItem('authBypass') === 'true'
+    setAuthBypass(bypass)
+  }, [])
+
+  useEffect(() => {
+    // Skip auth check if bypassing
+    if (authBypass) return
+    
     if (status === 'loading') return // Still loading
-    if (!session) router.push('/auth/login')
-  }, [session, status, router])
+    if (!session && isClient) {
+      router.push('/auth/login')
+    }
+  }, [session, status, router, authBypass, isClient])
+
+  // Show loading during initial client-side check
+  if (!isClient) {
+    return (
+      <div className="min-h-screen flex items-center justify-center bg-gray-50">
+        <div className="relative">
+          <Loader2 className="h-12 w-12 animate-spin text-green-600" />
+        </div>
+      </div>
+    )
+  }
+
+  // If bypassing, render immediately
+  if (authBypass) {
+    return (
+      <SidebarProvider>
+        <div className="min-h-screen bg-gray-50">
+          <Sidebar />
+          <MainContent>{children}</MainContent>
+        </div>
+      </SidebarProvider>
+    )
+  }
 
   if (status === 'loading') {
     return (
-      <div className="min-h-screen flex items-center justify-center bg-gradient-to-br from-gray-900 via-gray-800 to-black">
+      <div className="min-h-screen flex items-center justify-center bg-gray-50">
         <div className="relative">
-          <div className="animate-spin rounded-full h-32 w-32 border-4 border-transparent border-t-green-400 border-r-blue-400"></div>
-          <div className="absolute inset-0 rounded-full h-32 w-32 border-4 border-transparent border-b-purple-400 border-l-red-400 animate-spin" style={{animationDirection: 'reverse', animationDuration: '1.5s'}}></div>
+          <Loader2 className="h-12 w-12 animate-spin text-green-600" />
         </div>
       </div>
     )
@@ -52,7 +91,7 @@ export default function DashboardLayout({
 
   return (
     <SidebarProvider>
-      <div className="min-h-screen bg-gradient-to-br from-gray-900 via-gray-800 to-black">
+      <div className="min-h-screen bg-gray-50">
         <Sidebar />
         <MainContent>{children}</MainContent>
       </div>
