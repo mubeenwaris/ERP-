@@ -56,7 +56,7 @@ const navigationSections = [
     name: 'Overview',
     items: [
       { name: 'Dashboard', href: '/dashboard', icon: BarChart3, hasSubmenu: false },
-      { name: 'Factory Dashboard', href: '/dashboard/factory', icon: Factory, hasSubmenu: false },
+      { name: 'Distribution Management Dashboard', href: '/dashboard/factory', icon: Factory, hasSubmenu: false },
     ]
   },
   {

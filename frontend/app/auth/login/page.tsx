@@ -100,7 +100,7 @@ export default function LoginPage() {
                 <h1 className="text-4xl font-bold text-white drop-shadow-lg">
                   Malind <span className="text-green-400">Tech</span>
                 </h1>
-                <p className="text-gray-100 text-xl font-semibold drop-shadow-md">Factory Management System</p>
+                <p className="text-gray-100 text-xl font-semibold drop-shadow-md">Distribution Management System</p>
               </div>
             </div>
 
