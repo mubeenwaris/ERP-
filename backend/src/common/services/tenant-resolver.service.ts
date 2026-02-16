@@ -1,6 +1,6 @@
-import { Injectable, Logger } from '@nestjs/common';
-import { isUUID } from 'class-validator';
-import { MasterPrismaService } from '../../master-prisma/master-prisma.service';
+import { Injectable, Logger } from "@nestjs/common";
+import { isUUID } from "class-validator";
+import { MasterPrismaService } from "../../master-prisma/master-prisma.service";
 
 /**
  * Resolve any tenant identifier (UUID, short code, subdomain) to the canonical UUID.
@@ -15,7 +15,9 @@ export class TenantResolverService {
    * Translates arbitrary tenant identifiers to the canonical UUID.
    * Returns null when no tenant can be resolved.
    */
-  async resolveToId(identifier: string | null | undefined): Promise<string | null> {
+  async resolveToId(
+    identifier: string | null | undefined,
+  ): Promise<string | null> {
     if (!identifier) {
       return null;
     }

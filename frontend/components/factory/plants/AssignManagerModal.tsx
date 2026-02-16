@@ -88,7 +88,7 @@ export function AssignManagerModal({
               </SelectTrigger>
               <SelectContent>
                 <SelectItem value="none">No Manager</SelectItem>
-                {users.map((user) => (
+                {Array.isArray(users) && users.map((user) => (
                   <SelectItem key={user.id} value={user.id}>
                     {user.name} ({user.email})
                   </SelectItem>

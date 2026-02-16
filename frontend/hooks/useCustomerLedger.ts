@@ -13,8 +13,11 @@ export const useCustomerLedger = (customerId: string, params?: { startDate?: str
       if (params?.startDate) searchParams.append('startDate', params.startDate);
       if (params?.endDate) searchParams.append('endDate', params.endDate);
 
-      const { data } = await apiClient.get(`/customers/${customerId}/ledger?${searchParams.toString()}`);
-      return data;
+      const { data: response } = await apiClient.get(`/customers/${customerId}/ledger?${searchParams.toString()}`);
+      // Backend ResponseInterceptor wraps: { success: true, data: {...}, message: "..." }
+      // Extract the actual data from the wrapped response
+      const responseData = response?.data || response;
+      return responseData;
     },
     enabled: !!customerId,
     retry: 1,

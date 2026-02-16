@@ -1,6 +1,6 @@
 'use client'
 
-import { useState } from 'react'
+import { useState, useMemo } from 'react'
 import { useParams, useRouter } from 'next/navigation'
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card'
 import { Button } from '@/components/ui/button'
@@ -9,7 +9,7 @@ import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs'
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@/components/ui/table'
 import { ProtectedRoute } from '@/components/auth/ProtectedRoute'
 import { PermissionGuard } from '@/components/auth/PermissionGuard'
-import { 
+import {
   usePlant,
   useProductionLines,
   useMachines,
@@ -19,9 +19,9 @@ import {
 } from '@/hooks/usePlants'
 import { ArrowLeft, Edit, Factory, Settings, Activity, TrendingUp, MapPin, User, Calendar, AlertTriangle, Plus, Trash2 } from 'lucide-react'
 import { Loader2 } from 'lucide-react'
-import { 
-  DeletePlantModal, 
-  AssignManagerModal, 
+import {
+  DeletePlantModal,
+  AssignManagerModal,
   CreatePlantModal,
   CreateProductionLineModal,
   DeleteProductionLineModal,
@@ -39,9 +39,18 @@ export default function PlantDetailsPage() {
   const { data: plant, isLoading: plantLoading } = usePlant(plantId)
   const { data: productionLinesData } = useProductionLines({ plantId, limit: 100 })
   const { data: machinesData } = useMachines({ plantId, limit: 100 })
-  
-  const productionLines = productionLinesData?.data || []
-  const machines = machinesData?.data || []
+
+  const productionLines = useMemo(() => {
+    if (!productionLinesData) return []
+    const rawData = productionLinesData.data ?? productionLinesData
+    return Array.isArray(rawData) ? rawData : []
+  }, [productionLinesData])
+
+  const machines = useMemo(() => {
+    if (!machinesData) return []
+    const rawData = machinesData.data ?? machinesData
+    return Array.isArray(rawData) ? rawData : []
+  }, [machinesData])
 
   // Modal states
   const [isDeleteOpen, setIsDeleteOpen] = useState(false)
@@ -49,13 +58,13 @@ export default function PlantDetailsPage() {
   const [isEditOpen, setIsEditOpen] = useState(false)
   const [plantToDelete, setPlantToDelete] = useState<Plant | null>(null)
   const [plantForManager, setPlantForManager] = useState<Plant | null>(null)
-  
+
   // Production Line modals
   const [isCreateLineOpen, setIsCreateLineOpen] = useState(false)
   const [isDeleteLineOpen, setIsDeleteLineOpen] = useState(false)
   const [lineToEdit, setLineToEdit] = useState<ProductionLine | null>(null)
   const [lineToDelete, setLineToDelete] = useState<ProductionLine | null>(null)
-  
+
   // Machine modals
   const [isCreateMachineOpen, setIsCreateMachineOpen] = useState(false)
   const [isDeleteMachineOpen, setIsDeleteMachineOpen] = useState(false)
@@ -114,8 +123,8 @@ export default function PlantDetailsPage() {
             <div className="text-center py-12">
               <Factory className="h-12 w-12 mx-auto mb-4 text-gray-400" />
               <p className="text-gray-900 font-medium">Plant not found</p>
-              <Button 
-                onClick={() => router.push('/dashboard/plants')} 
+              <Button
+                onClick={() => router.push('/dashboard/plants')}
                 className="mt-4 bg-green-600 hover:bg-green-700 text-white"
               >
                 <ArrowLeft className="mr-2 h-4 w-4" />
@@ -150,7 +159,7 @@ export default function PlantDetailsPage() {
                 </div>
               </div>
               <div className="flex gap-2">
-                <Button 
+                <Button
                   onClick={() => setIsEditOpen(true)}
                   className="bg-green-600 hover:bg-green-700 text-white"
                 >
@@ -199,25 +208,25 @@ export default function PlantDetailsPage() {
             {/* Main Content */}
             <Tabs defaultValue="overview" className="space-y-4">
               <TabsList className="bg-white border border-gray-200">
-                <TabsTrigger 
-                  value="overview" 
+                <TabsTrigger
+                  value="overview"
                   className="data-[state=active]:bg-green-50 data-[state=active]:text-green-700 data-[state=active]:border-green-200"
                 >
                   Overview
                 </TabsTrigger>
-                <TabsTrigger 
+                <TabsTrigger
                   value="production-lines"
                   className="data-[state=active]:bg-green-50 data-[state=active]:text-green-700 data-[state=active]:border-green-200"
                 >
                   Production Lines ({productionLines.length})
                 </TabsTrigger>
-                <TabsTrigger 
+                <TabsTrigger
                   value="machines"
                   className="data-[state=active]:bg-green-50 data-[state=active]:text-green-700 data-[state=active]:border-green-200"
                 >
                   Machines ({machines.length})
                 </TabsTrigger>
-                <TabsTrigger 
+                <TabsTrigger
                   value="settings"
                   className="data-[state=active]:bg-green-50 data-[state=active]:text-green-700 data-[state=active]:border-green-200"
                 >
@@ -456,7 +465,7 @@ export default function PlantDetailsPage() {
                                 {machine.productionLine?.name || '-'}
                               </TableCell>
                               <TableCell className="text-gray-600">
-                                {machine.nextMaintenanceDate 
+                                {machine.nextMaintenanceDate
                                   ? format(new Date(machine.nextMaintenanceDate), 'PP')
                                   : '-'}
                               </TableCell>
@@ -605,7 +614,7 @@ export default function PlantDetailsPage() {
         plant={plantForManager}
         users={dummyUsers}
       />
-      
+
       {/* Production Line Modals */}
       <CreateProductionLineModal
         isOpen={isCreateLineOpen}
@@ -625,7 +634,7 @@ export default function PlantDetailsPage() {
         line={lineToDelete}
         plantId={plantId}
       />
-      
+
       {/* Machine Modals */}
       <CreateMachineModal
         isOpen={isCreateMachineOpen}

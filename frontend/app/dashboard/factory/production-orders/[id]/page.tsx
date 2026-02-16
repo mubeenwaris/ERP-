@@ -9,11 +9,14 @@ import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs'
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@/components/ui/table'
 import { ProtectedRoute } from '@/components/auth/ProtectedRoute'
 import { PermissionGuard } from '@/components/auth/PermissionGuard'
-import { 
+import {
   useProductionOrder,
   useStartProduction,
   useCompleteProduction,
+  useCancelProduction,
+  useUpdateProductionOrder,
   type ProductionOrder,
+  type UpdateProductionOrderDto,
 } from '@/hooks/useProductionOrders'
 import type { MaterialIssue, FinishedGoodsBatch } from '@/data/dummy/factory/production-orders'
 import { ArrowLeft, Factory, Package, TrendingUp, MapPin, Calendar, User, CheckCircle, XCircle, Loader2, Play, CheckSquare } from 'lucide-react'
@@ -27,10 +30,13 @@ export default function ProductionOrderDetailsPage() {
   const { data: order, isLoading } = useProductionOrder(orderId)
   const startProductionMutation = useStartProduction()
   const completeProductionMutation = useCompleteProduction()
+  const cancelProductionMutation = useCancelProduction()
+  const updateOrderMutation = useUpdateProductionOrder()
 
   const getStatusBadge = (status: string) => {
     const badges: Record<string, { label: string; className: string }> = {
       DRAFT: { label: 'Draft', className: 'bg-gray-100 text-gray-700 border-gray-200' },
+      APPROVED: { label: 'Approved', className: 'bg-green-100 text-green-700 border-green-200' },
       PLANNED: { label: 'Planned', className: 'bg-blue-100 text-blue-700 border-blue-200' },
       IN_PROGRESS: { label: 'In Progress', className: 'bg-yellow-100 text-yellow-700 border-yellow-200' },
       COMPLETED: { label: 'Completed', className: 'bg-green-100 text-green-700 border-green-200' },
@@ -51,6 +57,26 @@ export default function ProductionOrderDetailsPage() {
     return <Badge className={badge.className}>{badge.label}</Badge>
   }
 
+  const handlePlanOrder = async () => {
+    if (!order) return
+    try {
+      const payload: UpdateProductionOrderDto = { status: 'PLANNED' }
+      await updateOrderMutation.mutateAsync({ id: order.id, data: payload })
+    } catch (error) {
+      console.error('Error planning production order:', error)
+    }
+  }
+
+  const handleApproveOrder = async () => {
+    if (!order) return
+    try {
+      const payload: UpdateProductionOrderDto = { status: 'APPROVED' }
+      await updateOrderMutation.mutateAsync({ id: order.id, data: payload })
+    } catch (error) {
+      console.error('Error approving production order:', error)
+    }
+  }
+
   const handleStartProduction = async () => {
     if (!order) return
     try {
@@ -69,6 +95,15 @@ export default function ProductionOrderDetailsPage() {
       })
     } catch (error) {
       console.error('Error completing production:', error)
+    }
+  }
+
+  const handleCancelProduction = async () => {
+    if (!order) return
+    try {
+      await cancelProductionMutation.mutateAsync(order.id)
+    } catch (error) {
+      console.error('Error cancelling production order:', error)
     }
   }
 
@@ -94,8 +129,8 @@ export default function ProductionOrderDetailsPage() {
             <div className="text-center py-12">
               <Factory className="h-12 w-12 mx-auto mb-4 text-gray-400" />
               <p className="text-gray-900 font-medium">Production order not found</p>
-              <Button 
-                onClick={() => router.push('/dashboard/production-orders')} 
+              <Button
+                onClick={() => router.push('/dashboard/production-orders')}
                 className="mt-4 bg-green-600 hover:bg-green-700 text-white"
               >
                 <ArrowLeft className="mr-2 h-4 w-4" />
@@ -129,12 +164,36 @@ export default function ProductionOrderDetailsPage() {
                     <Factory className="h-8 w-8 text-green-600" />
                     {order.orderNumber}
                   </h1>
-                  <p className="text-gray-600 mt-1">{order.product.name}</p>
+                  <p className="text-gray-600 mt-1">{order.product?.name || 'Unknown Product'}</p>
                 </div>
               </div>
               <div className="flex items-center gap-2">
                 {getStatusBadge(order.status)}
                 {getPriorityBadge(order.priority)}
+                {order.status === 'DRAFT' && (
+                  <PermissionGuard requiredPermission="production-orders.update">
+                    <Button
+                      onClick={handleApproveOrder}
+                      disabled={updateOrderMutation.isPending}
+                      className="bg-green-600 hover:bg-green-700 text-white"
+                    >
+                      <CheckCircle className="mr-2 h-4 w-4" />
+                      Approve Order
+                    </Button>
+                  </PermissionGuard>
+                )}
+                {order.status === 'APPROVED' && (
+                  <PermissionGuard requiredPermission="production-orders.update">
+                    <Button
+                      onClick={handlePlanOrder}
+                      disabled={updateOrderMutation.isPending}
+                      className="bg-blue-600 hover:bg-blue-700 text-white"
+                    >
+                      <Play className="mr-2 h-4 w-4" />
+                      Plan Order
+                    </Button>
+                  </PermissionGuard>
+                )}
                 {order.status === 'PLANNED' && (
                   <PermissionGuard requiredPermission="production-orders.update">
                     <Button
@@ -159,6 +218,22 @@ export default function ProductionOrderDetailsPage() {
                     </Button>
                   </PermissionGuard>
                 )}
+                {(order.status === 'DRAFT' ||
+                  order.status === 'APPROVED' ||
+                  order.status === 'PLANNED' ||
+                  order.status === 'IN_PROGRESS') && (
+                    <PermissionGuard requiredPermission="production-orders.update">
+                      <Button
+                        variant="outline"
+                        onClick={handleCancelProduction}
+                        disabled={cancelProductionMutation.isPending}
+                        className="border-red-600 text-red-600 hover:bg-red-50"
+                      >
+                        <XCircle className="mr-2 h-4 w-4" />
+                        Cancel Order
+                      </Button>
+                    </PermissionGuard>
+                  )}
               </div>
             </div>
 
@@ -183,7 +258,7 @@ export default function ProductionOrderDetailsPage() {
                   <div className="w-full bg-gray-200 rounded-full h-4">
                     <div
                       className="bg-green-600 h-4 rounded-full transition-all"
-                      style={{ width: `${order.progress.percentage}%` }}
+                      style={{ width: `${order.progress?.percentage ?? 0}%` }}
                     />
                   </div>
                 </div>
@@ -240,8 +315,8 @@ export default function ProductionOrderDetailsPage() {
                       </div>
                       <div>
                         <p className="text-sm text-gray-600">Product</p>
-                        <p className="text-gray-900 font-medium">{order.product.name}</p>
-                        <p className="text-sm text-gray-500">{order.product.sku}</p>
+                        <p className="text-gray-900 font-medium">{order.product?.name || 'Unknown'}</p>
+                        <p className="text-sm text-gray-500">{order.product?.sku || ''}</p>
                       </div>
                       {order.workOrder && (
                         <div>
@@ -271,8 +346,8 @@ export default function ProductionOrderDetailsPage() {
                           <MapPin className="h-4 w-4 text-gray-500" />
                           <p className="text-sm text-gray-600">Plant</p>
                         </div>
-                        <p className="text-gray-900 font-medium">{order.plant.name}</p>
-                        <p className="text-sm text-gray-500">{order.plant.code}</p>
+                        <p className="text-gray-900 font-medium">{order.plant?.name || 'Unknown'}</p>
+                        <p className="text-sm text-gray-500">{order.plant?.code || ''}</p>
                       </div>
                       {order.productionLine && (
                         <div>
@@ -286,22 +361,22 @@ export default function ProductionOrderDetailsPage() {
                           <Calendar className="h-4 w-4 text-gray-500" />
                           <p className="text-sm text-gray-600">Planned Start</p>
                         </div>
-                        <p className="text-gray-900">{format(new Date(order.plannedStartDate), 'PPp')}</p>
+                        <p className="text-gray-900">{order.plannedStartDate ? format(new Date(order.plannedStartDate), 'PPp') : 'N/A'}</p>
                       </div>
                       <div>
                         <p className="text-sm text-gray-600">Planned End</p>
-                        <p className="text-gray-900">{format(new Date(order.plannedEndDate), 'PPp')}</p>
+                        <p className="text-gray-900">{order.plannedEndDate ? format(new Date(order.plannedEndDate), 'PPp') : 'N/A'}</p>
                       </div>
                       {order.startDate && (
                         <div>
                           <p className="text-sm text-gray-600">Actual Start</p>
-                          <p className="text-gray-900">{format(new Date(order.startDate), 'PPp')}</p>
+                          <p className="text-gray-900">{order.startDate ? format(new Date(order.startDate), 'PPp') : 'N/A'}</p>
                         </div>
                       )}
                       {order.endDate && (
                         <div>
                           <p className="text-sm text-gray-600">Actual End</p>
-                          <p className="text-gray-900">{format(new Date(order.endDate), 'PPp')}</p>
+                          <p className="text-gray-900">{order.endDate ? format(new Date(order.endDate), 'PPp') : 'N/A'}</p>
                         </div>
                       )}
                     </CardContent>
@@ -345,7 +420,7 @@ export default function ProductionOrderDetailsPage() {
                             <TableRow key={issue.id} className="border-gray-200 hover:bg-gray-50">
                               <TableCell className="font-medium text-gray-900">
                                 {issue.material.name}
-                                <p className="text-sm text-gray-500">{issue.material.sku}</p>
+                                <p className="text-sm text-gray-500">{(issue.material as any).code || issue.material.sku}</p>
                               </TableCell>
                               <TableCell className="text-gray-600 font-mono">
                                 {issue.batch?.batchNumber || '-'}
@@ -414,7 +489,7 @@ export default function ProductionOrderDetailsPage() {
                 <Card className="bg-white border border-gray-200">
                   <CardHeader>
                     <CardTitle className="text-gray-900">Production Progress</CardTitle>
-                    <CardDescription>Last updated: {format(new Date(order.progress.lastUpdated), 'PPp')}</CardDescription>
+                    <CardDescription>Last updated: {order.progress.lastUpdated ? format(new Date(order.progress.lastUpdated), 'PPp') : 'N/A'}</CardDescription>
                   </CardHeader>
                   <CardContent>
                     <div className="space-y-4">
@@ -441,7 +516,7 @@ export default function ProductionOrderDetailsPage() {
                     <CardDescription>Batches created from this production order</CardDescription>
                   </CardHeader>
                   <CardContent>
-                    {order.finishedGoodsBatches.length > 0 ? (
+                    {(order.finishedGoodsBatches?.length ?? 0) > 0 ? (
                       <Table>
                         <TableHeader>
                           <TableRow className="border-gray-200 bg-gray-50">
@@ -452,7 +527,7 @@ export default function ProductionOrderDetailsPage() {
                           </TableRow>
                         </TableHeader>
                         <TableBody>
-                          {order.finishedGoodsBatches.map((batch: FinishedGoodsBatch) => (
+                          {order.finishedGoodsBatches?.map((batch: FinishedGoodsBatch) => (
                             <TableRow key={batch.id} className="border-gray-200 hover:bg-gray-50">
                               <TableCell className="font-medium text-gray-900 font-mono">
                                 {batch.batchNumber}
@@ -464,7 +539,7 @@ export default function ProductionOrderDetailsPage() {
                                 {batch.warehouse?.name || '-'}
                               </TableCell>
                               <TableCell className="text-gray-600">
-                                {format(new Date(batch.createdAt), 'PPp')}
+                                {batch.createdAt ? format(new Date(batch.createdAt), 'PPp') : 'N/A'}
                               </TableCell>
                             </TableRow>
                           ))}
@@ -497,7 +572,7 @@ export default function ProductionOrderDetailsPage() {
                         <div className="flex-1">
                           <p className="text-gray-900 font-medium">Order Created</p>
                           <p className="text-sm text-gray-600">
-                            Created by {order.createdBy.name} on {format(new Date(order.createdAt), 'PPp')}
+                            Created by {order.createdBy?.name || 'Unknown'} on {order.createdAt ? format(new Date(order.createdAt), 'PPp') : 'N/A'}
                           </p>
                         </div>
                       </div>
@@ -511,7 +586,7 @@ export default function ProductionOrderDetailsPage() {
                           <div className="flex-1">
                             <p className="text-gray-900 font-medium">Production Started</p>
                             <p className="text-sm text-gray-600">
-                              Started on {format(new Date(order.startDate), 'PPp')}
+                              Started on {order.startDate ? format(new Date(order.startDate), 'PPp') : 'N/A'}
                             </p>
                           </div>
                         </div>
@@ -526,7 +601,7 @@ export default function ProductionOrderDetailsPage() {
                           <div className="flex-1">
                             <p className="text-gray-900 font-medium">Production Completed</p>
                             <p className="text-sm text-gray-600">
-                              Completed on {format(new Date(order.endDate), 'PPp')}
+                              Completed on {order.endDate ? format(new Date(order.endDate), 'PPp') : 'N/A'}
                             </p>
                           </div>
                         </div>

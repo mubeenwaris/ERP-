@@ -1,6 +1,6 @@
-import { Injectable, BadRequestException, Logger } from '@nestjs/common';
-import { PrismaClient, InvoiceSettings } from '@prisma/client';
-import { UpdateInvoiceSettingsDto } from './dto/update-invoice-settings.dto';
+import { Injectable, BadRequestException, Logger } from "@nestjs/common";
+import { PrismaClient, InvoiceSettings } from "@prisma/client";
+import { UpdateInvoiceSettingsDto } from "./dto/update-invoice-settings.dto";
 
 @Injectable()
 export class InvoiceSettingsService {
@@ -8,7 +8,9 @@ export class InvoiceSettingsService {
 
   private getPrisma(tenantClient?: PrismaClient): PrismaClient {
     if (!tenantClient) {
-      throw new BadRequestException('Tenant context is required for invoice settings operations');
+      throw new BadRequestException(
+        "Tenant context is required for invoice settings operations",
+      );
     }
     return tenantClient;
   }
@@ -16,11 +18,14 @@ export class InvoiceSettingsService {
   /**
    * Get default invoice settings matching current hardcoded values
    */
-  getDefaultSettings(): Omit<InvoiceSettings, 'id' | 'createdAt' | 'updatedAt'> {
+  getDefaultSettings(): Omit<
+    InvoiceSettings,
+    "id" | "createdAt" | "updatedAt"
+  > {
     return {
       // Page Settings
-      pageSize: 'A4',
-      pageOrientation: 'portrait',
+      pageSize: "A4",
+      pageOrientation: "portrait",
       customPageWidth: null,
       customPageHeight: null,
       margin: 16,
@@ -28,10 +33,10 @@ export class InvoiceSettingsService {
       // Header Settings
       showLogo: false,
       logoSize: 50,
-      logoPosition: 'center',
+      logoPosition: "center",
       brandNameFontSize: 19,
-      brandNameColor: '#111827',
-      receiptTitle: 'SALES RECEIPT',
+      brandNameColor: "#111827",
+      receiptTitle: "SALES RECEIPT",
       receiptTitleFontSize: 11,
       showLocationAddress: true,
 
@@ -47,13 +52,13 @@ export class InvoiceSettingsService {
       footerText: null,
       showFooter: true,
       footerFontSize: 8,
-      footerColor: '#9ca3af',
+      footerColor: "#9ca3af",
 
       // Color Scheme
-      dividerColor: '#d1d5db',
-      dividerStyle: 'dashed',
+      dividerColor: "#d1d5db",
+      dividerStyle: "dashed",
       backgroundColor: null,
-      textColor: '#111827',
+      textColor: "#111827",
     };
   }
 
@@ -65,7 +70,7 @@ export class InvoiceSettingsService {
 
     // Try to find existing settings
     const existingSettings = await prisma.invoiceSettings.findFirst({
-      orderBy: { createdAt: 'desc' },
+      orderBy: { createdAt: "desc" },
     });
 
     if (existingSettings) {
@@ -73,7 +78,7 @@ export class InvoiceSettingsService {
     }
 
     // No settings exist, create default
-    this.logger.log('No invoice settings found, creating default settings');
+    this.logger.log("No invoice settings found, creating default settings");
     const defaultSettings = this.getDefaultSettings();
 
     const newSettings = await prisma.invoiceSettings.create({
@@ -101,45 +106,69 @@ export class InvoiceSettingsService {
       data: {
         // Page Settings
         pageSize: updateDto.pageSize ?? existingSettings.pageSize,
-        pageOrientation: updateDto.pageOrientation ?? existingSettings.pageOrientation,
-        customPageWidth: updateDto.customPageWidth !== undefined ? updateDto.customPageWidth : existingSettings.customPageWidth,
-        customPageHeight: updateDto.customPageHeight !== undefined ? updateDto.customPageHeight : existingSettings.customPageHeight,
+        pageOrientation:
+          updateDto.pageOrientation ?? existingSettings.pageOrientation,
+        customPageWidth:
+          updateDto.customPageWidth !== undefined
+            ? updateDto.customPageWidth
+            : existingSettings.customPageWidth,
+        customPageHeight:
+          updateDto.customPageHeight !== undefined
+            ? updateDto.customPageHeight
+            : existingSettings.customPageHeight,
         margin: updateDto.margin ?? existingSettings.margin,
 
         // Header Settings
         showLogo: updateDto.showLogo ?? existingSettings.showLogo,
         logoSize: updateDto.logoSize ?? existingSettings.logoSize,
         logoPosition: updateDto.logoPosition ?? existingSettings.logoPosition,
-        brandNameFontSize: updateDto.brandNameFontSize ?? existingSettings.brandNameFontSize,
-        brandNameColor: updateDto.brandNameColor ?? existingSettings.brandNameColor,
+        brandNameFontSize:
+          updateDto.brandNameFontSize ?? existingSettings.brandNameFontSize,
+        brandNameColor:
+          updateDto.brandNameColor ?? existingSettings.brandNameColor,
         receiptTitle: updateDto.receiptTitle ?? existingSettings.receiptTitle,
-        receiptTitleFontSize: updateDto.receiptTitleFontSize ?? existingSettings.receiptTitleFontSize,
-        showLocationAddress: updateDto.showLocationAddress ?? existingSettings.showLocationAddress,
+        receiptTitleFontSize:
+          updateDto.receiptTitleFontSize ??
+          existingSettings.receiptTitleFontSize,
+        showLocationAddress:
+          updateDto.showLocationAddress ?? existingSettings.showLocationAddress,
 
         // Content Settings
-        showCustomerInfo: updateDto.showCustomerInfo ?? existingSettings.showCustomerInfo,
-        customerInfoFontSize: updateDto.customerInfoFontSize ?? existingSettings.customerInfoFontSize,
-        showItemsTable: updateDto.showItemsTable ?? existingSettings.showItemsTable,
-        itemsTableFontSize: updateDto.itemsTableFontSize ?? existingSettings.itemsTableFontSize,
+        showCustomerInfo:
+          updateDto.showCustomerInfo ?? existingSettings.showCustomerInfo,
+        customerInfoFontSize:
+          updateDto.customerInfoFontSize ??
+          existingSettings.customerInfoFontSize,
+        showItemsTable:
+          updateDto.showItemsTable ?? existingSettings.showItemsTable,
+        itemsTableFontSize:
+          updateDto.itemsTableFontSize ?? existingSettings.itemsTableFontSize,
         showPayments: updateDto.showPayments ?? existingSettings.showPayments,
-        paymentsFontSize: updateDto.paymentsFontSize ?? existingSettings.paymentsFontSize,
+        paymentsFontSize:
+          updateDto.paymentsFontSize ?? existingSettings.paymentsFontSize,
 
         // Footer Settings
-        footerText: updateDto.footerText !== undefined ? updateDto.footerText : existingSettings.footerText,
+        footerText:
+          updateDto.footerText !== undefined
+            ? updateDto.footerText
+            : existingSettings.footerText,
         showFooter: updateDto.showFooter ?? existingSettings.showFooter,
-        footerFontSize: updateDto.footerFontSize ?? existingSettings.footerFontSize,
+        footerFontSize:
+          updateDto.footerFontSize ?? existingSettings.footerFontSize,
         footerColor: updateDto.footerColor ?? existingSettings.footerColor,
 
         // Color Scheme
         dividerColor: updateDto.dividerColor ?? existingSettings.dividerColor,
         dividerStyle: updateDto.dividerStyle ?? existingSettings.dividerStyle,
-        backgroundColor: updateDto.backgroundColor !== undefined ? updateDto.backgroundColor : existingSettings.backgroundColor,
+        backgroundColor:
+          updateDto.backgroundColor !== undefined
+            ? updateDto.backgroundColor
+            : existingSettings.backgroundColor,
         textColor: updateDto.textColor ?? existingSettings.textColor,
       },
     });
 
-    this.logger.log('Invoice settings updated successfully');
+    this.logger.log("Invoice settings updated successfully");
     return updatedSettings;
   }
 }
-

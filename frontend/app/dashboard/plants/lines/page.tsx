@@ -1,6 +1,6 @@
 'use client'
 
-import { useState } from 'react'
+import { useState, useMemo } from 'react'
 import { useQueryClient } from '@tanstack/react-query'
 import { useRouter } from 'next/navigation'
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card'
@@ -17,7 +17,7 @@ import { useDebounce } from '@/hooks/useDebounce'
 export default function ProductionLinesPage() {
   const router = useRouter()
   const queryClient = useQueryClient()
-  
+
   const [search, setSearch] = useState('')
   const [plantFilter, setPlantFilter] = useState<string>('all')
   const [statusFilter, setStatusFilter] = useState<string>('all')
@@ -27,8 +27,17 @@ export default function ProductionLinesPage() {
   const debouncedSearch = useDebounce(search, 300)
 
   // Fetch plants for filter
-  const { data: plantsData } = usePlants({ limit: 100 })
-  const plants = plantsData?.data || []
+  const { data: plantsResponse } = usePlants({ limit: 100 })
+  const plants = useMemo(() => {
+    if (!plantsResponse) return []
+    // Deep probe for data array
+    const rawData = (plantsResponse as any).data ?? plantsResponse
+    if (!Array.isArray(rawData) && typeof rawData === 'object' && rawData !== null) {
+      const arrayKey = Object.keys(rawData).find(key => Array.isArray((rawData as any)[key]))
+      if (arrayKey) return (rawData as any)[arrayKey]
+    }
+    return Array.isArray(rawData) ? rawData : []
+  }, [plantsResponse])
 
   // Build filters
   const filters: ProductionLineFilters = {
@@ -40,9 +49,29 @@ export default function ProductionLinesPage() {
   }
 
   // Fetch production lines
-  const { data: linesData, isLoading } = useProductionLines(filters)
-  const lines = linesData?.data || []
-  const totalPages = linesData?.meta?.totalPages || 1
+  const { data: linesResponse, isLoading } = useProductionLines(filters)
+  const lines = useMemo(() => {
+    // #region agent log
+    if (typeof window !== 'undefined') {
+      fetch('http://127.0.0.1:7242/ingest/56a9e1c9-01c1-40be-a4cd-798dd9e71b5f',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({location:'lines/page.tsx:useMemo',message:'Processing lines response',data:{hasLinesResponse:!!linesResponse,linesResponseType:typeof linesResponse,linesResponseKeys:linesResponse?Object.keys(linesResponse):[],hasData:!!linesResponse?.data,dataIsArray:Array.isArray(linesResponse?.data),dataLength:Array.isArray(linesResponse?.data)?linesResponse.data.length:0,filters:JSON.stringify(filters)},timestamp:Date.now(),sessionId:'debug-session',runId:'run1',hypothesisId:'D'})}).catch(()=>{})
+    }
+    // #endregion
+    if (!linesResponse) return []
+    // useProductionLines returns { data: [...] }
+    const linesArray = linesResponse?.data || []
+    const result = Array.isArray(linesArray) ? linesArray : []
+    // #region agent log
+    if (typeof window !== 'undefined') {
+      fetch('http://127.0.0.1:7242/ingest/56a9e1c9-01c1-40be-a4cd-798dd9e71b5f',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({location:'lines/page.tsx:useMemo',message:'Final lines array',data:{resultLength:result.length,resultIds:result.map((l:any)=>l.id)},timestamp:Date.now(),sessionId:'debug-session',runId:'run1',hypothesisId:'D'})}).catch(()=>{})
+    }
+    // #endregion
+    return result
+  }, [linesResponse, filters])
+
+  const totalPages = useMemo(() => {
+    if (!linesResponse || Array.isArray(linesResponse)) return 1
+    return (linesResponse as any).meta?.totalPages || 1
+  }, [linesResponse])
 
   const handleRefresh = async () => {
     setIsRefreshing(true)
@@ -118,7 +147,7 @@ export default function ProductionLinesPage() {
                     </SelectTrigger>
                     <SelectContent>
                       <SelectItem value="all">All Plants</SelectItem>
-                      {plants.map((plant: Plant) => (
+                      {Array.isArray(plants) && plants.map((plant: Plant) => (
                         <SelectItem key={plant.id} value={plant.id}>
                           {plant.name}
                         </SelectItem>
@@ -148,9 +177,9 @@ export default function ProductionLinesPage() {
                       Refresh
                     </Button>
                     {(search || plantFilter !== 'all' || statusFilter !== 'all') && (
-                      <Button 
-                        variant="outline" 
-                        onClick={clearFilters} 
+                      <Button
+                        variant="outline"
+                        onClick={clearFilters}
                         className="h-11 border-gray-300 text-gray-700 hover:bg-gray-50"
                       >
                         <X className="h-4 w-4 mr-2" />
@@ -185,9 +214,9 @@ export default function ProductionLinesPage() {
                       </TableRow>
                     </TableHeader>
                     <TableBody>
-                      {lines.map((line: ProductionLine) => (
-                        <TableRow 
-                          key={line.id} 
+                      {Array.isArray(lines) && lines.map((line: ProductionLine) => (
+                        <TableRow
+                          key={line.id}
                           className="border-gray-200 hover:bg-gray-50 cursor-pointer"
                           onClick={() => router.push(`/dashboard/factory/plants/${line.plantId}`)}
                         >

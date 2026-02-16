@@ -10,7 +10,7 @@ import { getDummyDataStore } from '@/hooks/useWarehouses'
 import { toast } from 'react-hot-toast'
 
 // Set to true to use dummy data (frontend-only mode)
-const USE_DUMMY_DATA = true
+const USE_DUMMY_DATA = process.env.NEXT_PUBLIC_USE_DUMMY_DATA === 'true'
 
 interface CapacityAlert {
   id: string

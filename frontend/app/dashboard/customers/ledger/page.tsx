@@ -174,10 +174,7 @@ export default function CustomerLedgerPage() {
     }
   }
 
-  const filteredLedger = ledger?.ledger?.filter((entry: LedgerEntry) => 
-    entry.reference.toLowerCase().includes(searchTerm.toLowerCase()) ||
-    entry.description.toLowerCase().includes(searchTerm.toLowerCase())
-  ) || [];
+  // filteredLedger will be defined inside the conditional block where ledger is guaranteed
 
   // Show loading state
   if (isLoadingOverview) {
@@ -207,7 +204,58 @@ export default function CustomerLedgerPage() {
   }
 
   // If a specific customer is selected, show their detailed ledger
-  if (selectedCustomer && ledger) {
+  if (selectedCustomer) {
+    if (isLoadingLedger) {
+      return (
+        <div className="min-h-screen bg-gray-900 text-white flex items-center justify-center">
+          <div className="text-center">
+            <RefreshCw className="h-12 w-12 animate-spin text-green-600 mx-auto mb-4" />
+            <p className="text-gray-400">Loading ledger data...</p>
+          </div>
+        </div>
+      )
+    }
+
+    if (ledgerError || !ledger) {
+      return (
+        <div className="min-h-screen bg-gray-900 text-white flex items-center justify-center">
+          <div className="text-center">
+            <AlertCircle className="h-12 w-12 text-red-500 mx-auto mb-4" />
+            <p className="text-red-600 font-medium mb-2">Error loading ledger</p>
+            <p className="text-gray-400 text-sm mb-4">{ledgerError?.message || 'Failed to load customer ledger data'}</p>
+            <Button onClick={() => refetchLedger()} variant="outline" className="border-gray-600 text-gray-300">
+              <RefreshCw className="h-4 w-4 mr-2" />
+              Retry
+            </Button>
+          </div>
+        </div>
+      )
+    }
+
+    // Ensure ledger has customer and summary
+    if (!ledger.customer || !ledger.summary) {
+      return (
+        <div className="min-h-screen bg-gray-900 text-white flex items-center justify-center">
+          <div className="text-center">
+            <AlertCircle className="h-12 w-12 text-yellow-500 mx-auto mb-4" />
+            <p className="text-yellow-600 font-medium mb-2">Invalid ledger data</p>
+            <p className="text-gray-400 text-sm">Ledger data structure is incomplete</p>
+          </div>
+        </div>
+      )
+    }
+
+    // Define filteredLedger here where ledger is guaranteed to exist
+    const filteredLedger = (ledger?.ledger || []).filter((entry: LedgerEntry) => {
+      if (!searchTerm) return true
+      const search = searchTerm.toLowerCase()
+      return (
+        entry.reference?.toLowerCase().includes(search) ||
+        entry.description?.toLowerCase().includes(search) ||
+        entry.type?.toLowerCase().includes(search)
+      )
+    })
+
     return (
       <div className="min-h-screen bg-gray-900 text-white">
         <div className="container mx-auto px-4 py-8">
@@ -258,19 +306,19 @@ export default function CustomerLedgerPage() {
               <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-4 gap-4">
                 <div>
                   <Label className="text-gray-400">Name</Label>
-                  <p className="text-white font-medium">{ledger.customer.name}</p>
+                  <p className="text-white font-medium">{ledger.customer?.name || 'N/A'}</p>
                 </div>
                 <div>
                   <Label className="text-gray-400">Email</Label>
-                  <p className="text-white">{ledger.customer.email}</p>
+                  <p className="text-white">{ledger.customer?.email || 'N/A'}</p>
                 </div>
                 <div>
                   <Label className="text-gray-400">Phone</Label>
-                  <p className="text-white">{ledger.customer.phone}</p>
+                  <p className="text-white">{ledger.customer?.phone || 'N/A'}</p>
                 </div>
                 <div>
                   <Label className="text-gray-400">Customer Number</Label>
-                  <p className="text-white font-mono">{ledger.customer.customerNumber}</p>
+                  <p className="text-white font-mono">{ledger.customer?.customerNumber || 'N/A'}</p>
                 </div>
               </div>
             </CardContent>
@@ -285,7 +333,7 @@ export default function CustomerLedgerPage() {
                   <div className="ml-4">
                     <p className="text-sm font-medium text-blue-100">Total Sales</p>
                     <p className="text-2xl font-semibold text-white">
-                      Rs. {ledger.summary.totalSales.toFixed(2)}
+                      Rs. {(ledger.summary?.totalSales || 0).toFixed(2)}
                     </p>
                   </div>
                 </div>
@@ -299,10 +347,10 @@ export default function CustomerLedgerPage() {
                   <div className="ml-4">
                     <p className="text-sm font-medium text-purple-100">Opening Balance</p>
                     <p className="text-2xl font-semibold text-white">
-                      Rs. {Math.abs(ledger.summary.openingBalance || 0).toFixed(2)}
+                      Rs. {Math.abs(ledger.summary?.openingBalance || 0).toFixed(2)}
                     </p>
                     <p className="text-xs text-purple-100/80">
-                      {ledger.summary.openingBalance && ledger.summary.openingBalance < 0
+                      {ledger.summary?.openingBalance && ledger.summary.openingBalance < 0
                         ? 'You owe customer'
                         : 'Customer owes you'}
                     </p>
@@ -318,7 +366,7 @@ export default function CustomerLedgerPage() {
                   <div className="ml-4">
                     <p className="text-sm font-medium text-green-100">Total Paid</p>
                     <p className="text-2xl font-semibold text-white">
-                      Rs. {ledger.summary.totalPaid.toFixed(2)}
+                      Rs. {(ledger.summary?.totalPaid || 0).toFixed(2)}
                     </p>
                   </div>
                 </div>
@@ -332,21 +380,21 @@ export default function CustomerLedgerPage() {
                   <div className="ml-4">
                     <p className="text-sm font-medium text-orange-100">Total Refunds</p>
                     <p className="text-2xl font-semibold text-white">
-                      Rs. {ledger.summary.totalRefunds.toFixed(2)}
+                      Rs. {(ledger.summary?.totalRefunds || 0).toFixed(2)}
                     </p>
                   </div>
                 </div>
               </CardContent>
             </Card>
 
-            <Card className={`border-0 ${ledger.summary.currentBalance >= 0 ? 'bg-gradient-to-r from-red-600 to-red-700' : 'bg-gradient-to-r from-green-600 to-green-700'}`}>
+            <Card className={`border-0 ${(ledger.summary?.currentBalance || 0) >= 0 ? 'bg-gradient-to-r from-red-600 to-red-700' : 'bg-gradient-to-r from-green-600 to-green-700'}`}>
               <CardContent className="p-6">
                 <div className="flex items-center">
                   <Calendar className="h-8 w-8 text-white" />
                   <div className="ml-4">
                     <p className="text-sm font-medium text-white/80">Current Balance</p>
                     <p className="text-2xl font-semibold text-white">
-                      Rs. {ledger.summary.currentBalance.toFixed(2)}
+                      Rs. {(ledger.summary?.currentBalance || 0).toFixed(2)}
                     </p>
                   </div>
                 </div>

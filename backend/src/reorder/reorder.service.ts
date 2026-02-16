@@ -1,11 +1,13 @@
-import { BadRequestException, Injectable } from '@nestjs/common';
-import { Prisma, PrismaClient } from '@prisma/client';
+import { BadRequestException, Injectable } from "@nestjs/common";
+import { Prisma, PrismaClient } from "@prisma/client";
 
 @Injectable()
 export class ReorderService {
   private getPrisma(tenantClient?: PrismaClient | Prisma.TransactionClient) {
     if (!tenantClient) {
-      throw new BadRequestException('Tenant context is required for reorder operations');
+      throw new BadRequestException(
+        "Tenant context is required for reorder operations",
+      );
     }
 
     return tenantClient;
@@ -23,8 +25,8 @@ export class ReorderService {
             sku: true,
             uom: {
               select: {
-                symbol: true
-              }
+                symbol: true,
+              },
             },
             reorderLevel: true,
           },
@@ -36,23 +38,25 @@ export class ReorderService {
           },
         },
       },
-      orderBy: [
-        { product: { name: 'asc' } },
-        { location: { name: 'asc' } },
-      ],
+      orderBy: [{ product: { name: "asc" } }, { location: { name: "asc" } }],
     });
 
     // Filter balances where quantity is less than reorder level
-    return stockBalances.filter(balance => balance.quantity < balance.product.reorderLevel);
+    return stockBalances.filter(
+      (balance) => balance.quantity < balance.product.reorderLevel,
+    );
   }
 
   async getReorderSummary(tenantClient: PrismaClient) {
     const alerts = await this.getReorderAlerts(tenantClient);
-    
+
     const summary = {
       totalAlerts: alerts.length,
-      criticalAlerts: alerts.filter(alert => alert.quantity <= 0).length,
-      lowStockAlerts: alerts.filter(alert => alert.quantity > 0 && alert.quantity < alert.product.reorderLevel).length,
+      criticalAlerts: alerts.filter((alert) => alert.quantity <= 0).length,
+      lowStockAlerts: alerts.filter(
+        (alert) =>
+          alert.quantity > 0 && alert.quantity < alert.product.reorderLevel,
+      ).length,
       alertsByLocation: this.groupByLocation(alerts),
       alertsByProduct: this.groupByProduct(alerts),
     };
@@ -67,8 +71,8 @@ export class ReorderService {
       include: {
         uom: {
           select: {
-            symbol: true
-          }
+            symbol: true,
+          },
         },
         stockBalances: {
           include: {
@@ -87,7 +91,10 @@ export class ReorderService {
       return null;
     }
 
-    const totalStock = product.stockBalances.reduce((sum, balance) => sum + balance.quantity, 0);
+    const totalStock = product.stockBalances.reduce(
+      (sum, balance) => sum + balance.quantity,
+      0,
+    );
     const suggestedReorder = Math.max(0, product.reorderLevel - totalStock);
 
     return {
@@ -100,10 +107,10 @@ export class ReorderService {
       },
       currentStock: totalStock,
       suggestedReorder,
-      stockByLocation: product.stockBalances.map(balance => ({
+      stockByLocation: product.stockBalances.map((balance) => ({
         location: balance.location,
         quantity: balance.quantity,
-        status: balance.quantity < product.reorderLevel ? 'LOW' : 'OK',
+        status: balance.quantity < product.reorderLevel ? "LOW" : "OK",
       })),
     };
   }
@@ -118,7 +125,7 @@ export class ReorderService {
       return acc;
     }, {});
 
-    return Object.keys(grouped).map(locationName => ({
+    return Object.keys(grouped).map((locationName) => ({
       location: locationName,
       count: grouped[locationName].length,
       alerts: grouped[locationName],
@@ -135,7 +142,7 @@ export class ReorderService {
       return acc;
     }, {});
 
-    return Object.keys(grouped).map(productName => ({
+    return Object.keys(grouped).map((productName) => ({
       product: productName,
       count: grouped[productName].length,
       alerts: grouped[productName],

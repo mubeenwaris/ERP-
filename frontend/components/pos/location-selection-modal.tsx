@@ -40,8 +40,18 @@ export default function LocationSelectionModal({
     try {
       setIsLoading(true);
       const response = await apiClient.get('/locations');
-      const data = response.data;
-      setLocations(data.data || []);
+      const responseData = response.data;
+      // Handle wrapped response from ResponseInterceptor
+      // Response format: { success: true, message: string, data: { data: [...], meta: {...} } }
+      // Or direct: { data: [...], meta: {...} }
+      const locationsArray = Array.isArray(responseData?.data) 
+        ? responseData.data 
+        : Array.isArray(responseData?.data?.data)
+        ? responseData.data.data
+        : Array.isArray(responseData)
+        ? responseData
+        : [];
+      setLocations(locationsArray);
     } catch (error) {
       console.error('Error loading locations:', error);
       toast.error('Failed to load locations');

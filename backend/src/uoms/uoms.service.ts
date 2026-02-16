@@ -1,9 +1,18 @@
-import { BadRequestException, Injectable, Logger, NotFoundException, ConflictException } from '@nestjs/common';
-import { PrismaClient } from '@prisma/client';
-import { CreateUOMDto } from './dto/create-uom.dto';
-import { UpdateUOMDto } from './dto/update-uom.dto';
-import { PaginationDto } from '../common/dto/pagination.dto';
-import { createPaginatedResponse, getPaginationParams } from '../common/utils/pagination.helper';
+import {
+  BadRequestException,
+  Injectable,
+  Logger,
+  NotFoundException,
+  ConflictException,
+} from "@nestjs/common";
+import { PrismaClient } from "@prisma/client";
+import { CreateUOMDto } from "./dto/create-uom.dto";
+import { UpdateUOMDto } from "./dto/update-uom.dto";
+import { PaginationDto } from "../common/dto/pagination.dto";
+import {
+  createPaginatedResponse,
+  getPaginationParams,
+} from "../common/utils/pagination.helper";
 
 @Injectable()
 export class UOMsService {
@@ -11,27 +20,39 @@ export class UOMsService {
 
   private getPrisma(tenantClient?: PrismaClient): PrismaClient {
     if (!tenantClient) {
-      throw new BadRequestException('Tenant context is required for UOM operations');
+      throw new BadRequestException(
+        "Tenant context is required for UOM operations",
+      );
     }
 
     return tenantClient;
   }
 
-  async create(tenantClient: PrismaClient, createUOMDto: CreateUOMDto) {
+  async create(
+    tenantClient: PrismaClient,
+    createUOMDto: CreateUOMDto,
+    userId?: string,
+  ) {
     const prisma = this.getPrisma(tenantClient);
-    this.logger.log(`Creating UOM: ${createUOMDto.name} (${createUOMDto.symbol})`);
-    
+    this.logger.log(
+      `Creating UOM: ${createUOMDto.name} (${createUOMDto.symbol})`,
+    );
+
     // Check if UOM with this symbol already exists
     const existingUOM = await prisma.uOM.findUnique({
       where: { symbol: createUOMDto.symbol },
     });
 
     if (existingUOM) {
-      throw new ConflictException('UOM with this symbol already exists');
+      throw new ConflictException("UOM with this symbol already exists");
     }
 
     const uom = await prisma.uOM.create({
-      data: createUOMDto,
+      data: {
+        ...createUOMDto,
+        createdBy: userId || null,
+        updatedBy: userId || null,
+      },
     });
 
     this.logger.log(`UOM created successfully: ${uom.id}`);
@@ -42,21 +63,21 @@ export class UOMsService {
     const prisma = this.getPrisma(tenantClient);
     const { page = 1, limit = 10 } = paginationDto;
     const { skip, take } = getPaginationParams(page, limit);
-    
-    this.logger.log('Fetching all UOMs');
-    
+
+    this.logger.log("Fetching all UOMs");
+
     const [uoms, total] = await Promise.all([
       prisma.uOM.findMany({
         where: { isActive: true },
-        orderBy: { name: 'asc' },
+        orderBy: { name: "asc" },
         include: {
           _count: {
-            select: { 
+            select: {
               products: {
-                where: { isActive: true }
-              }
-            }
-          }
+                where: { isActive: true },
+              },
+            },
+          },
         },
         skip,
         take,
@@ -65,7 +86,7 @@ export class UOMsService {
     ]);
 
     // Transform to include product count
-    const uomsWithCount = uoms.map(uom => ({
+    const uomsWithCount = uoms.map((uom) => ({
       id: uom.id,
       name: uom.name,
       symbol: uom.symbol,
@@ -73,32 +94,34 @@ export class UOMsService {
       isActive: uom.isActive,
       createdAt: uom.createdAt,
       updatedAt: uom.updatedAt,
-      productCount: uom._count.products
+      productCount: uom._count.products,
     }));
 
-    this.logger.log(`Found ${total} total UOMs, returning ${uomsWithCount.length} for page ${page}`);
+    this.logger.log(
+      `Found ${total} total UOMs, returning ${uomsWithCount.length} for page ${page}`,
+    );
     return createPaginatedResponse(uomsWithCount, total, page, limit);
   }
 
   async findOne(tenantClient: PrismaClient, id: string) {
     const prisma = this.getPrisma(tenantClient);
     this.logger.log(`Finding UOM: ${id}`);
-    
+
     const uom = await prisma.uOM.findUnique({
       where: { id },
       include: {
         _count: {
-          select: { 
+          select: {
             products: {
-              where: { isActive: true }
-            }
-          }
-        }
-      }
+              where: { isActive: true },
+            },
+          },
+        },
+      },
     });
 
     if (!uom) {
-      throw new NotFoundException('UOM not found');
+      throw new NotFoundException("UOM not found");
     }
 
     return {
@@ -109,21 +132,26 @@ export class UOMsService {
       isActive: uom.isActive,
       createdAt: uom.createdAt,
       updatedAt: uom.updatedAt,
-      productCount: uom._count.products
+      productCount: uom._count.products,
     };
   }
 
-  async update(tenantClient: PrismaClient, id: string, updateUOMDto: UpdateUOMDto) {
+  async update(
+    tenantClient: PrismaClient,
+    id: string,
+    updateUOMDto: UpdateUOMDto,
+    userId?: string,
+  ) {
     const prisma = this.getPrisma(tenantClient);
     this.logger.log(`Updating UOM: ${id}`);
-    
+
     // Check if UOM exists
     const existingUOM = await prisma.uOM.findUnique({
       where: { id },
     });
 
     if (!existingUOM) {
-      throw new NotFoundException('UOM not found');
+      throw new NotFoundException("UOM not found");
     }
 
     // If updating symbol, check if new symbol already exists
@@ -133,22 +161,25 @@ export class UOMsService {
       });
 
       if (symbolExists) {
-        throw new ConflictException('UOM with this symbol already exists');
+        throw new ConflictException("UOM with this symbol already exists");
       }
     }
 
     const uom = await prisma.uOM.update({
       where: { id },
-      data: updateUOMDto,
+      data: {
+        ...updateUOMDto,
+        updatedBy: userId || null,
+      },
       include: {
         _count: {
-          select: { 
+          select: {
             products: {
-              where: { isActive: true }
-            }
-          }
-        }
-      }
+              where: { isActive: true },
+            },
+          },
+        },
+      },
     });
 
     this.logger.log(`UOM updated successfully: ${id}`);
@@ -160,35 +191,37 @@ export class UOMsService {
       isActive: uom.isActive,
       createdAt: uom.createdAt,
       updatedAt: uom.updatedAt,
-      productCount: uom._count.products
+      productCount: uom._count.products,
     };
   }
 
   async remove(tenantClient: PrismaClient, id: string) {
     const prisma = this.getPrisma(tenantClient);
     this.logger.log(`Deleting UOM: ${id}`);
-    
+
     // Check if UOM exists
     const existingUOM = await prisma.uOM.findUnique({
       where: { id },
       include: {
         _count: {
-          select: { 
+          select: {
             products: {
-              where: { isActive: true }
-            }
-          }
-        }
-      }
+              where: { isActive: true },
+            },
+          },
+        },
+      },
     });
 
     if (!existingUOM) {
-      throw new NotFoundException('UOM not found');
+      throw new NotFoundException("UOM not found");
     }
 
     // Check if UOM is being used by any products
     if (existingUOM._count.products > 0) {
-      throw new ConflictException('Cannot delete UOM that is being used by products');
+      throw new ConflictException(
+        "Cannot delete UOM that is being used by products",
+      );
     }
 
     await prisma.uOM.delete({
@@ -196,24 +229,27 @@ export class UOMsService {
     });
 
     this.logger.log(`UOM deleted successfully: ${id}`);
-    return { message: 'UOM deleted successfully' };
+    return { message: "UOM deleted successfully" };
   }
 
-  async toggleActive(tenantClient: PrismaClient, id: string) {
+  async toggleActive(tenantClient: PrismaClient, id: string, userId?: string) {
     const prisma = this.getPrisma(tenantClient);
     this.logger.log(`Toggling UOM active status: ${id}`);
-    
+
     const existingUOM = await prisma.uOM.findUnique({
       where: { id },
     });
 
     if (!existingUOM) {
-      throw new NotFoundException('UOM not found');
+      throw new NotFoundException("UOM not found");
     }
 
     const uom = await prisma.uOM.update({
       where: { id },
-      data: { isActive: !existingUOM.isActive },
+      data: {
+        isActive: !existingUOM.isActive,
+        updatedBy: userId || null,
+      },
     });
 
     this.logger.log(`UOM active status toggled: ${id} -> ${uom.isActive}`);
@@ -223,21 +259,23 @@ export class UOMsService {
   async bulkDelete(tenantClient: PrismaClient, ids: string[]) {
     const prisma = this.getPrisma(tenantClient);
     this.logger.log(`Bulk deleting ${ids.length} UOMs`);
-    
+
     // Check for UOMs with products
     const uomsWithProducts = await prisma.uOM.findMany({
-      where: { 
+      where: {
         id: { in: ids },
         products: {
-          some: {}
-        }
+          some: {},
+        },
       },
-      select: { id: true, name: true, symbol: true }
+      select: { id: true, name: true, symbol: true },
     });
 
     if (uomsWithProducts.length > 0) {
-      const uomNames = uomsWithProducts.map(u => `${u.name} (${u.symbol})`);
-      throw new ConflictException(`Cannot delete UOMs that are being used by products: ${uomNames.join(', ')}`);
+      const uomNames = uomsWithProducts.map((u) => `${u.name} (${u.symbol})`);
+      throw new ConflictException(
+        `Cannot delete UOMs that are being used by products: ${uomNames.join(", ")}`,
+      );
     }
 
     const deletedUOMs = await prisma.uOM.deleteMany({
@@ -245,6 +283,6 @@ export class UOMsService {
     });
 
     this.logger.log(`Bulk deleted ${deletedUOMs.count} UOMs`);
-    return { count: deletedUOMs.count, message: 'UOMs deleted successfully' };
+    return { count: deletedUOMs.count, message: "UOMs deleted successfully" };
   }
 }

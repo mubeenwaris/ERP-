@@ -1,37 +1,54 @@
-import { BadRequestException, ConflictException, Injectable, NotFoundException } from '@nestjs/common';
-import { OpeningBalanceType, Prisma, PrismaClient } from '@prisma/client';
-import { CreateCustomerDto, CustomerOpeningBalanceDto } from './dto/create-customer.dto';
-import { UpdateCustomerDto } from './dto/update-customer.dto';
-import { CustomerFiltersDto } from './dto/customer-filters.dto';
-import { CustomerStatsDto } from './dto/customer-stats.dto';
-import { createPaginatedResponse } from '../common/utils/pagination.helper';
+import {
+  BadRequestException,
+  ConflictException,
+  Injectable,
+  NotFoundException,
+} from "@nestjs/common";
+import { OpeningBalanceType, Prisma, PrismaClient } from "@prisma/client";
+import {
+  CreateCustomerDto,
+  CustomerOpeningBalanceDto,
+} from "./dto/create-customer.dto";
+import { UpdateCustomerDto } from "./dto/update-customer.dto";
+import { CustomerFiltersDto } from "./dto/customer-filters.dto";
+import { CustomerStatsDto } from "./dto/customer-stats.dto";
+import { createPaginatedResponse } from "../common/utils/pagination.helper";
 
 @Injectable()
 export class CustomersService {
   private getPrisma(tenantClient?: PrismaClient): PrismaClient {
     if (!tenantClient) {
-      throw new BadRequestException('Tenant context is required for customer operations');
+      throw new BadRequestException(
+        "Tenant context is required for customer operations",
+      );
     }
 
     return tenantClient;
   }
 
-  async create(tenantClient: PrismaClient, createCustomerDto: CreateCustomerDto, userId: string) {
+  async create(
+    tenantClient: PrismaClient,
+    createCustomerDto: CreateCustomerDto,
+    userId: string,
+  ) {
     const prisma = this.getPrisma(tenantClient);
     // Check for duplicate email if provided
     if (createCustomerDto.email) {
       const existingCustomer = await prisma.customer.findUnique({
-        where: { email: createCustomerDto.email }
+        where: { email: createCustomerDto.email },
       });
       if (existingCustomer) {
-        throw new ConflictException('Customer with this email already exists');
+        throw new ConflictException("Customer with this email already exists");
       }
     }
 
     // Generate unique customer number
     const customerNumber = await this.generateCustomerNumber(prisma);
 
-    const { openingBalance, ...customerData } = createCustomerDto as Omit<CreateCustomerDto, 'openingBalance'> & {
+    const { openingBalance, ...customerData } = createCustomerDto as Omit<
+      CreateCustomerDto,
+      "openingBalance"
+    > & {
       openingBalance?: CustomerOpeningBalanceDto;
     };
 
@@ -40,11 +57,17 @@ export class CustomersService {
       customerNumber,
     };
 
-    if (openingBalance && openingBalance.amount !== undefined && openingBalance.amount !== null) {
+    if (
+      openingBalance &&
+      openingBalance.amount !== undefined &&
+      openingBalance.amount !== null
+    ) {
       const amountDecimal = new Prisma.Decimal(openingBalance.amount);
       data.openingBalanceAmount = amountDecimal;
       data.openingBalanceType = openingBalance.type;
-      data.openingBalanceDate = openingBalance.date ? new Date(openingBalance.date) : new Date();
+      data.openingBalanceDate = openingBalance.date
+        ? new Date(openingBalance.date)
+        : new Date();
       data.openingBalanceNote = openingBalance.note;
       data.openingBalanceCreatedBy = userId;
 
@@ -73,9 +96,9 @@ export class CustomersService {
     // Apply search filter
     if (search) {
       where.OR = [
-        { name: { contains: search, mode: 'insensitive' } },
-        { email: { contains: search, mode: 'insensitive' } },
-        { phone: { contains: search, mode: 'insensitive' } },
+        { name: { contains: search, mode: "insensitive" } },
+        { email: { contains: search, mode: "insensitive" } },
+        { phone: { contains: search, mode: "insensitive" } },
       ];
     }
 
@@ -89,7 +112,7 @@ export class CustomersService {
         where,
         skip,
         take: limit,
-        orderBy: { createdAt: 'desc' },
+        orderBy: { createdAt: "desc" },
         select: {
           id: true,
           customerNumber: true,
@@ -129,14 +152,14 @@ export class CustomersService {
             status: true,
             paymentStatus: true,
           },
-          orderBy: { saleDate: 'desc' },
+          orderBy: { saleDate: "desc" },
           take: 10, // Last 10 sales
         },
       },
     });
 
     if (!customer) {
-      throw new NotFoundException('Customer not found');
+      throw new NotFoundException("Customer not found");
     }
 
     return customer;
@@ -156,21 +179,29 @@ export class CustomersService {
     });
   }
 
-  async update(tenantClient: PrismaClient, id: string, updateCustomerDto: UpdateCustomerDto, userId: string) {
+  async update(
+    tenantClient: PrismaClient,
+    id: string,
+    updateCustomerDto: UpdateCustomerDto,
+    userId: string,
+  ) {
     const prisma = this.getPrisma(tenantClient);
     const customer = await this.findOne(tenantClient, id);
 
     // Check for duplicate email if being updated
     if (updateCustomerDto.email && updateCustomerDto.email !== customer.email) {
       const existingCustomer = await prisma.customer.findUnique({
-        where: { email: updateCustomerDto.email }
+        where: { email: updateCustomerDto.email },
       });
       if (existingCustomer) {
-        throw new ConflictException('Customer with this email already exists');
+        throw new ConflictException("Customer with this email already exists");
       }
     }
 
-    const { openingBalance, ...updateData } = updateCustomerDto as Omit<UpdateCustomerDto, 'openingBalance'> & {
+    const { openingBalance, ...updateData } = updateCustomerDto as Omit<
+      UpdateCustomerDto,
+      "openingBalance"
+    > & {
       openingBalance?: CustomerOpeningBalanceDto;
     };
 
@@ -181,10 +212,15 @@ export class CustomersService {
     if (openingBalance) {
       const salesCount = await prisma.sale.count({ where: { customerId: id } });
       if (salesCount > 0) {
-        throw new BadRequestException('Cannot modify opening balance after transactions have been recorded.');
+        throw new BadRequestException(
+          "Cannot modify opening balance after transactions have been recorded.",
+        );
       }
 
-      if (openingBalance.amount === undefined || openingBalance.amount === null) {
+      if (
+        openingBalance.amount === undefined ||
+        openingBalance.amount === null
+      ) {
         data.openingBalanceAmount = null;
         data.openingBalanceType = null;
         data.openingBalanceDate = null;
@@ -194,9 +230,12 @@ export class CustomersService {
         const amountDecimal = new Prisma.Decimal(openingBalance.amount);
         data.openingBalanceAmount = amountDecimal;
         data.openingBalanceType = openingBalance.type;
-        data.openingBalanceDate = openingBalance.date ? new Date(openingBalance.date) : new Date();
+        data.openingBalanceDate = openingBalance.date
+          ? new Date(openingBalance.date)
+          : new Date();
         data.openingBalanceNote = openingBalance.note;
-        data.openingBalanceCreatedBy = customer.openingBalanceCreatedBy || undefined;
+        data.openingBalanceCreatedBy =
+          customer.openingBalanceCreatedBy || undefined;
 
         const numericImpact =
           openingBalance.type === OpeningBalanceType.RECEIVABLE
@@ -213,13 +252,20 @@ export class CustomersService {
     });
   }
 
-  async updateLoyaltyPoints(tenantClient: PrismaClient, id: string, points: number, action: 'ADD' | 'SUBTRACT', userId: string) {
+  async updateLoyaltyPoints(
+    tenantClient: PrismaClient,
+    id: string,
+    points: number,
+    action: "ADD" | "SUBTRACT",
+    userId: string,
+  ) {
     const prisma = this.getPrisma(tenantClient);
     const customer = await this.findOne(tenantClient, id);
 
-    const newPoints = action === 'ADD' 
-      ? customer.loyaltyPoints + points 
-      : Math.max(0, customer.loyaltyPoints - points);
+    const newPoints =
+      action === "ADD"
+        ? customer.loyaltyPoints + points
+        : Math.max(0, customer.loyaltyPoints - points);
 
     return prisma.customer.update({
       where: { id },
@@ -246,7 +292,7 @@ export class CustomersService {
 
     const customers = await prisma.customer.findMany({
       where: { isActive: false },
-      orderBy: { updatedAt: 'desc' },
+      orderBy: { updatedAt: "desc" },
       select: {
         id: true,
         customerNumber: true,
@@ -280,7 +326,11 @@ export class CustomersService {
     });
   }
 
-  async permanentDelete(tenantClient: PrismaClient, id: string, userId: string) {
+  async permanentDelete(
+    tenantClient: PrismaClient,
+    id: string,
+    userId: string,
+  ) {
     const prisma = this.getPrisma(tenantClient);
     const customer = await prisma.customer.findUnique({
       where: { id },
@@ -292,11 +342,13 @@ export class CustomersService {
     });
 
     if (!customer) {
-      throw new NotFoundException('Customer not found');
+      throw new NotFoundException("Customer not found");
     }
 
     if (Number(customer.balance) !== 0) {
-      throw new ConflictException('Cannot permanently delete customer with an outstanding balance');
+      throw new ConflictException(
+        "Cannot permanently delete customer with an outstanding balance",
+      );
     }
 
     await prisma.sale.updateMany({
@@ -313,28 +365,32 @@ export class CustomersService {
       where: { id },
     });
 
-    return { message: 'Customer permanently deleted successfully' };
+    return { message: "Customer permanently deleted successfully" };
   }
 
-  async getCustomerStats(tenantClient: PrismaClient, id: string): Promise<CustomerStatsDto> {
+  async getCustomerStats(
+    tenantClient: PrismaClient,
+    id: string,
+  ): Promise<CustomerStatsDto> {
     const prisma = this.getPrisma(tenantClient);
     const customer = await this.findOne(tenantClient, id);
 
     // Get sales statistics
     const salesStats = await prisma.sale.aggregate({
-      where: { customerId: id, status: 'COMPLETED' },
+      where: { customerId: id, status: "COMPLETED" },
       _count: { id: true },
       _sum: { totalAmount: true },
     });
 
     const totalPurchases = salesStats._count.id;
     const totalSpent = Number(salesStats._sum.totalAmount || 0);
-    const averageOrderValue = totalPurchases > 0 ? totalSpent / totalPurchases : 0;
+    const averageOrderValue =
+      totalPurchases > 0 ? totalSpent / totalPurchases : 0;
 
     // Get last purchase date
     const lastSale = await prisma.sale.findFirst({
-      where: { customerId: id, status: 'COMPLETED' },
-      orderBy: { saleDate: 'desc' },
+      where: { customerId: id, status: "COMPLETED" },
+      orderBy: { saleDate: "desc" },
       select: { saleDate: true },
     });
 
@@ -346,7 +402,7 @@ export class CustomersService {
     const thisMonthStats = await prisma.sale.aggregate({
       where: {
         customerId: id,
-        status: 'COMPLETED',
+        status: "COMPLETED",
         saleDate: { gte: startOfMonth },
       },
       _count: { id: true },
@@ -373,10 +429,10 @@ export class CustomersService {
     // Apply search filter
     if (search) {
       where.OR = [
-        { name: { contains: search, mode: 'insensitive' } },
-        { email: { contains: search, mode: 'insensitive' } },
-        { phone: { contains: search, mode: 'insensitive' } },
-        { customerNumber: { contains: search, mode: 'insensitive' } },
+        { name: { contains: search, mode: "insensitive" } },
+        { email: { contains: search, mode: "insensitive" } },
+        { phone: { contains: search, mode: "insensitive" } },
+        { customerNumber: { contains: search, mode: "insensitive" } },
       ];
     }
 
@@ -417,12 +473,12 @@ export class CustomersService {
           },
         },
       },
-      orderBy: { name: 'asc' },
+      orderBy: { name: "asc" },
     });
 
     // Pull refunds for all these customers in one query to avoid N+1
-    const customerIds = customers.map(c => c.id);
-    
+    const customerIds = customers.map((c) => c.id);
+
     // Get SaleRefund records (direct refunds)
     const refunds = await prisma.saleRefund.findMany({
       where: {
@@ -442,7 +498,7 @@ export class CustomersService {
         originalSale: {
           customerId: { in: customerIds },
         },
-        status: 'PROCESSED', // Only include processed returns
+        status: "PROCESSED", // Only include processed returns
       },
       select: {
         totalAmount: true,
@@ -452,35 +508,39 @@ export class CustomersService {
     });
 
     // Get all Payment records with negative amounts (refunds) for all customers' sales
-    const allSaleIdsForRefunds = customers.flatMap(c => c.sales.map(s => s.id));
-    const refundPayments = allSaleIdsForRefunds.length > 0
-      ? await prisma.payment.findMany({
-          where: {
-            saleId: { in: allSaleIdsForRefunds },
-            amount: { lt: 0 }, // Negative amounts are refunds
-          },
-          select: {
-            amount: true,
-            notes: true,
-            saleId: true,
-            paymentDate: true,
-            sale: {
-              select: {
-                customerId: true,
+    const allSaleIdsForRefunds = customers.flatMap((c) =>
+      c.sales.map((s) => s.id),
+    );
+    const refundPayments =
+      allSaleIdsForRefunds.length > 0
+        ? await prisma.payment.findMany({
+            where: {
+              saleId: { in: allSaleIdsForRefunds },
+              amount: { lt: 0 }, // Negative amounts are refunds
+            },
+            select: {
+              amount: true,
+              notes: true,
+              saleId: true,
+              paymentDate: true,
+              sale: {
+                select: {
+                  customerId: true,
+                },
               },
             },
-          },
-        })
-      : [];
+          })
+        : [];
 
     // Filter out payments that are from sale returns (to avoid double counting)
-    const saleReturnNumbers = saleReturns.map(sr => sr.returnNumber);
-    const nonReturnRefundPayments = refundPayments.filter(payment => {
+    const saleReturnNumbers = saleReturns.map((sr) => sr.returnNumber);
+    const nonReturnRefundPayments = refundPayments.filter((payment) => {
       if (!payment.notes) return true;
       // Check if this payment is for a sale return
-      const isFromSaleReturn = saleReturnNumbers.some(returnNumber =>
-        payment.notes?.includes(returnNumber) ||
-        payment.notes?.toLowerCase().includes('sale return')
+      const isFromSaleReturn = saleReturnNumbers.some(
+        (returnNumber) =>
+          payment.notes?.includes(returnNumber) ||
+          payment.notes?.toLowerCase().includes("sale return"),
       );
       return !isFromSaleReturn;
     });
@@ -489,55 +549,70 @@ export class CustomersService {
     const customerIdToRefundTotal = new Map<string, number>();
     for (const r of refunds) {
       const cid = r.originalSale.customerId;
-      customerIdToRefundTotal.set(cid, (customerIdToRefundTotal.get(cid) || 0) + Number(r.refundAmount));
+      customerIdToRefundTotal.set(
+        cid,
+        (customerIdToRefundTotal.get(cid) || 0) + Number(r.refundAmount),
+      );
     }
-    
+
     for (const sr of saleReturns) {
       const cid = sr.originalSale.customerId;
-      customerIdToRefundTotal.set(cid, (customerIdToRefundTotal.get(cid) || 0) + Number(sr.totalAmount));
+      customerIdToRefundTotal.set(
+        cid,
+        (customerIdToRefundTotal.get(cid) || 0) + Number(sr.totalAmount),
+      );
     }
-    
+
     // Add other negative Payment records (refunds not from sale returns)
     // Exclude discount adjustments - they should be counted in totalPaid, not totalRefunds
     for (const payment of nonReturnRefundPayments) {
       // Skip discount adjustments - they're handled in totalPaid calculation
-      const isDiscountAdjustment = payment.notes?.toLowerCase().includes('discount adjustment') ||
-                                   payment.notes?.toLowerCase().includes('discount');
+      const isDiscountAdjustment =
+        payment.notes?.toLowerCase().includes("discount adjustment") ||
+        payment.notes?.toLowerCase().includes("discount");
       if (isDiscountAdjustment) {
         continue; // Skip discount adjustments - they're counted in totalPaid, not refunds
       }
-      
+
       const cid = payment.sale.customerId;
       if (cid) {
-        customerIdToRefundTotal.set(cid, (customerIdToRefundTotal.get(cid) || 0) + Math.abs(Number(payment.amount)));
+        customerIdToRefundTotal.set(
+          cid,
+          (customerIdToRefundTotal.get(cid) || 0) +
+            Math.abs(Number(payment.amount)),
+        );
       }
     }
 
     // Get all Payment records for all customers' sales in one query (performance optimization)
-    const allSaleIds = customers.flatMap(c => c.sales.map(s => s.id));
-    const allPayments = allSaleIds.length > 0
-      ? await prisma.payment.findMany({
-          where: {
-            saleId: { in: allSaleIds },
-            amount: { gte: 0 }, // Only positive payments, exclude negative refunds
-          },
-          select: {
-            amount: true,
-            saleId: true,
-          },
-        })
-      : [];
-    
+    const allSaleIds = customers.flatMap((c) => c.sales.map((s) => s.id));
+    const allPayments =
+      allSaleIds.length > 0
+        ? await prisma.payment.findMany({
+            where: {
+              saleId: { in: allSaleIds },
+              amount: { gte: 0 }, // Only positive payments, exclude negative refunds
+            },
+            select: {
+              amount: true,
+              saleId: true,
+            },
+          })
+        : [];
+
     // Group payments by saleId for quick lookup
     const paymentsBySaleId = new Map<string, number>();
-    allPayments.forEach(payment => {
+    allPayments.forEach((payment) => {
       const current = paymentsBySaleId.get(payment.saleId) || 0;
       paymentsBySaleId.set(payment.saleId, current + Number(payment.amount));
     });
 
-    return customers.map(customer => {
+    return customers.map((customer) => {
       // Calculate totals for display - using same method as detailed ledger
-      const totalSales = customer.sales.reduce((sum, sale) => sum + Number(sale.totalAmount), 0);
+      const totalSales = customer.sales.reduce(
+        (sum, sale) => sum + Number(sale.totalAmount),
+        0,
+      );
 
       // Calculate totalPaid exactly like the detailed ledger's calculatedTotalPaid (line 366-368)
       // Which sums all PAYMENT type transactions from ledger entries
@@ -546,68 +621,90 @@ export class CustomersService {
       // 2. Negative CustomerPayments converted to positive (as "Refund Payment" credits) - if not already in Payment table
       // 3. Negative Payment records (nonReturnRefundPayments) converted to positive (as "Refund Payment" credits)
       // 4. Virtual payments (uncovered amountPaid)
-      
+
       let totalPaid = 0;
-      customer.sales.forEach(sale => {
+      customer.sales.forEach((sale) => {
         // 1. Sum positive CustomerPayments (these become PAYMENT credits)
         const positivePayments = sale.customerPayments
-          .filter(p => Number(p.amount) >= 0)
+          .filter((p) => Number(p.amount) >= 0)
           .reduce((sum, p) => sum + Number(p.amount), 0);
-        
+
         // 2. Get negative CustomerPayments (discount adjustments)
-        const negativeCustomerPayments = sale.customerPayments.filter(p => Number(p.amount) < 0);
-        
-        // 3. Get matching Payment records (nonReturnRefundPayments) for this sale
-        const matchingRefundPayments = nonReturnRefundPayments.filter(p => 
-          p.sale.customerId === customer.id && p.saleId === sale.id
+        const negativeCustomerPayments = sale.customerPayments.filter(
+          (p) => Number(p.amount) < 0,
         );
-        
+
+        // 3. Get matching Payment records (nonReturnRefundPayments) for this sale
+        const matchingRefundPayments = nonReturnRefundPayments.filter(
+          (p) => p.sale.customerId === customer.id && p.saleId === sale.id,
+        );
+
         // 4. Sum negative CustomerPayments that are NOT already in Payment table
         // (to avoid double counting - Payment and CustomerPayment are separate tables)
         const discountFromCustomerPayments = negativeCustomerPayments
-          .filter(cp => {
+          .filter((cp) => {
             const cpAmount = Math.abs(Number(cp.amount));
             const cpDate = new Date(cp.paymentDate).getTime();
             // Check if this CustomerPayment matches a Payment record
-            const isMatched = matchingRefundPayments.some(rp => 
-              Math.abs(Number(rp.amount)) === cpAmount &&
-              Math.abs(new Date(rp.paymentDate).getTime() - cpDate) < 60000 // Within 1 minute
+            const isMatched = matchingRefundPayments.some(
+              (rp) =>
+                Math.abs(Number(rp.amount)) === cpAmount &&
+                Math.abs(new Date(rp.paymentDate).getTime() - cpDate) < 60000, // Within 1 minute
             );
             return !isMatched;
           })
           .reduce((sum, p) => sum + Math.abs(Number(p.amount)), 0);
-        
+
         // 5. Sum negative Payment records (these become "Refund Payment" credits)
-        const discountFromPayments = matchingRefundPayments
-          .reduce((sum, p) => sum + Math.abs(Number(p.amount)), 0);
-        
+        const discountFromPayments = matchingRefundPayments.reduce(
+          (sum, p) => sum + Math.abs(Number(p.amount)),
+          0,
+        );
+
         // 6. Calculate virtual payment (uncovered amountPaid)
         // This matches the detailed ledger's virtualPaymentTransactions logic
-        const coveredByPayments = positivePayments + discountFromCustomerPayments + discountFromPayments;
-        const uncoveredAmount = Math.max(0, Number(sale.amountPaid || 0) - coveredByPayments);
-        
+        const coveredByPayments =
+          positivePayments +
+          discountFromCustomerPayments +
+          discountFromPayments;
+        const uncoveredAmount = Math.max(
+          0,
+          Number(sale.amountPaid || 0) - coveredByPayments,
+        );
+
         // Total paid for this sale = all payment credits
-        totalPaid += positivePayments + discountFromCustomerPayments + discountFromPayments + uncoveredAmount;
+        totalPaid +=
+          positivePayments +
+          discountFromCustomerPayments +
+          discountFromPayments +
+          uncoveredAmount;
       });
 
       const totalRefunds = customerIdToRefundTotal.get(customer.id) || 0;
-      
+
       // Calculate balance using the same formula as detailed ledger to ensure consistency
       // This matches: openingImpact + totalSales - totalPaid - totalRefunds
-      const openingAmount = customer.openingBalanceAmount ? Number(customer.openingBalanceAmount) : 0;
+      const openingAmount = customer.openingBalanceAmount
+        ? Number(customer.openingBalanceAmount)
+        : 0;
       const openingImpact =
         customer.openingBalanceType === OpeningBalanceType.RECEIVABLE
           ? openingAmount
           : customer.openingBalanceType === OpeningBalanceType.PAYABLE
-          ? -openingAmount
-          : 0;
-      
-      // Calculate balance the same way as detailed ledger
-      const currentBalance = openingImpact + totalSales - totalPaid - totalRefunds;
+            ? -openingAmount
+            : 0;
 
-      const lastTransactionDate = customer.sales.length > 0 
-        ? customer.sales.sort((a, b) => new Date(b.saleDate).getTime() - new Date(a.saleDate).getTime())[0].saleDate
-        : customer.lastPurchaseDate;
+      // Calculate balance the same way as detailed ledger
+      const currentBalance =
+        openingImpact + totalSales - totalPaid - totalRefunds;
+
+      const lastTransactionDate =
+        customer.sales.length > 0
+          ? customer.sales.sort(
+              (a, b) =>
+                new Date(b.saleDate).getTime() - new Date(a.saleDate).getTime(),
+            )[0].saleDate
+          : customer.lastPurchaseDate;
 
       return {
         id: customer.id,
@@ -636,10 +733,10 @@ export class CustomersService {
       where: {
         isActive: true,
         OR: [
-          { name: { contains: query, mode: 'insensitive' } },
-          { email: { contains: query, mode: 'insensitive' } },
-          { phone: { contains: query, mode: 'insensitive' } },
-          { customerNumber: { contains: query, mode: 'insensitive' } },
+          { name: { contains: query, mode: "insensitive" } },
+          { email: { contains: query, mode: "insensitive" } },
+          { phone: { contains: query, mode: "insensitive" } },
+          { customerNumber: { contains: query, mode: "insensitive" } },
         ],
       },
       select: {
@@ -651,14 +748,14 @@ export class CustomersService {
         loyaltyPoints: true,
       },
       take: 10,
-      orderBy: { name: 'asc' },
+      orderBy: { name: "asc" },
     });
   }
 
   private async generateCustomerNumber(prisma: PrismaClient): Promise<string> {
     const today = new Date();
-    const dateStr = today.toISOString().slice(0, 10).replace(/-/g, '');
-    
+    const dateStr = today.toISOString().slice(0, 10).replace(/-/g, "");
+
     // Find the highest number for today
     const lastCustomer = await prisma.customer.findFirst({
       where: {
@@ -666,15 +763,15 @@ export class CustomersService {
           startsWith: `CUST-${dateStr}`,
         },
       },
-      orderBy: { customerNumber: 'desc' },
+      orderBy: { customerNumber: "desc" },
     });
 
     let sequence = 1;
     if (lastCustomer) {
-      const lastSequence = parseInt(lastCustomer.customerNumber.split('-')[2]);
+      const lastSequence = parseInt(lastCustomer.customerNumber.split("-")[2]);
       sequence = lastSequence + 1;
     }
 
-    return `CUST-${dateStr}-${sequence.toString().padStart(4, '0')}`;
+    return `CUST-${dateStr}-${sequence.toString().padStart(4, "0")}`;
   }
 }

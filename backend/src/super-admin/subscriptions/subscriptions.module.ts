@@ -1,7 +1,7 @@
-import { Module } from '@nestjs/common';
-import { SubscriptionsService } from './subscriptions.service';
-import { SubscriptionsController } from './subscriptions.controller';
-import { MasterPrismaModule } from '../../master-prisma/master-prisma.module';
+import { Module } from "@nestjs/common";
+import { SubscriptionsService } from "./subscriptions.service";
+import { SubscriptionsController } from "./subscriptions.controller";
+import { MasterPrismaModule } from "../../master-prisma/master-prisma.module";
 
 @Module({
   imports: [MasterPrismaModule],
@@ -10,4 +10,3 @@ import { MasterPrismaModule } from '../../master-prisma/master-prisma.module';
   exports: [SubscriptionsService],
 })
 export class SubscriptionsModule {}
-

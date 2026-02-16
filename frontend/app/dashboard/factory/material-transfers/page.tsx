@@ -34,13 +34,14 @@ export default function MaterialTransfersPage() {
   const [currentPage, setCurrentPage] = useState(1)
   const [isRefreshing, setIsRefreshing] = useState(false)
 
-  // Sync URL params with state
+  // Sync URL params with state - ensure it updates when URL changes
   useEffect(() => {
     const statusFromUrl = searchParams.get('status')
-    if (statusFromUrl && statusFromUrl !== statusFilter) {
-      setStatusFilter(statusFromUrl)
+    const newStatus = statusFromUrl || 'all'
+    if (newStatus !== statusFilter) {
+      setStatusFilter(newStatus)
     }
-  }, [searchParams])
+  }, [searchParams, statusFilter])
 
   const debouncedSearch = useDebounce(search, 300)
 
@@ -73,11 +74,11 @@ export default function MaterialTransfersPage() {
   }
 
   const getStatusBadge = (status: MaterialTransferStatus) => {
-    const badges: Record<MaterialTransferStatus, { label: string; className: string }> = {
+    const badges: Record<string, { label: string; className: string }> = {
       PENDING: { label: 'Pending', className: 'bg-yellow-100 text-yellow-700 border-yellow-200' },
+      APPROVED: { label: 'Approved', className: 'bg-blue-100 text-blue-700 border-blue-200' },
       IN_TRANSIT: { label: 'In Transit', className: 'bg-blue-100 text-blue-700 border-blue-200' },
       RECEIVED: { label: 'Received', className: 'bg-green-100 text-green-700 border-green-200' },
-      COMPLETED: { label: 'Completed', className: 'bg-gray-100 text-gray-700 border-gray-200' },
       CANCELLED: { label: 'Cancelled', className: 'bg-red-100 text-red-700 border-red-200' },
     }
     const badge = badges[status] || badges.PENDING
@@ -139,16 +140,27 @@ export default function MaterialTransfersPage() {
                     </div>
                   </div>
                   <div className="flex gap-2">
-                    <Select value={statusFilter} onValueChange={setStatusFilter}>
+                    <Select 
+                      value={statusFilter} 
+                      onValueChange={(value) => {
+                        setStatusFilter(value)
+                        // Update URL when status filter changes
+                        if (value === 'all') {
+                          router.push('/dashboard/factory/material-transfers')
+                        } else {
+                          router.push(`/dashboard/factory/material-transfers?status=${value}`)
+                        }
+                      }}
+                    >
                       <SelectTrigger className="w-[150px] h-11 border-gray-300">
                         <SelectValue placeholder="Status" />
                       </SelectTrigger>
                       <SelectContent>
                         <SelectItem value="all">All Status</SelectItem>
                         <SelectItem value="PENDING">Pending</SelectItem>
+                        <SelectItem value="APPROVED">Approved</SelectItem>
                         <SelectItem value="IN_TRANSIT">In Transit</SelectItem>
                         <SelectItem value="RECEIVED">Received</SelectItem>
-                        <SelectItem value="COMPLETED">Completed</SelectItem>
                         <SelectItem value="CANCELLED">Cancelled</SelectItem>
                       </SelectContent>
                     </Select>
@@ -211,9 +223,13 @@ export default function MaterialTransfersPage() {
                             <div className="flex items-center gap-2">
                               <MapPin className="h-4 w-4 text-gray-400" />
                               <div>
-                                <p className="text-gray-900 font-medium">{transfer.fromWarehouse.name}</p>
-                                {transfer.fromZone && (
-                                  <p className="text-gray-500 text-xs">Zone: {transfer.fromZone.name}</p>
+                                <p className="text-gray-900 font-medium">
+                                  {transfer.fromWarehouse?.name || 
+                                   (transfer as any).sourceLocationDetails || 
+                                   `${(transfer as any).sourceLocationType || 'Location'}: ${(transfer as any).sourceLocationId?.slice(0, 8) || 'N/A'}`}
+                                </p>
+                                {(transfer as any).sourceLocationDetails && !transfer.fromWarehouse?.name && (
+                                  <p className="text-gray-500 text-xs">{(transfer as any).sourceLocationType || 'Location'}</p>
                                 )}
                               </div>
                             </div>
@@ -222,23 +238,29 @@ export default function MaterialTransfersPage() {
                             <div className="flex items-center gap-2">
                               <MapPin className="h-4 w-4 text-gray-400" />
                               <div>
-                                <p className="text-gray-900 font-medium">{transfer.toWarehouse.name}</p>
-                                {transfer.toZone && (
-                                  <p className="text-gray-500 text-xs">Zone: {transfer.toZone.name}</p>
+                                <p className="text-gray-900 font-medium">
+                                  {transfer.toWarehouse?.name || 
+                                   (transfer as any).destinationLocationDetails || 
+                                   `${(transfer as any).destinationLocationType || 'Location'}: ${(transfer as any).destinationLocationId?.slice(0, 8) || 'N/A'}`}
+                                </p>
+                                {(transfer as any).destinationLocationDetails && !transfer.toWarehouse?.name && (
+                                  <p className="text-gray-500 text-xs">{(transfer as any).destinationLocationType || 'Location'}</p>
                                 )}
                               </div>
                             </div>
                           </TableCell>
                           <TableCell className="text-gray-900 font-semibold">
-                            {transfer.itemsCount} item{transfer.itemsCount !== 1 ? 's' : ''}
+                            {transfer.itemsCount || (transfer.items?.length || 0)} item{(transfer.itemsCount || transfer.items?.length || 0) !== 1 ? 's' : ''}
                           </TableCell>
                           <TableCell className="text-gray-900 font-semibold">
-                            {transfer.totalQuantity.toLocaleString()}
+                            {(transfer.totalQuantity || (transfer.items?.reduce((sum: number, item: any) => sum + (item.quantity || 0), 0) || 0)).toLocaleString()}
                           </TableCell>
                           <TableCell className="text-gray-600">
                             <div className="flex items-center gap-2">
                               <Calendar className="h-4 w-4 text-gray-400" />
-                              {format(new Date(transfer.transferDate), 'MMM dd, yyyy')}
+                              {transfer.transferDate ? format(new Date(transfer.transferDate), 'MMM dd, yyyy') : 
+                               (transfer as any).scheduledDate ? format(new Date((transfer as any).scheduledDate), 'MMM dd, yyyy') : 
+                               'N/A'}
                             </div>
                           </TableCell>
                           <TableCell>

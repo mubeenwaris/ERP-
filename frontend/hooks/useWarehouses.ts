@@ -12,9 +12,10 @@ import {
   dummyUsers,
 } from '@/data/dummy/factory/warehouses';
 
-// Set to true to use dummy data (frontend-only mode)
-// Set to false when backend is ready
-const USE_DUMMY_DATA = true;
+const getUseDummyData = () => {
+  const isAuthBypass = typeof window !== 'undefined' && localStorage.getItem('authBypass') === 'true';
+  return process.env.NEXT_PUBLIC_USE_DUMMY_DATA === 'true' || isAuthBypass;
+}
 
 // In-memory storage for dummy data mutations
 let dummyDataStore = {
@@ -124,7 +125,7 @@ export interface CreateWarehouseDto {
   isActive?: boolean;
 }
 
-export interface UpdateWarehouseDto extends Partial<CreateWarehouseDto> {}
+export interface UpdateWarehouseDto extends Partial<CreateWarehouseDto> { }
 
 export interface WarehouseStats {
   warehouse: {
@@ -179,12 +180,12 @@ export function useWarehouses(filters?: WarehouseFilters) {
   return useQuery({
     queryKey: ['warehouses', filters],
     queryFn: async () => {
-      if (USE_DUMMY_DATA) {
+      if (getUseDummyData()) {
         // Simulate API delay
         await new Promise(resolve => setTimeout(resolve, 300));
-        
+
         let warehouses = [...dummyDataStore.warehouses];
-        
+
         // Apply filters
         if (filters?.search) {
           const searchLower = filters.search.toLowerCase();
@@ -194,34 +195,34 @@ export function useWarehouses(filters?: WarehouseFilters) {
             w.location?.name.toLowerCase().includes(searchLower)
           );
         }
-        
+
         if (filters?.warehouseType) {
           warehouses = warehouses.filter(w => w.warehouseType === filters.warehouseType);
         }
-        
+
         if (filters?.status) {
           warehouses = warehouses.filter(w => w.status === filters.status);
         }
-        
+
         if (filters?.locationId) {
           warehouses = warehouses.filter(w => w.locationId === filters.locationId);
         }
-        
+
         if (filters?.managerId) {
           warehouses = warehouses.filter(w => w.managerId === filters.managerId);
         }
-        
+
         if (filters?.isActive !== undefined) {
           warehouses = warehouses.filter(w => w.isActive === filters.isActive);
         }
-        
+
         // Pagination
         const page = filters?.page || 1;
         const limit = filters?.limit || 20;
         const start = (page - 1) * limit;
         const end = start + limit;
         const paginatedWarehouses = warehouses.slice(start, end);
-        
+
         return {
           data: paginatedWarehouses,
           meta: {
@@ -232,7 +233,7 @@ export function useWarehouses(filters?: WarehouseFilters) {
           },
         };
       }
-      
+
       // Backend API call
       const params = new URLSearchParams();
       if (filters?.page) params.append('page', filters.page.toString());
@@ -245,7 +246,18 @@ export function useWarehouses(filters?: WarehouseFilters) {
       if (filters?.isActive !== undefined) params.append('isActive', filters.isActive.toString());
 
       const response = await apiClient.get(`/warehouses?${params.toString()}`);
-      return response.data;
+      // Handle wrapped response from ResponseInterceptor
+      // Response format: { success: true, message: string, data: { data: [...], meta: {...} } }
+      const responseData = response.data;
+
+      // If response is wrapped, extract the inner data
+      if (responseData && typeof responseData === 'object' && 'data' in responseData && !Array.isArray(responseData.data)) {
+        // Wrapped response: { success, message, data: { data: [...], meta: {...} } }
+        return responseData.data;
+      }
+
+      // Direct response: { data: [...], meta: {...} }
+      return responseData;
     },
   });
 }
@@ -254,17 +266,25 @@ export function useWarehouse(id: string) {
   return useQuery({
     queryKey: ['warehouse', id],
     queryFn: async () => {
-      if (USE_DUMMY_DATA) {
+      if (getUseDummyData()) {
         await new Promise(resolve => setTimeout(resolve, 200));
         const warehouse = dummyDataStore.warehouses.find(w => w.id === id);
         if (!warehouse) {
           throw new Error('Warehouse not found');
         }
+        // #region agent log
+        fetch('http://127.0.0.1:7242/ingest/56a9e1c9-01c1-40be-a4cd-798dd9e71b5f', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ location: 'useWarehouses.ts:275', message: 'Dummy warehouse returned', data: { warehouseId: warehouse.id, hasTotalCapacity: 'totalCapacity' in warehouse, totalCapacity: warehouse.totalCapacity, hasUsedCapacity: 'usedCapacity' in warehouse, usedCapacity: warehouse.usedCapacity, hasAvailableCapacity: 'availableCapacity' in warehouse, availableCapacity: warehouse.availableCapacity, capacityUnit: warehouse.capacityUnit }, timestamp: Date.now(), sessionId: 'debug-session', runId: 'run1', hypothesisId: 'E' }) }).catch(() => { });
+        // #endregion
         return warehouse;
       }
-      
+
       const response = await apiClient.get(`/warehouses/${id}`);
-      return response.data;
+      const responseData = response.data;
+      // Handle wrapped response: { success, message, data }
+      if (responseData && typeof responseData === 'object' && 'success' in responseData && 'data' in responseData) {
+        return responseData.data;
+      }
+      return responseData;
     },
     enabled: !!id,
   });
@@ -274,16 +294,16 @@ export function useWarehouseStats(id: string) {
   return useQuery({
     queryKey: ['warehouse-stats', id],
     queryFn: async () => {
-      if (USE_DUMMY_DATA) {
+      if (getUseDummyData()) {
         await new Promise(resolve => setTimeout(resolve, 200));
         const warehouse = dummyDataStore.warehouses.find(w => w.id === id);
         if (!warehouse) {
           throw new Error('Warehouse not found');
         }
-        
+
         const zones = dummyDataStore.zones.get(id) || [];
         const alerts = dummyDataStore.alerts.get(id) || [];
-        
+
         const stats: WarehouseStats = {
           warehouse: {
             id: warehouse.id,
@@ -306,12 +326,17 @@ export function useWarehouseStats(id: string) {
             activeAlerts: alerts.filter(a => !a.isResolved).length,
           },
         };
-        
+
         return stats;
       }
-      
+
       const response = await apiClient.get(`/warehouses/${id}/stats`);
-      return response.data as WarehouseStats;
+      const responseData = response.data;
+      // Handle wrapped response: { success, message, data }
+      if (responseData && typeof responseData === 'object' && 'success' in responseData && 'data' in responseData) {
+        return responseData.data as WarehouseStats;
+      }
+      return responseData as WarehouseStats;
     },
     enabled: !!id,
   });
@@ -321,13 +346,13 @@ export function useWarehouseStockSummary(id: string) {
   return useQuery({
     queryKey: ['warehouse-stock', id],
     queryFn: async () => {
-      if (USE_DUMMY_DATA) {
+      if (getUseDummyData()) {
         await new Promise(resolve => setTimeout(resolve, 200));
         const warehouse = dummyDataStore.warehouses.find(w => w.id === id);
         if (!warehouse) {
           return { data: [], meta: { total: 0 } };
         }
-        
+
         // Generate dummy stock summary
         const stockSummary = Array.from({ length: 20 }, (_, i) => ({
           id: `stock-${id}-${i}`,
@@ -341,15 +366,38 @@ export function useWarehouseStockSummary(id: string) {
           zoneName: `Zone ${Math.floor(Math.random() * 5) + 1}`,
           unit: 'UNIT',
         }));
-        
-        return {
+
+        const result = {
           data: stockSummary,
           meta: { total: stockSummary.length },
         };
+        // #region agent log
+        fetch('http://127.0.0.1:7242/ingest/56a9e1c9-01c1-40be-a4cd-798dd9e71b5f', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ location: 'useWarehouses.ts:363', message: 'Dummy stockSummary returned', data: { warehouseId: id, result, resultType: typeof result, hasData: 'data' in result, resultData: result.data, resultDataIsArray: Array.isArray(result.data) }, timestamp: Date.now(), sessionId: 'debug-session', runId: 'run1', hypothesisId: 'L' }) }).catch(() => { });
+        // #endregion
+        return result;
       }
-      
+
       const response = await apiClient.get(`/warehouses/${id}/stock`);
-      return response.data;
+      const responseData = response.data;
+
+      // Handle wrapped response: { success, message, data: { warehouse, summary, stockBalances } }
+      if (responseData && typeof responseData === 'object' && 'success' in responseData && 'data' in responseData) {
+        const actualData = responseData.data;
+        // Transform to { data: stockBalances, ... } for the UI
+        return {
+          data: actualData.stockBalances || [],
+          summary: actualData.summary,
+          warehouse: actualData.warehouse,
+          meta: { total: actualData.summary?.totalProducts || actualData.stockBalances?.length || 0 }
+        };
+      }
+
+      // If responseData is already an array
+      if (Array.isArray(responseData)) {
+        return { data: responseData, meta: { total: responseData.length } };
+      }
+
+      return { data: [], meta: { total: 0 } };
     },
     enabled: !!id,
   });
@@ -359,26 +407,44 @@ export function useWarehouseCapacityInfo(id: string) {
   return useQuery({
     queryKey: ['warehouse-capacity', id],
     queryFn: async () => {
-      if (USE_DUMMY_DATA) {
+      if (getUseDummyData()) {
         await new Promise(resolve => setTimeout(resolve, 200));
         const warehouse = dummyDataStore.warehouses.find(w => w.id === id);
         if (!warehouse) {
           throw new Error('Warehouse not found');
         }
-        
-        const capacityPercentage = (warehouse.usedCapacity / warehouse.totalCapacity) * 100;
-        
-        return {
+
+        const capacityPercentage = warehouse.totalCapacity > 0
+          ? (warehouse.usedCapacity / warehouse.totalCapacity) * 100
+          : 0;
+
+        const result = {
           totalCapacity: warehouse.totalCapacity,
           usedCapacity: warehouse.usedCapacity,
           availableCapacity: warehouse.availableCapacity,
           capacityPercentage,
           capacityUnit: warehouse.capacityUnit,
         };
+        // #region agent log
+        fetch('http://127.0.0.1:7242/ingest/56a9e1c9-01c1-40be-a4cd-798dd9e71b5f', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ location: 'useWarehouses.ts:416', message: 'Dummy capacityInfo returned', data: { warehouseId: id, result, resultType: typeof result, hasTotalCapacity: 'totalCapacity' in result, totalCapacity: result.totalCapacity }, timestamp: Date.now(), sessionId: 'debug-session', runId: 'run1', hypothesisId: 'O' }) }).catch(() => { });
+        // #endregion
+        return result;
       }
-      
+
       const response = await apiClient.get(`/warehouses/${id}/capacity`);
-      return response.data;
+      const responseData = response.data;
+      // #region agent log
+      fetch('http://127.0.0.1:7242/ingest/56a9e1c9-01c1-40be-a4cd-798dd9e71b5f', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ location: 'useWarehouses.ts:424', message: 'API capacityInfo response', data: { warehouseId: id, responseData, responseDataType: typeof responseData, hasTotalCapacity: 'totalCapacity' in (responseData || {}), totalCapacity: responseData?.totalCapacity, responseDataKeys: responseData ? Object.keys(responseData) : null }, timestamp: Date.now(), sessionId: 'debug-session', runId: 'run1', hypothesisId: 'P' }) }).catch(() => { });
+      // #endregion
+
+      // Handle wrapped response from ResponseInterceptor
+      if (responseData && typeof responseData === 'object' && 'data' in responseData && !Array.isArray(responseData.data)) {
+        // Wrapped response: { success, message, data: { totalCapacity, usedCapacity, ... } }
+        return responseData.data;
+      }
+
+      // Direct response: { totalCapacity, usedCapacity, ... }
+      return responseData;
     },
     enabled: !!id,
   });
@@ -388,14 +454,29 @@ export function useWarehouseCapacityAlerts(id: string) {
   return useQuery({
     queryKey: ['warehouse-alerts', id],
     queryFn: async () => {
-      if (USE_DUMMY_DATA) {
+      if (getUseDummyData()) {
         await new Promise(resolve => setTimeout(resolve, 200));
         const alerts = dummyDataStore.alerts.get(id) || [];
+        // #region agent log
+        fetch('http://127.0.0.1:7242/ingest/56a9e1c9-01c1-40be-a4cd-798dd9e71b5f', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ location: 'useWarehouses.ts:456', message: 'Dummy alerts returned', data: { warehouseId: id, alerts, alertsType: typeof alerts, isArray: Array.isArray(alerts), alertsLength: Array.isArray(alerts) ? alerts.length : null }, timestamp: Date.now(), sessionId: 'debug-session', runId: 'run1', hypothesisId: 'Q' }) }).catch(() => { });
+        // #endregion
         return alerts;
       }
-      
+
       const response = await apiClient.get(`/warehouses/${id}/alerts`);
-      return response.data as CapacityAlert[];
+      const responseData = response.data;
+
+      // Handle wrapped response: { success, message, data: [alerts...] }
+      if (responseData && typeof responseData === 'object' && 'success' in responseData && 'data' in responseData) {
+        return Array.isArray(responseData.data) ? responseData.data : [];
+      }
+
+      // If responseData is already an array
+      if (Array.isArray(responseData)) {
+        return responseData;
+      }
+
+      return [];
     },
     enabled: !!id,
   });
@@ -406,12 +487,12 @@ export function useCreateWarehouse() {
 
   return useMutation({
     mutationFn: async (data: CreateWarehouseDto) => {
-      if (USE_DUMMY_DATA) {
+      if (getUseDummyData()) {
         await new Promise(resolve => setTimeout(resolve, 500));
-        
+
         const location = dummyLocations.find(l => l.id === data.locationId);
         const manager = data.managerId ? dummyUsers.find(u => u.id === data.managerId) : undefined;
-        
+
         const newWarehouse: Warehouse = {
           id: `wh-${Date.now()}`,
           name: data.name,
@@ -449,7 +530,7 @@ export function useCreateWarehouse() {
             capacityAlerts: 0,
           },
         };
-        
+
         dummyDataStore.warehouses.push(newWarehouse);
         // Generate initial zones for the new warehouse
         const initialZones = getDummyZonesForWarehouse(newWarehouse.id);
@@ -458,10 +539,10 @@ export function useCreateWarehouse() {
         const zoneIds = initialZones.map(z => z.id);
         const initialAlerts = getDummyAlertsForWarehouse(newWarehouse.id, zoneIds);
         dummyDataStore.alerts.set(newWarehouse.id, initialAlerts);
-        
+
         return newWarehouse;
       }
-      
+
       const response = await apiClient.post('/warehouses', data);
       return response.data;
     },
@@ -476,18 +557,18 @@ export function useUpdateWarehouse() {
 
   return useMutation({
     mutationFn: async ({ id, data }: { id: string; data: UpdateWarehouseDto }) => {
-      if (USE_DUMMY_DATA) {
+      if (getUseDummyData()) {
         await new Promise(resolve => setTimeout(resolve, 500));
-        
+
         const index = dummyDataStore.warehouses.findIndex(w => w.id === id);
         if (index === -1) {
           throw new Error('Warehouse not found');
         }
-        
+
         const existing = dummyDataStore.warehouses[index];
         const location = data.locationId ? dummyLocations.find(l => l.id === data.locationId) : existing.location;
         const manager = data.managerId ? dummyUsers.find(u => u.id === data.managerId) : existing.manager;
-        
+
         const updated: Warehouse = {
           ...existing,
           ...data,
@@ -509,17 +590,17 @@ export function useUpdateWarehouse() {
             email: manager.email,
           } : existing.manager,
         };
-        
+
         // Recalculate available capacity if total capacity changed
         if (data.totalCapacity !== undefined) {
           updated.availableCapacity = updated.totalCapacity - updated.usedCapacity;
         }
-        
+
         dummyDataStore.warehouses[index] = updated;
-        
+
         return updated;
       }
-      
+
       const response = await apiClient.patch(`/warehouses/${id}`, data);
       return response.data;
     },
@@ -536,21 +617,21 @@ export function useDeleteWarehouse() {
 
   return useMutation({
     mutationFn: async (id: string) => {
-      if (USE_DUMMY_DATA) {
+      if (getUseDummyData()) {
         await new Promise(resolve => setTimeout(resolve, 500));
-        
+
         const index = dummyDataStore.warehouses.findIndex(w => w.id === id);
         if (index === -1) {
           throw new Error('Warehouse not found');
         }
-        
+
         dummyDataStore.warehouses.splice(index, 1);
         dummyDataStore.zones.delete(id);
         dummyDataStore.alerts.delete(id);
-        
+
         return { success: true };
       }
-      
+
       const response = await apiClient.delete(`/warehouses/${id}`);
       return response.data;
     },
@@ -565,19 +646,19 @@ export function useAssignWarehouseManager() {
 
   return useMutation({
     mutationFn: async ({ id, managerId }: { id: string; managerId: string }) => {
-      if (USE_DUMMY_DATA) {
+      if (getUseDummyData()) {
         await new Promise(resolve => setTimeout(resolve, 300));
-        
+
         const warehouse = dummyDataStore.warehouses.find(w => w.id === id);
         if (!warehouse) {
           throw new Error('Warehouse not found');
         }
-        
+
         const manager = dummyUsers.find(u => u.id === managerId);
         if (!manager) {
           throw new Error('Manager not found');
         }
-        
+
         warehouse.managerId = managerId;
         warehouse.manager = {
           id: manager.id,
@@ -585,10 +666,10 @@ export function useAssignWarehouseManager() {
           email: manager.email,
         };
         warehouse.updatedAt = new Date().toISOString();
-        
+
         return warehouse;
       }
-      
+
       const response = await apiClient.patch(`/warehouses/${id}/manager`, { managerId });
       return response.data;
     },
@@ -604,21 +685,21 @@ export function useRemoveWarehouseManager() {
 
   return useMutation({
     mutationFn: async (id: string) => {
-      if (USE_DUMMY_DATA) {
+      if (getUseDummyData()) {
         await new Promise(resolve => setTimeout(resolve, 300));
-        
+
         const warehouse = dummyDataStore.warehouses.find(w => w.id === id);
         if (!warehouse) {
           throw new Error('Warehouse not found');
         }
-        
+
         warehouse.managerId = undefined;
         warehouse.manager = undefined;
         warehouse.updatedAt = new Date().toISOString();
-        
+
         return warehouse;
       }
-      
+
       const response = await apiClient.delete(`/warehouses/${id}/manager`);
       return response.data;
     },
@@ -635,7 +716,12 @@ export function useUpdateWarehouseStatus() {
   return useMutation({
     mutationFn: async ({ id, status }: { id: string; status: 'ACTIVE' | 'INACTIVE' | 'MAINTENANCE' | 'FULL' }) => {
       const response = await apiClient.patch(`/warehouses/${id}/status`, { status });
-      return response.data;
+      const responseData = response.data;
+      // Handle wrapped response: { success, message, data }
+      if (responseData && typeof responseData === 'object' && 'success' in responseData && 'data' in responseData) {
+        return responseData.data;
+      }
+      return responseData;
     },
     onSuccess: (_, variables) => {
       queryClient.invalidateQueries({ queryKey: ['warehouse', variables.id] });
@@ -650,7 +736,12 @@ export function useUpdateWarehouseCapacity() {
   return useMutation({
     mutationFn: async ({ id, data }: { id: string; data: { totalCapacity?: number; usedCapacity?: number; capacityUnit?: string } }) => {
       const response = await apiClient.patch(`/warehouses/${id}/capacity`, data);
-      return response.data;
+      const responseData = response.data;
+      // Handle wrapped response: { success, message, data }
+      if (responseData && typeof responseData === 'object' && 'success' in responseData && 'data' in responseData) {
+        return responseData.data;
+      }
+      return responseData;
     },
     onSuccess: (_, variables) => {
       queryClient.invalidateQueries({ queryKey: ['warehouse', variables.id] });
@@ -665,14 +756,29 @@ export function useWarehouseZones(warehouseId: string) {
   return useQuery({
     queryKey: ['warehouse-zones', warehouseId],
     queryFn: async () => {
-      if (USE_DUMMY_DATA) {
+      if (getUseDummyData()) {
         await new Promise(resolve => setTimeout(resolve, 200));
         const zones = dummyDataStore.zones.get(warehouseId) || [];
+        // #region agent log
+        fetch('http://127.0.0.1:7242/ingest/56a9e1c9-01c1-40be-a4cd-798dd9e71b5f', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ location: 'useWarehouses.ts:688', message: 'Dummy zones returned', data: { warehouseId, zones, zonesType: typeof zones, isArray: Array.isArray(zones), zonesLength: Array.isArray(zones) ? zones.length : null }, timestamp: Date.now(), sessionId: 'debug-session', runId: 'run1', hypothesisId: 'H' }) }).catch(() => { });
+        // #endregion
         return zones;
       }
-      
+
       const response = await apiClient.get(`/warehouses/${warehouseId}/zones`);
-      return response.data as WarehouseZone[];
+      const responseData = response.data;
+
+      // Handle wrapped response: { success, message, data: [zones...] }
+      if (responseData && typeof responseData === 'object' && 'success' in responseData && 'data' in responseData) {
+        return Array.isArray(responseData.data) ? responseData.data : [];
+      }
+
+      // If responseData is already an array
+      if (Array.isArray(responseData)) {
+        return responseData;
+      }
+
+      return [];
     },
     enabled: !!warehouseId,
   });
@@ -694,12 +800,12 @@ export function useCreateWarehouseZone() {
 
   return useMutation({
     mutationFn: async ({ warehouseId, data }: { warehouseId: string; data: any }) => {
-      if (USE_DUMMY_DATA) {
+      if (getUseDummyData()) {
         await new Promise(resolve => setTimeout(resolve, 500));
-        
+
         const existingZones = dummyDataStore.zones.get(warehouseId) || [];
         const zoneCount = existingZones.length;
-        
+
         const newZone: WarehouseZone = {
           id: `zone-${warehouseId}-${Date.now()}`,
           warehouseId,
@@ -720,19 +826,19 @@ export function useCreateWarehouseZone() {
             stockBalances: 0,
           },
         };
-        
+
         existingZones.push(newZone);
         dummyDataStore.zones.set(warehouseId, existingZones);
-        
+
         // Update warehouse zone count
         const warehouse = dummyDataStore.warehouses.find(w => w.id === warehouseId);
         if (warehouse && warehouse._count) {
           warehouse._count.zones = existingZones.length;
         }
-        
+
         return newZone;
       }
-      
+
       const response = await apiClient.post(`/warehouses/${warehouseId}/zones`, data);
       return response.data;
     },
@@ -748,16 +854,16 @@ export function useUpdateWarehouseZone() {
 
   return useMutation({
     mutationFn: async ({ warehouseId, zoneId, data }: { warehouseId: string; zoneId: string; data: any }) => {
-      if (USE_DUMMY_DATA) {
+      if (getUseDummyData()) {
         await new Promise(resolve => setTimeout(resolve, 500));
-        
+
         const zones = dummyDataStore.zones.get(warehouseId) || [];
         const index = zones.findIndex(z => z.id === zoneId);
-        
+
         if (index === -1) {
           throw new Error('Zone not found');
         }
-        
+
         const existing = zones[index];
         const updated: WarehouseZone = {
           ...existing,
@@ -765,18 +871,18 @@ export function useUpdateWarehouseZone() {
           totalCapacity: data.totalCapacity !== undefined ? data.totalCapacity : existing.totalCapacity,
           updatedAt: new Date().toISOString(),
         };
-        
+
         // Recalculate available capacity if total capacity changed
         if (data.totalCapacity !== undefined) {
           updated.availableCapacity = updated.totalCapacity - updated.usedCapacity;
         }
-        
+
         zones[index] = updated;
         dummyDataStore.zones.set(warehouseId, zones);
-        
+
         return updated;
       }
-      
+
       const response = await apiClient.patch(`/warehouses/${warehouseId}/zones/${zoneId}`, data);
       return response.data;
     },
@@ -793,29 +899,42 @@ export function useDeleteWarehouseZone() {
 
   return useMutation({
     mutationFn: async ({ warehouseId, zoneId }: { warehouseId: string; zoneId: string }) => {
-      if (USE_DUMMY_DATA) {
+      if (getUseDummyData()) {
         await new Promise(resolve => setTimeout(resolve, 500));
-        
+
         const zones = dummyDataStore.zones.get(warehouseId) || [];
         const index = zones.findIndex(z => z.id === zoneId);
-        
+
         if (index === -1) {
           throw new Error('Zone not found');
         }
-        
+
         zones.splice(index, 1);
         dummyDataStore.zones.set(warehouseId, zones);
-        
+
         // Update warehouse zone count
         const warehouse = dummyDataStore.warehouses.find(w => w.id === warehouseId);
         if (warehouse && warehouse._count) {
           warehouse._count.zones = zones.length;
         }
-        
+
         return { success: true };
       }
-      
+
+      // #region agent log
+      if (typeof window !== 'undefined') {
+        fetch('http://127.0.0.1:7242/ingest/56a9e1c9-01c1-40be-a4cd-798dd9e71b5f', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ location: 'useWarehouses.ts:933', message: 'Deleting zone via API', data: { warehouseId, zoneId, endpoint: `/warehouses/${warehouseId}/zones/${zoneId}` }, timestamp: Date.now(), sessionId: 'debug-session', runId: 'run1', hypothesisId: 'AG' }) }).catch(() => { });
+      }
+      // #endregion
+
       const response = await apiClient.delete(`/warehouses/${warehouseId}/zones/${zoneId}`);
+
+      // #region agent log
+      if (typeof window !== 'undefined') {
+        fetch('http://127.0.0.1:7242/ingest/56a9e1c9-01c1-40be-a4cd-798dd9e71b5f', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ location: 'useWarehouses.ts:940', message: 'Zone delete API response', data: { warehouseId, zoneId, responseStatus: response.status, responseData: response.data }, timestamp: Date.now(), sessionId: 'debug-session', runId: 'run1', hypothesisId: 'AH' }) }).catch(() => { });
+      }
+      // #endregion
+
       return response.data;
     },
     onSuccess: (_, variables) => {

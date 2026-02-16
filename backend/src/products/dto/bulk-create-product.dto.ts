@@ -1,12 +1,12 @@
-import { ApiProperty } from '@nestjs/swagger';
-import { IsArray, ValidateNested } from 'class-validator';
-import { Type } from 'class-transformer';
-import { CreateProductDto } from './create-product.dto';
+import { ApiProperty } from "@nestjs/swagger";
+import { IsArray, ValidateNested } from "class-validator";
+import { Type } from "class-transformer";
+import { CreateProductDto } from "./create-product.dto";
 
 export class BulkCreateProductDto {
-  @ApiProperty({ 
+  @ApiProperty({
     type: [CreateProductDto],
-    description: 'Array of products to create'
+    description: "Array of products to create",
   })
   @IsArray()
   @ValidateNested({ each: true })

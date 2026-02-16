@@ -1,12 +1,14 @@
-import { BadRequestException, Injectable } from '@nestjs/common';
-import { Prisma, PrismaClient } from '@prisma/client';
-import { SummaryQueryDto } from './dto/summary-query.dto';
+import { BadRequestException, Injectable } from "@nestjs/common";
+import { Prisma, PrismaClient } from "@prisma/client";
+import { SummaryQueryDto } from "./dto/summary-query.dto";
 
 @Injectable()
 export class PurchaseSummaryService {
   private getPrisma(tenantClient?: PrismaClient): PrismaClient {
     if (!tenantClient) {
-      throw new BadRequestException('Tenant context is required for purchase summary');
+      throw new BadRequestException(
+        "Tenant context is required for purchase summary",
+      );
     }
 
     return tenantClient;
@@ -37,7 +39,7 @@ export class PurchaseSummaryService {
     const pendingOrders = await prisma.purchaseOrder.count({
       where: {
         ...whereClause,
-        status: 'PENDING',
+        status: "PENDING",
       },
     });
 
@@ -45,7 +47,7 @@ export class PurchaseSummaryService {
     const completedOrders = await prisma.purchaseOrder.count({
       where: {
         ...whereClause,
-        status: 'RECEIVED',
+        status: "RECEIVED",
       },
     });
 
@@ -85,7 +87,7 @@ export class PurchaseSummaryService {
 
     // Top suppliers
     const topSuppliers = await prisma.purchaseOrder.groupBy({
-      by: ['supplierId'],
+      by: ["supplierId"],
       where: whereClause,
       _sum: {
         totalAmount: true,
@@ -95,14 +97,14 @@ export class PurchaseSummaryService {
       },
       orderBy: {
         _sum: {
-          totalAmount: 'desc',
+          totalAmount: "desc",
         },
       },
       take: 5,
     });
 
     // Get supplier details
-    const supplierIds = topSuppliers.map(s => s.supplierId).filter(Boolean);
+    const supplierIds = topSuppliers.map((s) => s.supplierId).filter(Boolean);
     const suppliers = supplierIds.length
       ? await prisma.supplier.findMany({
           where: {
@@ -115,11 +117,11 @@ export class PurchaseSummaryService {
         })
       : [];
 
-    const topSuppliersWithNames = topSuppliers.map(supplier => {
-      const supplierInfo = suppliers.find(s => s.id === supplier.supplierId);
+    const topSuppliersWithNames = topSuppliers.map((supplier) => {
+      const supplierInfo = suppliers.find((s) => s.id === supplier.supplierId);
       return {
         id: supplier.supplierId,
-        name: supplierInfo?.name || 'Unknown Supplier',
+        name: supplierInfo?.name || "Unknown Supplier",
         totalValue: Number(supplier._sum.totalAmount || 0),
         orderCount: supplier._count.id,
       };
@@ -136,17 +138,26 @@ export class PurchaseSummaryService {
     };
   }
 
-  async getMonthlyTrends(tenantClient: PrismaClient, queryDto: SummaryQueryDto) {
+  async getMonthlyTrends(
+    tenantClient: PrismaClient,
+    queryDto: SummaryQueryDto,
+  ) {
     const prisma = this.getPrisma(tenantClient);
     const { startDate, endDate } = queryDto;
-    
+
     try {
       // Default to last 12 months if no date range provided
       const end = endDate ? new Date(endDate) : new Date();
-      const start = startDate ? new Date(startDate) : new Date(end.getFullYear() - 1, end.getMonth(), 1);
+      const start = startDate
+        ? new Date(startDate)
+        : new Date(end.getFullYear() - 1, end.getMonth(), 1);
 
       const trendsRaw = await prisma.$queryRaw<
-        Array<{ month: Date; total_orders: bigint; total_value: Prisma.Decimal | number | null }>
+        Array<{
+          month: Date;
+          total_orders: bigint;
+          total_value: Prisma.Decimal | number | null;
+        }>
       >(Prisma.sql`
         SELECT
           DATE_TRUNC('month', "order_date") AS month,
@@ -167,15 +178,15 @@ export class PurchaseSummaryService {
 
       return trends;
     } catch (error) {
-      console.error('Error fetching monthly trends:', error);
-      throw new BadRequestException('Failed to fetch monthly purchase trends');
+      console.error("Error fetching monthly trends:", error);
+      throw new BadRequestException("Failed to fetch monthly purchase trends");
     }
   }
 
   async getTopSuppliers(tenantClient: PrismaClient, queryDto: SummaryQueryDto) {
     const prisma = this.getPrisma(tenantClient);
     const { startDate, endDate, limit = 10 } = queryDto;
-    
+
     const whereClause: any = {};
     if (startDate || endDate) {
       whereClause.orderDate = {};
@@ -184,7 +195,7 @@ export class PurchaseSummaryService {
     }
 
     const topSuppliers = await prisma.purchaseOrder.groupBy({
-      by: ['supplierId'],
+      by: ["supplierId"],
       where: whereClause,
       _sum: {
         totalAmount: true,
@@ -194,14 +205,14 @@ export class PurchaseSummaryService {
       },
       orderBy: {
         _sum: {
-          totalAmount: 'desc',
+          totalAmount: "desc",
         },
       },
       take: limit,
     });
 
     // Get supplier details
-    const supplierIds = topSuppliers.map(s => s.supplierId).filter(Boolean);
+    const supplierIds = topSuppliers.map((s) => s.supplierId).filter(Boolean);
     const suppliers = supplierIds.length
       ? await prisma.supplier.findMany({
           where: {
@@ -216,16 +227,17 @@ export class PurchaseSummaryService {
         })
       : [];
 
-    return topSuppliers.map(supplier => {
-      const supplierInfo = suppliers.find(s => s.id === supplier.supplierId);
+    return topSuppliers.map((supplier) => {
+      const supplierInfo = suppliers.find((s) => s.id === supplier.supplierId);
       return {
         id: supplier.supplierId,
-        name: supplierInfo?.name || 'Unknown Supplier',
+        name: supplierInfo?.name || "Unknown Supplier",
         contactPerson: supplierInfo?.contactPerson,
         email: supplierInfo?.email,
         totalValue: Number(supplier._sum.totalAmount || 0),
         orderCount: supplier._count.id,
-        averageOrderValue: Number(supplier._sum.totalAmount || 0) / supplier._count.id,
+        averageOrderValue:
+          Number(supplier._sum.totalAmount || 0) / supplier._count.id,
       };
     });
   }

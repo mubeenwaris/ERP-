@@ -1,7 +1,7 @@
-import { Injectable, Logger } from '@nestjs/common';
-import { PrismaClient, UserRole } from '@prisma/client';
-import { PERMISSIONS, getAllPermissionNames } from './permission.definitions';
-import { DEFAULT_ROLE_PERMISSIONS } from './role-permissions.default';
+import { Injectable, Logger } from "@nestjs/common";
+import { PrismaClient, UserRole } from "@prisma/client";
+import { PERMISSIONS, getAllPermissionNames } from "./permission.definitions";
+import { DEFAULT_ROLE_PERMISSIONS } from "./role-permissions.default";
 
 /**
  * Service for seeding permissions and role-permission mappings
@@ -16,7 +16,7 @@ export class PermissionsSeedService {
    * @param tenantClient - Prisma client connected to tenant database
    */
   async seedPermissions(tenantClient: PrismaClient): Promise<void> {
-    this.logger.log('Starting permissions seed process...');
+    this.logger.log("Starting permissions seed process...");
 
     try {
       // Step 1: Seed all permissions
@@ -25,7 +25,7 @@ export class PermissionsSeedService {
       // Step 2: Assign default permissions to roles
       await this.assignDefaultRolePermissions(tenantClient);
 
-      this.logger.log('✅ Permissions seed completed successfully');
+      this.logger.log("✅ Permissions seed completed successfully");
     } catch (error: any) {
       this.logger.error(`❌ Permissions seed failed: ${error.message}`);
       throw new Error(`Failed to seed permissions: ${error.message}`);
@@ -36,7 +36,7 @@ export class PermissionsSeedService {
    * Seed all permissions from definitions
    */
   private async seedAllPermissions(tenantClient: PrismaClient): Promise<void> {
-    this.logger.log('Seeding permissions...');
+    this.logger.log("Seeding permissions...");
 
     const permissionNames = getAllPermissionNames();
     let createdCount = 0;
@@ -85,13 +85,11 @@ export class PermissionsSeedService {
   private async assignDefaultRolePermissions(
     tenantClient: PrismaClient,
   ): Promise<void> {
-    this.logger.log('Assigning default role permissions...');
+    this.logger.log("Assigning default role permissions...");
 
     // Get all permissions from database
     const allPermissions = await tenantClient.permission.findMany();
-    const permissionMap = new Map(
-      allPermissions.map((p) => [p.name, p.id]),
-    );
+    const permissionMap = new Map(allPermissions.map((p) => [p.name, p.id]));
 
     let totalAssigned = 0;
 
@@ -147,7 +145,7 @@ export class PermissionsSeedService {
   async ensureAdminHasAllPermissions(
     tenantClient: PrismaClient,
   ): Promise<void> {
-    this.logger.log('Ensuring ADMIN role has all permissions...');
+    this.logger.log("Ensuring ADMIN role has all permissions...");
 
     const allPermissions = await tenantClient.permission.findMany();
     let assignedCount = 0;
@@ -176,8 +174,7 @@ export class PermissionsSeedService {
         `✅ Assigned ${assignedCount} additional permissions to ADMIN`,
       );
     } else {
-      this.logger.log('✅ ADMIN already has all permissions');
+      this.logger.log("✅ ADMIN already has all permissions");
     }
   }
 }
-

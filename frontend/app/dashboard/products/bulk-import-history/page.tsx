@@ -1,426 +1,152 @@
 'use client'
 
-import { useState, useEffect } from 'react'
-import { useQuery, useMutation } from '@tanstack/react-query'
-import { apiClient } from '@/lib/api-client'
-import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card'
+import { useState } from 'react'
+import { useRouter } from 'next/navigation'
+import { ArrowLeft, FileText, CheckCircle, XCircle, Clock, Download } from 'lucide-react'
 import { Button } from '@/components/ui/button'
+import {
+  Table,
+  TableBody,
+  TableCell,
+  TableHead,
+  TableHeader,
+  TableRow,
+} from '@/components/ui/table'
 import { Badge } from '@/components/ui/badge'
-import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@/components/ui/table'
-import { Alert, AlertDescription } from '@/components/ui/alert'
-import { Progress } from '@/components/ui/progress'
-import { 
-  Download, 
-  Upload, 
-  CheckCircle, 
-  XCircle, 
-  AlertCircle, 
-  FileText, 
-  Calendar,
-  User,
-  Package,
-  RefreshCw,
-  FileDown
-} from 'lucide-react'
-import { generateSimplePDF } from '@/components/reports/SimplePDFReport'
+import { Card, CardContent, CardHeader, CardTitle, CardDescription } from '@/components/ui/card'
+import { format } from 'date-fns'
+import { useBulkImportHistory } from '@/hooks/useProducts'
+import { ensureArray } from '../lib/normalize'
 
-interface BulkImportRecord {
-  id: string
-  fileName: string
-  originalFileName: string
-  status: 'pending' | 'processing' | 'completed' | 'failed'
-  totalRecords: number
-  successfulRecords: number
-  failedRecords: number
-  errors: string[]
-  createdAt: string
-  completedAt?: string
-  userId: string
-  user: {
-    name: string
-    email: string
-  }
-  summary?: {
-    productsCreated: number
-    productsUpdated: number
-    categoriesCreated: number
-    uomsCreated: number
-  }
-}
+export default function ImportHistoryPage() {
+  const router = useRouter()
+  const { data: historyData, isLoading } = useBulkImportHistory()
+  
+  const history = ensureArray(historyData)
 
-export default function BulkImportHistoryPage() {
-  const [selectedRecord, setSelectedRecord] = useState<BulkImportRecord | null>(null)
-  const [isDetailsOpen, setIsDetailsOpen] = useState(false)
-
-  // Fetch bulk import history
-  const { data: importHistory, isLoading, refetch } = useQuery({
-    queryKey: ['bulk-import-history'],
-    queryFn: async () => {
-      const response = await apiClient.get('/csv/bulk-import-history')
-      return response.data
-    },
-  })
-
-  // Retry failed import
-  const retryMutation = useMutation({
-    mutationFn: async (importId: string) => {
-      const response = await apiClient.post(`/csv/retry-import/${importId}`)
-      return response.data
-    },
-    onSuccess: () => {
-      refetch()
-    },
-  })
-
-  // Download import report as PDF
-  const downloadReport = (record: BulkImportRecord) => {
-    console.log('Downloading report for record:', record.id)
-    
-    // Use simple PDF (reliable and professional)
-    generateSimplePDF(record)
-  }
-
-  const getStatusIcon = (status: string) => {
-    switch (status) {
-      case 'completed':
-        return <CheckCircle className="h-4 w-4 text-green-500" />
-      case 'failed':
-        return <XCircle className="h-4 w-4 text-red-500" />
-      case 'processing':
-        return <RefreshCw className="h-4 w-4 text-blue-500 animate-spin" />
+  const getStatusBadge = (status: string) => {
+    switch (status?.toUpperCase()) {
+      case 'COMPLETED':
+        return <Badge className="bg-green-100 text-green-700 border-green-200">Completed</Badge>
+      case 'PARTIAL':
+      case 'PARTIAL_SUCCESS':
+        return <Badge className="bg-yellow-100 text-yellow-700 border-yellow-200">Partial Success</Badge>
+      case 'FAILED':
+      case 'ERROR':
+        return <Badge className="bg-red-100 text-red-700 border-red-200">Failed</Badge>
+      case 'PROCESSING':
+      case 'IN_PROGRESS':
+        return <Badge className="bg-blue-100 text-blue-700 border-blue-200">Processing</Badge>
       default:
-        return <AlertCircle className="h-4 w-4 text-yellow-500" />
+        return <Badge variant="outline">{status || 'Unknown'}</Badge>
     }
   }
 
-  const getStatusBadge = (status: string) => {
-    const variants = {
-      completed: 'default',
-      failed: 'destructive',
-      processing: 'secondary',
-      pending: 'outline'
-    } as const
-
-    return (
-      <Badge variant={variants[status as keyof typeof variants] || 'outline'}>
-        {status.charAt(0).toUpperCase() + status.slice(1)}
-      </Badge>
-    )
-  }
-
-  const getSuccessRate = (record: BulkImportRecord) => {
-    if (record.totalRecords === 0) return 0
-    return Math.round((record.successfulRecords / record.totalRecords) * 100)
-  }
-
-  if (isLoading) {
-    return (
-      <div className="flex items-center justify-center h-64">
-        <RefreshCw className="h-8 w-8 animate-spin" />
-        <span className="ml-2">Loading import history...</span>
-      </div>
-    )
-  }
-
   return (
-    <div className="space-y-6">
-      <div className="flex items-center justify-between">
-        <div>
-          <h1 className="text-3xl font-bold">Bulk Import History</h1>
-          <p className="text-gray-300">View and manage all bulk import operations</p>
-        </div>
-        <Button onClick={() => refetch()} variant="outline">
-          <RefreshCw className="h-4 w-4 mr-2" />
-          Refresh
+    <div className="flex-1 space-y-4 p-4 md:p-8 pt-6">
+      <div className="flex items-center gap-4">
+        <Button
+          variant="ghost"
+          onClick={() => router.push('/dashboard/products')}
+          className="text-gray-600 hover:text-gray-900 hover:bg-gray-100"
+        >
+          <ArrowLeft className="mr-2 h-4 w-4" />
+          Back to Products
         </Button>
+        <div>
+          <h2 className="text-3xl font-bold tracking-tight text-gray-900">Import History</h2>
+          <p className="text-gray-500">View logs of past bulk product imports.</p>
+        </div>
       </div>
 
-      {!importHistory || importHistory.length === 0 ? (
-        <Card>
-          <CardContent className="flex flex-col items-center justify-center py-12">
-            <FileText className="h-12 w-12 text-gray-400 mb-4" />
-            <h3 className="text-lg font-semibold text-gray-300 mb-2">No Import History</h3>
-            <p className="text-gray-400 text-center">
-              No bulk import operations have been performed yet.
-            </p>
-          </CardContent>
-        </Card>
-      ) : (
-        <div className="space-y-4">
-          {/* Summary Cards */}
-          <div className="grid grid-cols-1 md:grid-cols-4 gap-4">
-            <Card>
-              <CardContent className="p-4">
-                <div className="flex items-center space-x-2">
-                  <Upload className="h-4 w-4 text-blue-500" />
-                  <span className="text-sm font-medium">Total Imports</span>
-                </div>
-                <p className="text-2xl font-bold">{importHistory.length}</p>
-              </CardContent>
-            </Card>
-            <Card>
-              <CardContent className="p-4">
-                <div className="flex items-center space-x-2">
-                  <CheckCircle className="h-4 w-4 text-green-500" />
-                  <span className="text-sm font-medium">Successful</span>
-                </div>
-                <p className="text-2xl font-bold">
-                  {importHistory.filter((r: BulkImportRecord) => r.status === 'completed').length}
-                </p>
-              </CardContent>
-            </Card>
-            <Card>
-              <CardContent className="p-4">
-                <div className="flex items-center space-x-2">
-                  <XCircle className="h-4 w-4 text-red-500" />
-                  <span className="text-sm font-medium">Failed</span>
-                </div>
-                <p className="text-2xl font-bold">
-                  {importHistory.filter((r: BulkImportRecord) => r.status === 'failed').length}
-                </p>
-              </CardContent>
-            </Card>
-            <Card>
-              <CardContent className="p-4">
-                <div className="flex items-center space-x-2">
-                  <Package className="h-4 w-4 text-purple-500" />
-                  <span className="text-sm font-medium">Total Records</span>
-                </div>
-                <p className="text-2xl font-bold">
-                  {importHistory.reduce((sum: number, r: BulkImportRecord) => sum + r.totalRecords, 0)}
-                </p>
-              </CardContent>
-            </Card>
-          </div>
-
-          {/* Import History Table */}
-          <Card>
-            <CardHeader>
-              <CardTitle>Import Operations</CardTitle>
-              <CardDescription>
-                Detailed history of all bulk import operations
-              </CardDescription>
-            </CardHeader>
-            <CardContent>
-              <Table>
-                <TableHeader>
+      <Card className="bg-white border-gray-200 shadow-sm">
+        <CardHeader>
+          <CardTitle>Recent Imports</CardTitle>
+          <CardDescription>A list of all file uploads and their processing status.</CardDescription>
+        </CardHeader>
+        <CardContent>
+          <div className="rounded-md border border-gray-200 overflow-hidden">
+            <Table>
+              <TableHeader className="bg-gray-50">
+                <TableRow>
+                  <TableHead className="font-semibold text-gray-900">Date</TableHead>
+                  <TableHead className="font-semibold text-gray-900">File Name</TableHead>
+                  <TableHead className="font-semibold text-gray-900">Status</TableHead>
+                  <TableHead className="font-semibold text-gray-900 text-right">Total Records</TableHead>
+                  <TableHead className="font-semibold text-gray-900 text-right">Success</TableHead>
+                  <TableHead className="font-semibold text-gray-900 text-right">Failed</TableHead>
+                  <TableHead className="font-semibold text-gray-900">Uploaded By</TableHead>
+                  <TableHead className="text-right font-semibold text-gray-900">Actions</TableHead>
+                </TableRow>
+              </TableHeader>
+              <TableBody>
+                {isLoading ? (
                   <TableRow>
-                    <TableHead>File Name</TableHead>
-                    <TableHead>Status</TableHead>
-                    <TableHead>Records</TableHead>
-                    <TableHead>Success Rate</TableHead>
-                    <TableHead>User</TableHead>
-                    <TableHead>Date</TableHead>
-                    <TableHead>Actions</TableHead>
+                    <TableCell colSpan={8} className="h-24 text-center">
+                      <div className="flex items-center justify-center gap-2">
+                        <div className="h-4 w-4 animate-spin rounded-full border-2 border-green-600 border-t-transparent"></div>
+                        <span>Loading import history...</span>
+                      </div>
+                    </TableCell>
                   </TableRow>
-                </TableHeader>
-                <TableBody>
-                  {importHistory.map((record: BulkImportRecord) => (
-                    <TableRow key={record.id}>
-                      <TableCell className="font-medium">
-                        <div className="flex items-center space-x-2">
+                ) : history.length === 0 ? (
+                  <TableRow>
+                    <TableCell colSpan={8} className="h-24 text-center text-gray-500">
+                      No import history found.
+                    </TableCell>
+                  </TableRow>
+                ) : (
+                  history.map((item: any) => {
+                    const date = item.createdAt || item.date
+                    const fileName = item.fileName || item.originalFileName || 'Unknown'
+                    const status = item.status || 'UNKNOWN'
+                    const totalRecords = item.totalRecords || item.records || 0
+                    const successRecords = item.successfulRecords || item.success || 0
+                    const failedRecords = item.failedRecords || item.failed || 0
+                    const userName = item.user?.name || item.user?.email || item.user || 'Unknown'
+                    
+                    return (
+                      <TableRow key={item.id} className="hover:bg-gray-50 transition-colors">
+                        <TableCell className="text-gray-600">
+                          {date ? format(new Date(date), 'MMM dd, yyyy HH:mm') : '-'}
+                        </TableCell>
+                        <TableCell className="font-medium text-gray-900 flex items-center gap-2">
                           <FileText className="h-4 w-4 text-gray-400" />
-                          <span className="truncate max-w-[200px]" title={record.originalFileName}>
-                            {record.originalFileName}
-                          </span>
-                        </div>
-                      </TableCell>
-                      <TableCell>
-                        <div className="flex items-center space-x-2">
-                          {getStatusIcon(record.status)}
-                          {getStatusBadge(record.status)}
-                        </div>
-                      </TableCell>
-                      <TableCell>
-                        <div className="text-sm">
-                          <div>Total: {record.totalRecords}</div>
-                          <div className="text-green-600">✓ {record.successfulRecords}</div>
-                          <div className="text-red-600">✗ {record.failedRecords}</div>
-                        </div>
-                      </TableCell>
-                      <TableCell>
-                        <div className="flex items-center space-x-2">
-                          <Progress 
-                            value={getSuccessRate(record)} 
-                            className="w-16 h-2" 
-                          />
-                          <span className="text-sm font-medium">
-                            {getSuccessRate(record)}%
-                          </span>
-                        </div>
-                      </TableCell>
-                      <TableCell>
-                        <div className="flex items-center space-x-2">
-                          <User className="h-4 w-4 text-gray-400" />
-                          <div>
-                            <div className="font-medium text-sm">{record.user.name}</div>
-                            <div className="text-xs text-gray-400">{record.user.email}</div>
-                          </div>
-                        </div>
-                      </TableCell>
-                      <TableCell>
-                        <div className="flex items-center space-x-2">
-                          <Calendar className="h-4 w-4 text-gray-400" />
-                          <div className="text-sm">
-                            <div>{new Date(record.createdAt).toLocaleDateString()}</div>
-                            <div className="text-xs text-gray-400">
-                              {new Date(record.createdAt).toLocaleTimeString()}
-                            </div>
-                          </div>
-                        </div>
-                      </TableCell>
-                      <TableCell>
-                        <div className="flex items-center space-x-2">
-                          <Button
-                            variant="outline"
-                            size="sm"
-                            onClick={() => {
-                              setSelectedRecord(record)
-                              setIsDetailsOpen(true)
-                            }}
-                          >
-                            View Details
-                          </Button>
-                          <Button
-                            variant="outline"
-                            size="sm"
-                            onClick={() => downloadReport(record)}
-                            title="Download PDF Report"
-                          >
-                            <FileDown className="h-4 w-4" />
-                          </Button>
-                          {record.status === 'failed' && (
-                            <Button
-                              variant="outline"
-                              size="sm"
-                              onClick={() => retryMutation.mutate(record.id)}
-                              disabled={retryMutation.isPending}
-                            >
-                              Retry
+                          {fileName}
+                        </TableCell>
+                        <TableCell>
+                          {getStatusBadge(status)}
+                        </TableCell>
+                        <TableCell className="text-right text-gray-900 font-medium">
+                          {totalRecords > 0 ? totalRecords : '-'}
+                        </TableCell>
+                        <TableCell className="text-right text-green-600 font-medium">
+                          {successRecords > 0 ? successRecords : '-'}
+                        </TableCell>
+                        <TableCell className="text-right text-red-600 font-medium">
+                          {failedRecords > 0 ? failedRecords : '-'}
+                        </TableCell>
+                        <TableCell className="text-gray-600">
+                          {userName}
+                        </TableCell>
+                        <TableCell className="text-right">
+                          {(status === 'PARTIAL' || status === 'FAILED' || status === 'ERROR') && (item.errors?.length > 0 || failedRecords > 0) ? (
+                            <Button variant="ghost" size="sm" className="text-red-600 hover:bg-red-50 h-8">
+                              <Download className="mr-2 h-3 w-3" /> Error Log
                             </Button>
+                          ) : (
+                            <span className="text-gray-400 text-xs">-</span>
                           )}
-                        </div>
-                      </TableCell>
-                    </TableRow>
-                  ))}
-                </TableBody>
-              </Table>
-            </CardContent>
-          </Card>
-        </div>
-      )}
-
-      {/* Details Dialog */}
-      {isDetailsOpen && selectedRecord && (
-        <div className="fixed inset-0 bg-black bg-opacity-50 flex items-center justify-center p-4 z-50">
-          <Card className="w-full max-w-2xl max-h-[80vh] overflow-y-auto">
-            <CardHeader>
-              <CardTitle className="flex items-center space-x-2">
-                <FileText className="h-5 w-5" />
-                <span>Import Details</span>
-              </CardTitle>
-              <CardDescription>
-                Detailed information about this import operation
-              </CardDescription>
-            </CardHeader>
-            <CardContent className="space-y-4">
-              <div className="grid grid-cols-2 gap-4">
-                <div>
-                  <label className="text-sm font-medium text-gray-300">File Name</label>
-                  <p className="text-sm">{selectedRecord.originalFileName}</p>
-                </div>
-                <div>
-                  <label className="text-sm font-medium text-gray-300">Status</label>
-                  <div className="flex items-center space-x-2">
-                    {getStatusIcon(selectedRecord.status)}
-                    {getStatusBadge(selectedRecord.status)}
-                  </div>
-                </div>
-                <div>
-                  <label className="text-sm font-medium text-gray-300">Total Records</label>
-                  <p className="text-sm">{selectedRecord.totalRecords}</p>
-                </div>
-                <div>
-                  <label className="text-sm font-medium text-gray-300">Success Rate</label>
-                  <p className="text-sm">{getSuccessRate(selectedRecord)}%</p>
-                </div>
-                <div>
-                  <label className="text-sm font-medium text-gray-300">Created At</label>
-                  <p className="text-sm">{new Date(selectedRecord.createdAt).toLocaleString()}</p>
-                </div>
-                {selectedRecord.completedAt && (
-                  <div>
-                    <label className="text-sm font-medium text-gray-300">Completed At</label>
-                    <p className="text-sm">{new Date(selectedRecord.completedAt).toLocaleString()}</p>
-                  </div>
+                        </TableCell>
+                      </TableRow>
+                    )
+                  })
                 )}
-              </div>
-
-              {selectedRecord.summary && (
-                <div>
-                  <label className="text-sm font-medium text-gray-300">Summary</label>
-                  <div className="mt-2 grid grid-cols-2 gap-4">
-                    <div className="bg-green-50 p-3 rounded">
-                      <p className="text-sm font-medium text-green-800">Products Created</p>
-                      <p className="text-lg font-bold text-green-600">
-                        {selectedRecord.summary.productsCreated || 0}
-                      </p>
-                    </div>
-                    <div className="bg-blue-50 p-3 rounded">
-                      <p className="text-sm font-medium text-blue-800">Products Updated</p>
-                      <p className="text-lg font-bold text-blue-600">
-                        {selectedRecord.summary.productsUpdated || 0}
-                      </p>
-                    </div>
-                    <div className="bg-purple-50 p-3 rounded">
-                      <p className="text-sm font-medium text-purple-800">Categories Created</p>
-                      <p className="text-lg font-bold text-purple-600">
-                        {selectedRecord.summary.categoriesCreated || 0}
-                      </p>
-                    </div>
-                    <div className="bg-orange-50 p-3 rounded">
-                      <p className="text-sm font-medium text-orange-800">UOMs Created</p>
-                      <p className="text-lg font-bold text-orange-600">
-                        {selectedRecord.summary.uomsCreated || 0}
-                      </p>
-                    </div>
-                  </div>
-                </div>
-              )}
-
-              {selectedRecord.errors && selectedRecord.errors.length > 0 && (
-                <div>
-                  <label className="text-sm font-medium text-gray-300">Errors</label>
-                  <div className="mt-2 space-y-2">
-                    {selectedRecord.errors.map((error, index) => (
-                      <Alert key={index} variant="destructive">
-                        <AlertCircle className="h-4 w-4" />
-                        <AlertDescription className="text-sm">{error}</AlertDescription>
-                      </Alert>
-                    ))}
-                  </div>
-                </div>
-              )}
-
-              <div className="flex justify-end space-x-2 pt-4">
-                <Button
-                  variant="outline"
-                  onClick={() => setIsDetailsOpen(false)}
-                >
-                  Close
-                </Button>
-                <Button
-                  onClick={() => downloadReport(selectedRecord)}
-                >
-                  <FileDown className="h-4 w-4 mr-2" />
-                  Download PDF Report
-                </Button>
-              </div>
-            </CardContent>
-          </Card>
-        </div>
-      )}
-
+              </TableBody>
+            </Table>
+          </div>
+        </CardContent>
+      </Card>
     </div>
   )
 }

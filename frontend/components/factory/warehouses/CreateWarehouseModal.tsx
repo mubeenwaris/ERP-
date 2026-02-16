@@ -204,7 +204,7 @@ export function CreateWarehouseModal({
                   <SelectValue placeholder="Select location" />
                 </SelectTrigger>
                 <SelectContent>
-                  {locations.map((location) => (
+                  {Array.isArray(locations) && locations.map((location) => (
                     <SelectItem key={location.id} value={location.id}>
                       {location.name}
                     </SelectItem>
@@ -311,7 +311,7 @@ export function CreateWarehouseModal({
               </SelectTrigger>
               <SelectContent>
                 <SelectItem value="none">None</SelectItem>
-                {users.map((user) => (
+                {Array.isArray(users) && users.map((user) => (
                   <SelectItem key={user.id} value={user.id}>
                     {user.name} ({user.email})
                   </SelectItem>

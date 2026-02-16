@@ -5,8 +5,8 @@ import {
   HttpException,
   HttpStatus,
   Logger,
-} from '@nestjs/common';
-import { Request, Response } from 'express';
+} from "@nestjs/common";
+import { Request, Response } from "express";
 
 @Catch()
 export class AllExceptionsFilter implements ExceptionFilter {
@@ -18,15 +18,15 @@ export class AllExceptionsFilter implements ExceptionFilter {
     const request = ctx.getRequest<Request>();
 
     let status = HttpStatus.INTERNAL_SERVER_ERROR;
-    let message: string | string[] = 'Internal server error';
-    let error = 'Internal Server Error';
+    let message: string | string[] = "Internal server error";
+    let error = "Internal Server Error";
     let details: any = undefined;
 
     if (exception instanceof HttpException) {
       status = exception.getStatus();
       const exceptionResponse = exception.getResponse();
-      
-      if (typeof exceptionResponse === 'object') {
+
+      if (typeof exceptionResponse === "object") {
         message = (exceptionResponse as any).message || exception.message;
         error = (exceptionResponse as any).error || exception.name;
         details = (exceptionResponse as any).details;
@@ -37,28 +37,47 @@ export class AllExceptionsFilter implements ExceptionFilter {
     } else if (exception instanceof Error) {
       message = exception.message;
       error = exception.name;
+      // Log full error details for debugging
+      this.logger.error("Full error details:", {
+        name: exception.name,
+        message: exception.message,
+        stack: exception.stack,
+      });
     }
 
-    // Log the error
-    this.logger.error(
-      `${request.method} ${request.url}`,
-      JSON.stringify({
-        statusCode: status,
-        message,
-        error,
-        timestamp: new Date().toISOString(),
-        path: request.url,
-        user: (request as any).user?.id,
-      }),
-    );
-
-    const errorResponse = {
+    // Log the error with full details
+    const errorDetails = {
       statusCode: status,
       message,
       error,
       timestamp: new Date().toISOString(),
       path: request.url,
+      user: (request as any).user?.id,
+      body: request.body,
+      validationErrors: Array.isArray(message) ? message : [message],
+    };
+
+    // Add full exception details for debugging
+    if (exception instanceof Error) {
+      errorDetails["exceptionName"] = exception.constructor.name;
+      errorDetails["exceptionMessage"] = exception.message;
+      errorDetails["stack"] = exception.stack;
+    }
+
+    // Log with full details - use error level for visibility
+    this.logger.error(`ERROR: ${request.method} ${request.url}`);
+    this.logger.error(
+      `Error Details: ${JSON.stringify(errorDetails, null, 2)}`,
+    );
+
+    // Standardized error response format
+    const errorResponse = {
+      success: false,
+      message: Array.isArray(message) ? message.join(", ") : message,
+      errorCode: error,
       ...(details && { details }),
+      timestamp: new Date().toISOString(),
+      path: request.url,
     };
 
     response.status(status).json(errorResponse);

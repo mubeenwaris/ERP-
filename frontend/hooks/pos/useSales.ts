@@ -27,17 +27,17 @@ export const useSales = () => {
   const [receiptData, setReceiptData] = useState<any>(null);
   const [receiptCartItems, setReceiptCartItems] = useState<CartItem[]>([]);
   const [receiptTotals, setReceiptTotals] = useState<any>(null);
-  
+
   // Track if component is mounted to prevent state updates after unmount
   const isMountedRef = useRef(true);
-  
+
   useEffect(() => {
     isMountedRef.current = true;
     return () => {
       isMountedRef.current = false;
     };
   }, []);
-  
+
   // Safe state setter that checks if component is mounted
   const safeSetState = <T,>(setter: (value: T) => void, value: T) => {
     if (isMountedRef.current) {
@@ -66,7 +66,8 @@ export const useSales = () => {
     taxAmount: number,
     totalAmount: number,
     changeGiven: number,
-    isCreditSale: boolean = false
+    isCreditSale: boolean = false,
+    selectedBroker: any = null
   ) => {
     // Allow partial payments for credit sales or when customer is selected
     if (isCreditSale && !selectedCustomer?.id) {
@@ -89,17 +90,17 @@ export const useSales = () => {
     }
 
     safeSetState(setIsCompletingSale, true);
-    
+
     try {
       // Validate required data
       if (!selectedLocation?.id) {
         throw new Error('No location selected');
       }
-      
+
       if (cartItems.length === 0) {
         throw new Error('No items in cart');
       }
-      
+
       // Validate cart items
       for (const item of cartItems) {
         if (!item.itemName || !item.quantity || !item.unitPrice) {
@@ -120,7 +121,7 @@ export const useSales = () => {
         selectedCustomer: selectedCustomer?.name,
         selectedLocation: selectedLocation?.name
       });
-      
+
       // Use safe state setters to prevent updates after unmount
       safeSetState(setReceiptCartItems, [...cartItems]);
       const previousCustomerBalance = selectedCustomer
@@ -181,7 +182,7 @@ export const useSales = () => {
             itemTaxRate: roundedTaxRate, // Explicitly set tax rate per item
             costPrice: 0 // Default cost price (we don't have cost price in frontend)
           };
-          
+
           // Handle item discount - send as FIXED amount since user enters dollar amount
           if (item.itemDiscountAmount && item.itemDiscountAmount > 0) {
             saleItem.itemDiscountType = 'FIXED';
@@ -190,13 +191,13 @@ export const useSales = () => {
             saleItem.itemDiscountType = 'PERCENTAGE';
             saleItem.itemDiscountRate = 0;
           }
-          
+
           // Only include optional fields if they have values
           if (item.productId) saleItem.productId = item.productId;
           if (item.sku) saleItem.sku = item.sku;
           if (item.barcode) saleItem.barcode = item.barcode;
           // Notes is optional, omit if empty
-          
+
           return saleItem;
         }),
         taxRate: roundedTaxRate // Explicitly send tax rate (even if 0)
@@ -207,13 +208,19 @@ export const useSales = () => {
         saleData.customerId = selectedCustomer.id;
       }
 
+      // Include broker info if selected
+      if (selectedBroker?.id) {
+        saleData.brokerId = selectedBroker.id;
+        saleData.brokerCommissionRate = selectedBroker.commissionRate || 0;
+      }
+
       // Include payments only if amountPaid > 0
       if (roundedAmountPaid > 0) {
         saleData.payments = [{
           paymentMethod: paymentMethod,
           amount: roundedAmountPaid // Use rounded amount
         }];
-        
+
         // Only include optional payment fields if they have values
         const payment = saleData.payments[0];
         if (paymentMethod === 'CARD') {
@@ -261,17 +268,17 @@ export const useSales = () => {
 
       // Step 3: Generate receipt in background (non-blocking)
       generateReceiptInBackground(sale.id);
-      
+
       return { sale, receipt: null };
-      
+
     } catch (error: any) {
       console.error('Error creating sale:', error);
       console.error('Error response:', error.response?.data);
       console.error('Error status:', error.response?.status);
       console.error('Full error:', JSON.stringify(error.response?.data, null, 2));
-      
+
       let errorMessage = 'Failed to complete sale';
-      
+
       // Handle validation errors
       if (error.response?.data?.details?.message) {
         const validationErrors = error.response.data.details.message;
@@ -287,7 +294,7 @@ export const useSales = () => {
       } else if (error.message) {
         errorMessage = error.message;
       }
-      
+
       toast.error(`Sale failed: ${errorMessage}`, { duration: 5000 });
       throw error;
     } finally {
@@ -302,13 +309,13 @@ export const useSales = () => {
       const receiptResponse = await apiClient.post(`/receipts/generate/${saleId}?format=PDF`);
       const receipt = receiptResponse.data;
       console.log('Receipt generated successfully in background:', receipt);
-      
+
       // Only update state if component is still mounted
       if (isMountedRef.current) {
         safeSetState(setReceiptData, receipt);
         toast.success('Receipt generated successfully!');
       }
-      
+
     } catch (receiptError: any) {
       console.error('Error generating receipt in background:', receiptError);
       // Don't show error to user since sale is already complete
@@ -343,7 +350,7 @@ export const useSales = () => {
       const response = await apiClient.get(`/receipts/${receiptId}/download`, {
         responseType: 'blob'
       });
-      
+
       // Create blob URL and trigger download
       const blob = new Blob([response.data], { type: 'application/pdf' });
       blobUrl = window.URL.createObjectURL(blob);
@@ -352,7 +359,7 @@ export const useSales = () => {
       link.download = `receipt-${receiptId}.pdf`;
       document.body.appendChild(link);
       link.click();
-      
+
       // Clean up link element
       setTimeout(() => {
         document.body.removeChild(link);
@@ -378,17 +385,17 @@ export const useSales = () => {
   const printReceipt = async (receiptId: string) => {
     let blobUrl: string | null = null;
     let printWindow: Window | null = null;
-    
+
     try {
       const response = await apiClient.get(`/receipts/${receiptId}/download`, {
         responseType: 'blob'
       });
-      
+
       // Create blob URL and open in new window for printing
       const blob = new Blob([response.data], { type: 'application/pdf' });
       blobUrl = window.URL.createObjectURL(blob);
       printWindow = window.open(blobUrl, '_blank');
-      
+
       if (printWindow) {
         // Handle window close and cleanup blob URL
         const handleClose = () => {
@@ -400,9 +407,9 @@ export const useSales = () => {
             printWindow.removeEventListener('beforeunload', handleClose);
           }
         };
-        
+
         printWindow.addEventListener('beforeunload', handleClose);
-        
+
         // Fallback: revoke blob URL after a timeout if window is still open
         setTimeout(() => {
           if (blobUrl) {
@@ -421,7 +428,7 @@ export const useSales = () => {
             }
           }
         }, 30000);
-        
+
         printWindow.onload = () => {
           printWindow?.print();
         };

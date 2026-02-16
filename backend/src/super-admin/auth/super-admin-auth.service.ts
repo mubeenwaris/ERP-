@@ -1,7 +1,7 @@
-import { Injectable, UnauthorizedException } from '@nestjs/common';
-import { JwtService } from '@nestjs/jwt';
-import { MasterPrismaService } from '../../master-prisma/master-prisma.service';
-import * as bcrypt from 'bcrypt';
+import { Injectable, UnauthorizedException } from "@nestjs/common";
+import { JwtService } from "@nestjs/jwt";
+import { MasterPrismaService } from "../../master-prisma/master-prisma.service";
+import * as bcrypt from "bcrypt";
 
 @Injectable()
 export class SuperAdminAuthService {
@@ -16,16 +16,19 @@ export class SuperAdminAuthService {
     });
 
     if (!superAdmin) {
-      throw new UnauthorizedException('Invalid credentials');
+      throw new UnauthorizedException("Invalid credentials");
     }
 
     if (!superAdmin.isActive) {
-      throw new UnauthorizedException('Account is inactive');
+      throw new UnauthorizedException("Account is inactive");
     }
 
-    const isPasswordValid = await bcrypt.compare(password, superAdmin.passwordHash);
+    const isPasswordValid = await bcrypt.compare(
+      password,
+      superAdmin.passwordHash,
+    );
     if (!isPasswordValid) {
-      throw new UnauthorizedException('Invalid credentials');
+      throw new UnauthorizedException("Invalid credentials");
     }
 
     // Update last login
@@ -39,13 +42,13 @@ export class SuperAdminAuthService {
   }
 
   async login(superAdmin: any) {
-    const payload = { 
-      email: superAdmin.email, 
-      sub: superAdmin.id, 
+    const payload = {
+      email: superAdmin.email,
+      sub: superAdmin.id,
       role: superAdmin.role,
-      type: 'SUPER_ADMIN',
+      type: "SUPER_ADMIN",
     };
-    
+
     return {
       access_token: this.jwtService.sign(payload),
       user: {
@@ -58,16 +61,15 @@ export class SuperAdminAuthService {
   }
 
   async refreshToken(superAdmin: any) {
-    const payload = { 
-      email: superAdmin.email, 
-      sub: superAdmin.id, 
+    const payload = {
+      email: superAdmin.email,
+      sub: superAdmin.id,
       role: superAdmin.role,
-      type: 'SUPER_ADMIN',
+      type: "SUPER_ADMIN",
     };
-    
+
     return {
       access_token: this.jwtService.sign(payload),
     };
   }
 }
-

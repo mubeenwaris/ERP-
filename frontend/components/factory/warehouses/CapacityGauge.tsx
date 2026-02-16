@@ -30,6 +30,12 @@ interface CapacityGaugeProps {
 }
 
 export function CapacityGauge({ warehouse, capacityInfo, isLoading }: CapacityGaugeProps) {
+  // #region agent log
+  if (typeof window !== 'undefined') {
+    fetch('http://127.0.0.1:7242/ingest/56a9e1c9-01c1-40be-a4cd-798dd9e71b5f',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({location:'CapacityGauge.tsx:32',message:'CapacityGauge props received',data:{warehouse:warehouse?{id:warehouse.id,name:warehouse.name,totalCapacity:warehouse.totalCapacity,usedCapacity:warehouse.usedCapacity,availableCapacity:warehouse.availableCapacity}:null,capacityInfo,capacityInfoType:typeof capacityInfo,hasTotalCapacity:'totalCapacity' in (capacityInfo||{}),capacityInfoTotalCapacity:capacityInfo?.totalCapacity},timestamp:Date.now(),sessionId:'debug-session',runId:'run1',hypothesisId:'T'})}).catch(()=>{});
+  }
+  // #endregion
+
   if (isLoading) {
     return (
       <div className="flex items-center justify-center py-12">
@@ -38,11 +44,17 @@ export function CapacityGauge({ warehouse, capacityInfo, isLoading }: CapacityGa
     )
   }
 
-  const totalCapacity = capacityInfo?.totalCapacity || warehouse.totalCapacity
-  const usedCapacity = capacityInfo?.usedCapacity || warehouse.usedCapacity
-  const availableCapacity = capacityInfo?.availableCapacity || warehouse.availableCapacity
-  const capacityPercentage = capacityInfo?.capacityPercentage || 
-    (totalCapacity > 0 ? (usedCapacity / totalCapacity) * 100 : 0)
+  const totalCapacity = capacityInfo?.totalCapacity ?? warehouse?.totalCapacity ?? 0
+  const usedCapacity = capacityInfo?.usedCapacity ?? warehouse?.usedCapacity ?? 0
+  const availableCapacity = capacityInfo?.availableCapacity ?? warehouse?.availableCapacity ?? 0
+  // Calculate percentage with higher precision so very small changes are visible
+  let capacityPercentage = capacityInfo?.capacityPercentage ?? 
+    (totalCapacity > 0 && usedCapacity != null ? (usedCapacity / totalCapacity) * 100 : 0)
+
+  // Ensure tiny non-zero percentages still render a visible arc
+  if (capacityPercentage > 0 && capacityPercentage < 0.1) {
+    capacityPercentage = 0.1
+  }
 
   const getCapacityColor = (percentage: number) => {
     if (percentage >= 95) return 'text-red-600 bg-red-50 border-red-200'
@@ -96,7 +108,7 @@ export function CapacityGauge({ warehouse, capacityInfo, isLoading }: CapacityGa
           </svg>
           <div className="absolute inset-0 flex flex-col items-center justify-center">
             <div className={`text-4xl font-bold ${getCapacityColor(capacityPercentage)}`}>
-              {capacityPercentage.toFixed(1)}%
+              {capacityPercentage != null && !isNaN(capacityPercentage) ? capacityPercentage.toFixed(2) : '0.00'}%
             </div>
             <div className="text-sm text-gray-500 mt-2">
               {getStatusLabel(capacityPercentage)}
@@ -112,9 +124,9 @@ export function CapacityGauge({ warehouse, capacityInfo, isLoading }: CapacityGa
             <div className="text-center">
               <p className="text-sm text-gray-600 mb-2">Total Capacity</p>
               <p className="text-2xl font-bold text-gray-900">
-                {totalCapacity.toFixed(2)}
+                {totalCapacity != null ? totalCapacity.toFixed(2) : 'N/A'}
               </p>
-              <p className="text-xs text-gray-500 mt-1">{warehouse.capacityUnit}</p>
+              <p className="text-xs text-gray-500 mt-1">{warehouse?.capacityUnit || ''}</p>
             </div>
           </CardContent>
         </Card>
@@ -123,9 +135,9 @@ export function CapacityGauge({ warehouse, capacityInfo, isLoading }: CapacityGa
             <div className="text-center">
               <p className="text-sm text-gray-600 mb-2">Used</p>
               <p className="text-2xl font-bold text-gray-900">
-                {usedCapacity.toFixed(2)}
+                {usedCapacity != null ? usedCapacity.toFixed(2) : 'N/A'}
               </p>
-              <p className="text-xs text-gray-500 mt-1">{warehouse.capacityUnit}</p>
+              <p className="text-xs text-gray-500 mt-1">{warehouse?.capacityUnit || ''}</p>
             </div>
           </CardContent>
         </Card>
@@ -134,9 +146,9 @@ export function CapacityGauge({ warehouse, capacityInfo, isLoading }: CapacityGa
             <div className="text-center">
               <p className="text-sm text-gray-600 mb-2">Available</p>
               <p className="text-2xl font-bold text-gray-900">
-                {availableCapacity.toFixed(2)}
+                {availableCapacity != null ? availableCapacity.toFixed(2) : 'N/A'}
               </p>
-              <p className="text-xs text-gray-500 mt-1">{warehouse.capacityUnit}</p>
+              <p className="text-xs text-gray-500 mt-1">{warehouse?.capacityUnit || ''}</p>
             </div>
           </CardContent>
         </Card>

@@ -1,7 +1,8 @@
 'use client'
 
 import { useState } from 'react'
-import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query'
+import { useQuery, useQueryClient } from '@tanstack/react-query'
+import { useCreateStocktake, useUpdateStocktake, useStocktakes, useStocktakeSummary } from '@/hooks/useStocktake'
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card'
 import { Button } from '@/components/ui/button'
 import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogTrigger } from '@/components/ui/dialog'
@@ -39,20 +40,16 @@ export default function StocktakePage() {
   const watchedProductId = watch('productId')
   const watchedLocationId = watch('locationId')
 
-  const { data: stocktakes, isLoading } = useQuery({
-    queryKey: ['stocktakes', search, locationFilter],
-    queryFn: () => {
-      const params = new URLSearchParams()
-      if (search) params.append('search', search)
-      if (locationFilter !== 'all') params.append('locationId', locationFilter)
-      return apiClient.get(`/stocktake?${params.toString()}`).then(res => res.data)
-    },
+  const { data: stocktakesData, isLoading } = useStocktakes({
+    locationId: locationFilter !== 'all' ? locationFilter : undefined,
   })
 
-  const { data: summary, isLoading: summaryLoading } = useQuery({
-    queryKey: ['stocktake-summary'],
-    queryFn: () => apiClient.get('/stocktake/summary').then(res => res.data),
-  })
+  const { data: summaryData, isLoading: summaryLoading } = useStocktakeSummary(
+    locationFilter !== 'all' ? locationFilter : undefined
+  )
+
+  const stocktakes = stocktakesData?.data || stocktakesData || []
+  const summary = summaryData?.data || summaryData
 
   // Fetch products and locations for dropdowns
   const { data: productsResponse } = useQuery({
@@ -68,27 +65,12 @@ export default function StocktakePage() {
   const products = productsResponse?.data || productsResponse || []
   const locations = locationsResponse?.data || locationsResponse || []
 
-  // Stocktake mutation
-  const stocktakeMutation = useMutation({
-    mutationFn: (data: StocktakeFormData) => {
-      console.log('Submitting stocktake data:', data)
-      return apiClient.post('/stocktake', data)
-    },
-    onSuccess: (response) => {
-      console.log('Stocktake created successfully:', response.data)
-      queryClient.invalidateQueries({ queryKey: ['stocktakes'] })
-      queryClient.invalidateQueries({ queryKey: ['stocktake-summary'] })
-      queryClient.invalidateQueries({ queryKey: ['stock-balances'] })
-      reset()
-      setIsStocktakeOpen(false)
-      
-      // Show success message
-      console.log('Stock count recorded successfully!')
-    },
-    onError: (error) => {
-      console.error('Error creating stocktake:', error)
-    },
-  })
+  // Use the new hooks
+  const createStocktake = useCreateStocktake()
+  const updateStocktake = useUpdateStocktake()
+  
+  // Stocktake mutation (using new hook)
+  const stocktakeMutation = createStocktake
 
   const onSubmit = (data: StocktakeFormData) => {
     console.log('Form submitted with data:', data)
@@ -106,7 +88,12 @@ export default function StocktakePage() {
     }
     
     console.log('Submitting with converted data:', submitData)
-    stocktakeMutation.mutate(submitData)
+    stocktakeMutation.mutate(submitData, {
+      onSuccess: () => {
+        reset()
+        setIsStocktakeOpen(false)
+      },
+    })
   }
 
   if (isLoading || summaryLoading) {

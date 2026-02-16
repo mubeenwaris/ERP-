@@ -152,8 +152,23 @@ export default function CurrentStockPage() {
     ? balancesResponse 
     : []
 
-  const products = productsResponse?.data || productsResponse || []
-  const locations = locationsResponse?.data || locationsResponse || []
+  // Handle wrapped response for products
+  const products = Array.isArray(productsResponse?.data) 
+    ? productsResponse.data 
+    : Array.isArray(productsResponse?.data?.data)
+    ? productsResponse.data.data
+    : Array.isArray(productsResponse)
+    ? productsResponse
+    : []
+  
+  // Handle wrapped response for locations
+  const locations = Array.isArray(locationsResponse?.data) 
+    ? locationsResponse.data 
+    : Array.isArray(locationsResponse?.data?.data)
+    ? locationsResponse.data.data
+    : Array.isArray(locationsResponse)
+    ? locationsResponse
+    : []
 
   // Filter balances by search term (client-side)
   const balances = allBalances.filter((balance: StockBalance) => {

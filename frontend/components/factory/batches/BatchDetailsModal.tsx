@@ -21,6 +21,14 @@ interface BatchDetailsModalProps {
 export function BatchDetailsModal({ isOpen, onClose, batch, onEdit }: BatchDetailsModalProps) {
   if (!batch) return null
   
+  // Normalize batch data to handle both API and dummy data formats
+  // API might return: quantity, availableQty, consumedQuantity
+  // Dummy data has: totalQuantity, availableQuantity, consumedQuantity
+  const totalQuantity = (batch as any).totalQuantity ?? (batch as any).quantity ?? 0
+  const availableQuantity = (batch as any).availableQuantity ?? (batch as any).availableQty ?? 0
+  const consumedQuantity = (batch as any).consumedQuantity ?? 0
+  const reservedQuantity = (batch as any).reservedQuantity ?? 0
+  
   const expiryDate = new Date(batch.expiryDate)
   const today = new Date()
   const daysToExpiry = Math.ceil((expiryDate.getTime() - today.getTime()) / (1000 * 60 * 60 * 24))
@@ -126,19 +134,19 @@ export function BatchDetailsModal({ isOpen, onClose, batch, onEdit }: BatchDetai
                   <div className="grid grid-cols-2 gap-4">
                     <div>
                       <p className="text-sm text-gray-500 mb-1">Total Quantity</p>
-                      <p className="text-2xl font-bold text-gray-900">{batch.totalQuantity.toLocaleString()}</p>
+                      <p className="text-2xl font-bold text-gray-900">{totalQuantity.toLocaleString()}</p>
                     </div>
                     <div>
                       <p className="text-sm text-gray-500 mb-1">Available</p>
-                      <p className="text-2xl font-bold text-green-600">{batch.availableQuantity.toLocaleString()}</p>
+                      <p className="text-2xl font-bold text-green-600">{availableQuantity.toLocaleString()}</p>
                     </div>
                     <div>
                       <p className="text-sm text-gray-500 mb-1">Consumed</p>
-                      <p className="text-2xl font-bold text-gray-600">{batch.consumedQuantity.toLocaleString()}</p>
+                      <p className="text-2xl font-bold text-gray-600">{consumedQuantity.toLocaleString()}</p>
                     </div>
                     <div>
                       <p className="text-sm text-gray-500 mb-1">Reserved</p>
-                      <p className="text-2xl font-bold text-orange-600">{batch.reservedQuantity.toLocaleString()}</p>
+                      <p className="text-2xl font-bold text-orange-600">{reservedQuantity.toLocaleString()}</p>
                     </div>
                   </div>
                 </CardContent>
@@ -262,9 +270,9 @@ export function BatchDetailsModal({ isOpen, onClose, batch, onEdit }: BatchDetai
                           <span className="text-gray-400">No Zone</span>
                         )}
                       </TableCell>
-                      <TableCell>{batch.totalQuantity.toLocaleString()}</TableCell>
+                      <TableCell>{totalQuantity.toLocaleString()}</TableCell>
                       <TableCell className="text-green-600 font-semibold">
-                        {batch.availableQuantity.toLocaleString()}
+                        {availableQuantity.toLocaleString()}
                       </TableCell>
                     </TableRow>
                   </TableBody>
@@ -281,13 +289,13 @@ export function BatchDetailsModal({ isOpen, onClose, batch, onEdit }: BatchDetai
                 <CardDescription>When and where this batch was consumed</CardDescription>
               </CardHeader>
               <CardContent>
-                {batch.consumedQuantity > 0 ? (
+                {consumedQuantity > 0 ? (
                   <div className="space-y-4">
                     <div className="p-4 bg-gray-50 rounded-lg border border-gray-200">
                       <div className="flex items-center justify-between">
                         <div>
                           <p className="text-sm text-gray-500">Total Consumed</p>
-                          <p className="text-2xl font-bold text-gray-900">{batch.consumedQuantity.toLocaleString()}</p>
+                          <p className="text-2xl font-bold text-gray-900">{consumedQuantity.toLocaleString()}</p>
                         </div>
                         <TrendingUp className="h-8 w-8 text-gray-400" />
                       </div>

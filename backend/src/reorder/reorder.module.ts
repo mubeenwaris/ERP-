@@ -1,6 +1,6 @@
-import { Module } from '@nestjs/common';
-import { ReorderService } from './reorder.service';
-import { ReorderController } from './reorder.controller';
+import { Module } from "@nestjs/common";
+import { ReorderService } from "./reorder.service";
+import { ReorderController } from "./reorder.controller";
 
 @Module({
   providers: [ReorderService],

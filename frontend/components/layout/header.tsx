@@ -1,25 +1,18 @@
 'use client'
 
-import { useSession } from 'next-auth/react'
+import { useAuth } from '@/contexts/auth-context'
 import { Button } from '@/components/ui/button'
 import { Bell, User, Menu, Factory, Warehouse, Calculator } from 'lucide-react'
 import { useSidebar } from '@/contexts/sidebar-context'
 import { useRouter } from 'next/navigation'
-import { useState, useEffect } from 'react'
+import { useState } from 'react'
 import { CalculatorModal } from '@/components/modals/CalculatorModal'
 
 export function Header() {
-  const { data: session } = useSession()
+  const { user, logout } = useAuth()
   const { toggleSidebar } = useSidebar()
   const router = useRouter()
   const [showCalculator, setShowCalculator] = useState(false)
-  const [authBypass, setAuthBypass] = useState(false)
-
-  useEffect(() => {
-    if (typeof window !== 'undefined') {
-      setAuthBypass(localStorage.getItem('authBypass') === 'true')
-    }
-  }, [])
 
   return (
     <>
@@ -65,10 +58,10 @@ export function Header() {
             <div className="flex items-center gap-x-2">
               <User className="h-5 w-5 text-green-600" />
               <span className="text-sm font-medium text-gray-900">
-                {authBypass ? 'Demo User' : (session?.user?.name || 'User')}
+                {user?.name || 'User'}
               </span>
               <span className="text-xs text-gray-500">
-                ({authBypass ? 'Admin' : (session?.user?.role || 'User')})
+                ({user?.role || 'User'})
               </span>
             </div>
           </div>

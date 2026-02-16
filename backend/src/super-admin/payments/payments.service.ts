@@ -1,9 +1,15 @@
-import { Injectable, NotFoundException, ConflictException, BadRequestException, Logger } from '@nestjs/common';
-import { MasterPrismaService } from '../../master-prisma/master-prisma.service';
-import { CreatePaymentDto } from './dto/create-payment.dto';
-import { UpdatePaymentDto } from './dto/update-payment.dto';
-import { PaymentFiltersDto } from './dto/payment-filters.dto';
-import { Decimal } from '@prisma/client/runtime/library';
+import {
+  Injectable,
+  NotFoundException,
+  ConflictException,
+  BadRequestException,
+  Logger,
+} from "@nestjs/common";
+import { MasterPrismaService } from "../../master-prisma/master-prisma.service";
+import { CreatePaymentDto } from "./dto/create-payment.dto";
+import { UpdatePaymentDto } from "./dto/update-payment.dto";
+import { PaymentFiltersDto } from "./dto/payment-filters.dto";
+import { Decimal } from "@prisma/client/runtime/library";
 
 @Injectable()
 export class PaymentsService {
@@ -26,7 +32,7 @@ export class PaymentsService {
     });
 
     if (!subscription) {
-      throw new NotFoundException('Subscription not found');
+      throw new NotFoundException("Subscription not found");
     }
 
     // Check if reference number already exists (if provided)
@@ -36,7 +42,9 @@ export class PaymentsService {
       });
 
       if (existing) {
-        throw new ConflictException('Payment with this reference number already exists');
+        throw new ConflictException(
+          "Payment with this reference number already exists",
+        );
       }
     }
 
@@ -45,11 +53,13 @@ export class PaymentsService {
         data: {
           subscriptionId: createPaymentDto.subscriptionId,
           amount: new Decimal(createPaymentDto.amount),
-          currency: createPaymentDto.currency || 'USD',
-          paymentDate: createPaymentDto.paymentDate ? new Date(createPaymentDto.paymentDate) : new Date(),
+          currency: createPaymentDto.currency || "USD",
+          paymentDate: createPaymentDto.paymentDate
+            ? new Date(createPaymentDto.paymentDate)
+            : new Date(),
           paymentMethod: createPaymentDto.paymentMethod,
           referenceNumber: createPaymentDto.referenceNumber,
-          status: createPaymentDto.status || 'PENDING',
+          status: createPaymentDto.status || "PENDING",
           notes: createPaymentDto.notes,
         },
         include: {
@@ -67,21 +77,35 @@ export class PaymentsService {
         },
       });
 
-      this.logger.log(`Payment created: ${payment.id} for subscription ${subscription.id}`);
+      this.logger.log(
+        `Payment created: ${payment.id} for subscription ${subscription.id}`,
+      );
       return payment;
     } catch (error) {
       this.logger.error(`Failed to create payment: ${error.message}`);
-      throw new BadRequestException('Failed to create payment');
+      throw new BadRequestException("Failed to create payment");
     }
   }
 
   async findAll(params: { page?: number; limit?: number } & PaymentFiltersDto) {
-    const { page, limit, subscriptionId, tenantId, paymentMethod, status, startDate, endDate } = params;
-    
+    const {
+      page,
+      limit,
+      subscriptionId,
+      tenantId,
+      paymentMethod,
+      status,
+      startDate,
+      endDate,
+    } = params;
+
     const shouldPaginate = page !== undefined || limit !== undefined;
     const finalPage = shouldPaginate ? (page ?? 1) : undefined;
     const finalLimit = shouldPaginate ? (limit ?? 100) : undefined;
-    const skip = finalLimit !== undefined && finalPage !== undefined ? (finalPage - 1) * finalLimit : undefined;
+    const skip =
+      finalLimit !== undefined && finalPage !== undefined
+        ? (finalPage - 1) * finalLimit
+        : undefined;
 
     const where: any = {};
 
@@ -95,7 +119,7 @@ export class PaymentsService {
         where: { tenantId },
         select: { id: true },
       });
-      where.subscriptionId = { in: subscriptions.map(s => s.id) };
+      where.subscriptionId = { in: subscriptions.map((s) => s.id) };
     }
 
     if (paymentMethod) {
@@ -119,7 +143,7 @@ export class PaymentsService {
     const [payments, total] = await Promise.all([
       this.masterPrisma.payment.findMany({
         where,
-        orderBy: { paymentDate: 'desc' },
+        orderBy: { paymentDate: "desc" },
         skip: skip ?? undefined,
         take: finalLimit ?? undefined,
         include: {
@@ -177,7 +201,7 @@ export class PaymentsService {
     });
 
     if (!payment) {
-      throw new NotFoundException('Payment not found');
+      throw new NotFoundException("Payment not found");
     }
 
     return payment;
@@ -196,7 +220,9 @@ export class PaymentsService {
       });
 
       if (existing) {
-        throw new ConflictException('Payment with this reference number already exists');
+        throw new ConflictException(
+          "Payment with this reference number already exists",
+        );
       }
     }
 
@@ -205,14 +231,19 @@ export class PaymentsService {
     if (updatePaymentDto.amount !== undefined) {
       updateData.amount = new Decimal(updatePaymentDto.amount);
     }
-    if (updatePaymentDto.currency !== undefined) updateData.currency = updatePaymentDto.currency;
+    if (updatePaymentDto.currency !== undefined)
+      updateData.currency = updatePaymentDto.currency;
     if (updatePaymentDto.paymentDate !== undefined) {
       updateData.paymentDate = new Date(updatePaymentDto.paymentDate);
     }
-    if (updatePaymentDto.paymentMethod !== undefined) updateData.paymentMethod = updatePaymentDto.paymentMethod;
-    if (updatePaymentDto.referenceNumber !== undefined) updateData.referenceNumber = updatePaymentDto.referenceNumber;
-    if (updatePaymentDto.status !== undefined) updateData.status = updatePaymentDto.status;
-    if (updatePaymentDto.notes !== undefined) updateData.notes = updatePaymentDto.notes;
+    if (updatePaymentDto.paymentMethod !== undefined)
+      updateData.paymentMethod = updatePaymentDto.paymentMethod;
+    if (updatePaymentDto.referenceNumber !== undefined)
+      updateData.referenceNumber = updatePaymentDto.referenceNumber;
+    if (updatePaymentDto.status !== undefined)
+      updateData.status = updatePaymentDto.status;
+    if (updatePaymentDto.notes !== undefined)
+      updateData.notes = updatePaymentDto.notes;
 
     return this.masterPrisma.payment.update({
       where: { id },
@@ -241,8 +272,8 @@ export class PaymentsService {
       where: { id },
     });
 
-    if (payment?.status !== 'PENDING') {
-      throw new BadRequestException('Can only delete pending payments');
+    if (payment?.status !== "PENDING") {
+      throw new BadRequestException("Can only delete pending payments");
     }
 
     return this.masterPrisma.payment.delete({
@@ -252,13 +283,13 @@ export class PaymentsService {
 
   async getStats(tenantId?: string) {
     const where: any = {};
-    
+
     if (tenantId) {
       const subscriptions = await this.masterPrisma.subscription.findMany({
         where: { tenantId },
         select: { id: true },
       });
-      where.subscriptionId = { in: subscriptions.map(s => s.id) };
+      where.subscriptionId = { in: subscriptions.map((s) => s.id) };
     }
 
     const [totalPayments, totalAmount, byStatus, byMethod] = await Promise.all([
@@ -268,13 +299,13 @@ export class PaymentsService {
         _sum: { amount: true },
       }),
       this.masterPrisma.payment.groupBy({
-        by: ['status'],
+        by: ["status"],
         where,
         _count: { id: true },
         _sum: { amount: true },
       }),
       this.masterPrisma.payment.groupBy({
-        by: ['paymentMethod'],
+        by: ["paymentMethod"],
         where,
         _count: { id: true },
         _sum: { amount: true },
@@ -283,13 +314,15 @@ export class PaymentsService {
 
     return {
       totalPayments,
-      totalAmount: totalAmount._sum.amount ? Number(totalAmount._sum.amount) : 0,
-      byStatus: byStatus.map(item => ({
+      totalAmount: totalAmount._sum.amount
+        ? Number(totalAmount._sum.amount)
+        : 0,
+      byStatus: byStatus.map((item) => ({
         status: item.status,
         count: item._count.id,
         amount: item._sum.amount ? Number(item._sum.amount) : 0,
       })),
-      byMethod: byMethod.map(item => ({
+      byMethod: byMethod.map((item) => ({
         method: item.paymentMethod,
         count: item._count.id,
         amount: item._sum.amount ? Number(item._sum.amount) : 0,
@@ -297,4 +330,3 @@ export class PaymentsService {
     };
   }
 }
-

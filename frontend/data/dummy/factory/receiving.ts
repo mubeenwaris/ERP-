@@ -1,7 +1,7 @@
 // Dummy data generator for Material Receiving
 // This file provides realistic dummy data for testing and development
 
-export type ReceivingStatus = 'PENDING' | 'RECEIVED' | 'QUALITY_CHECK' | 'ACCEPTED' | 'REJECTED'
+export type ReceivingStatus = 'PENDING' | 'RECEIVED' | 'INSPECTING' | 'QUALITY_CHECK' | 'APPROVED' | 'ACCEPTED' | 'REJECTED'
 export type QualityStatus = 'PENDING' | 'PASSED' | 'FAILED' | 'CONDITIONAL'
 
 export interface ReceivingItem {
@@ -160,48 +160,48 @@ const dummyUsers = [
   { id: 'user-5', name: 'David Wilson', email: 'david.w@factory.com' },
 ]
 
-const statuses: ReceivingStatus[] = ['PENDING', 'RECEIVED', 'QUALITY_CHECK', 'ACCEPTED', 'REJECTED']
+const statuses: ReceivingStatus[] = ['PENDING', 'RECEIVED', 'INSPECTING', 'QUALITY_CHECK', 'APPROVED', 'ACCEPTED', 'REJECTED']
 const qualityStatuses: QualityStatus[] = ['PENDING', 'PASSED', 'FAILED', 'CONDITIONAL']
 
 export function generateDummyMaterialReceivings(count: number = 30): MaterialReceiving[] {
   const receivings: MaterialReceiving[] = []
-  
+
   for (let i = 1; i <= count; i++) {
     const status = statuses[Math.floor(Math.random() * statuses.length)]
     const supplier = dummySuppliers[Math.floor(Math.random() * dummySuppliers.length)]
     const warehouse = dummyWarehouses[Math.floor(Math.random() * dummyWarehouses.length)]
     const zone = Math.random() > 0.4 ? dummyZones[Math.floor(Math.random() * dummyZones.length)] : undefined
-    
+
     // Generate items (5-20 items per receiving)
     const itemsCount = Math.floor(Math.random() * 16) + 5
     const items: ReceivingItem[] = []
     let totalQuantity = 0
     const batches: ReceivingBatch[] = []
-    
+
     for (let j = 0; j < itemsCount; j++) {
       const product = dummyProducts[Math.floor(Math.random() * dummyProducts.length)]
       const quantity = Math.floor(Math.random() * 1000) + 10
       totalQuantity += quantity
-      
+
       const manufacturingDate = new Date(Date.now() - Math.random() * 365 * 24 * 60 * 60 * 1000)
       const expiryDate = new Date(Date.now() + Math.random() * 730 * 24 * 60 * 60 * 1000)
       const batchNumber = `BATCH-${Math.random().toString(36).substring(2, 10).toUpperCase()}`
-      const qualityStatus = status === 'QUALITY_CHECK' || status === 'ACCEPTED' || status === 'REJECTED'
+      const qualityStatus = status === 'QUALITY_CHECK' || status === 'APPROVED' || status === 'REJECTED'
         ? qualityStatuses[Math.floor(Math.random() * qualityStatuses.length)]
         : undefined
-      
+
       const acceptedQuantity = qualityStatus === 'PASSED' || qualityStatus === 'CONDITIONAL'
         ? quantity - Math.floor(Math.random() * 5)
         : qualityStatus === 'FAILED'
-        ? 0
-        : undefined
-      
+          ? 0
+          : undefined
+
       const rejectedQuantity = qualityStatus === 'FAILED'
         ? quantity
         : qualityStatus === 'CONDITIONAL'
-        ? quantity - (acceptedQuantity || 0)
-        : undefined
-      
+          ? quantity - (acceptedQuantity || 0)
+          : undefined
+
       items.push({
         id: `item-${i}-${j}`,
         productId: product.id,
@@ -222,9 +222,9 @@ export function generateDummyMaterialReceivings(count: number = 30): MaterialRec
         rejectedQuantity,
         notes: Math.random() > 0.7 ? 'Item-specific notes' : undefined,
       })
-      
+
       // Generate batch if accepted
-      if (status === 'ACCEPTED' && (qualityStatus === 'PASSED' || qualityStatus === 'CONDITIONAL')) {
+      if (status === 'APPROVED' && (qualityStatus === 'PASSED' || qualityStatus === 'CONDITIONAL')) {
         batches.push({
           id: `batch-${i}-${j}`,
           batchNumber,
@@ -243,16 +243,16 @@ export function generateDummyMaterialReceivings(count: number = 30): MaterialRec
         })
       }
     }
-    
+
     const receivedDate = new Date(Date.now() - Math.random() * 30 * 24 * 60 * 60 * 1000)
     const receivedBy = dummyUsers[Math.floor(Math.random() * dummyUsers.length)]
-    const qualityCheckedBy = status === 'QUALITY_CHECK' || status === 'ACCEPTED' || status === 'REJECTED'
+    const qualityCheckedBy = status === 'QUALITY_CHECK' || status === 'APPROVED' || status === 'REJECTED'
       ? dummyUsers[Math.floor(Math.random() * dummyUsers.length)]
       : undefined
     const qualityCheckedAt = qualityCheckedBy
       ? new Date(receivedDate.getTime() + 1000 * 60 * 60 * 24).toISOString()
       : undefined
-    const acceptedBy = status === 'ACCEPTED'
+    const acceptedBy = status === 'APPROVED'
       ? dummyUsers[Math.floor(Math.random() * dummyUsers.length)]
       : undefined
     const acceptedAt = acceptedBy
@@ -264,7 +264,7 @@ export function generateDummyMaterialReceivings(count: number = 30): MaterialRec
     const rejectedAt = rejectedBy
       ? new Date(receivedDate.getTime() + 1000 * 60 * 60 * 48).toISOString()
       : undefined
-    
+
     const receiving: MaterialReceiving = {
       id: `rec-${i.toString().padStart(4, '0')}`,
       receivingNumber: `REC-${new Date().getFullYear()}-${i.toString().padStart(5, '0')}`,
@@ -285,7 +285,7 @@ export function generateDummyMaterialReceivings(count: number = 30): MaterialRec
       items,
       itemsCount: items.length,
       totalQuantity,
-      batches: status === 'ACCEPTED' ? batches : undefined,
+      batches: status === 'APPROVED' ? batches : undefined,
       notes: Math.random() > 0.5 ? 'Receiving notes and special instructions' : undefined,
       receivedBy,
       qualityCheckedBy,
@@ -298,10 +298,10 @@ export function generateDummyMaterialReceivings(count: number = 30): MaterialRec
       createdAt: receivedDate.toISOString(),
       updatedAt: new Date().toISOString(),
     }
-    
+
     receivings.push(receiving)
   }
-  
+
   return receivings.sort((a, b) => new Date(b.createdAt).getTime() - new Date(a.createdAt).getTime())
 }
 
@@ -339,38 +339,38 @@ export function getDummyMaterialReceivings(filters?: {
 }): { data: MaterialReceiving[]; meta: { total: number; page: number; limit: number; totalPages: number } } {
   const store = initializeReceivingsStore()
   let receivings = [...store]
-  
+
   // Apply filters
   if (filters?.search) {
     const searchLower = filters.search.toLowerCase()
-    receivings = receivings.filter(r => 
+    receivings = receivings.filter(r =>
       r.receivingNumber.toLowerCase().includes(searchLower) ||
       r.supplier?.name.toLowerCase().includes(searchLower) ||
       r.warehouse.name.toLowerCase().includes(searchLower) ||
       r.items.some(item => item.product.name.toLowerCase().includes(searchLower))
     )
   }
-  
+
   if (filters?.status) {
     receivings = receivings.filter(r => r.status === filters.status)
   }
-  
+
   if (filters?.supplierId) {
     receivings = receivings.filter(r => r.supplierId === filters.supplierId)
   }
-  
+
   if (filters?.warehouseId) {
     receivings = receivings.filter(r => r.warehouseId === filters.warehouseId)
   }
-  
+
   if (filters?.dateFrom) {
     receivings = receivings.filter(r => new Date(r.receivedDate) >= new Date(filters.dateFrom!))
   }
-  
+
   if (filters?.dateTo) {
     receivings = receivings.filter(r => new Date(r.receivedDate) <= new Date(filters.dateTo!))
   }
-  
+
   // Pagination
   const page = filters?.page || 1
   const limit = filters?.limit || 20
@@ -379,7 +379,7 @@ export function getDummyMaterialReceivings(filters?: {
   const startIndex = (page - 1) * limit
   const endIndex = startIndex + limit
   const paginatedReceivings = receivings.slice(startIndex, endIndex)
-  
+
   return {
     data: paginatedReceivings,
     meta: {
@@ -402,7 +402,7 @@ export function createDummyMaterialReceiving(data: Omit<MaterialReceiving, 'id' 
     createdAt: new Date().toISOString(),
     updatedAt: new Date().toISOString(),
   }
-  
+
   store.push(newReceiving)
   return newReceiving
 }
@@ -415,13 +415,13 @@ export function updateDummyMaterialReceivingStatus(
   const store = initializeReceivingsStore()
   const index = store.findIndex(r => r.id === id)
   if (index === -1) return null
-  
+
   const updated: MaterialReceiving = {
     ...store[index],
     status,
     updatedAt: new Date().toISOString(),
   }
-  
+
   store[index] = updated
   return updated
 }

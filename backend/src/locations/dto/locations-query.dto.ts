@@ -1,6 +1,6 @@
-import { IsOptional, IsInt, Min, Max, IsString } from 'class-validator';
-import { Type } from 'class-transformer';
-import { ApiProperty } from '@nestjs/swagger';
+import { IsOptional, IsInt, Min, Max, IsString } from "class-validator";
+import { Type } from "class-transformer";
+import { ApiProperty } from "@nestjs/swagger";
 
 export class LocationsQueryDto {
   @ApiProperty({ required: false, default: 1, minimum: 1 })
@@ -18,7 +18,7 @@ export class LocationsQueryDto {
   @Max(100)
   limit?: number = 10;
 
-  @ApiProperty({ required: false, description: 'Search by name or address' })
+  @ApiProperty({ required: false, description: "Search by name or address" })
   @IsOptional()
   @IsString()
   search?: string;

@@ -1,4 +1,4 @@
-import { Injectable } from '@nestjs/common';
+import { Injectable } from "@nestjs/common";
 
 /**
  * Utility service responsible for generating short, human-friendly tenant IDs.
@@ -13,8 +13,10 @@ export class ShortIdService {
    * Generate a random 4-digit numeric candidate (zero padded).
    */
   generateCandidate(): string {
-    const value = Math.floor(Math.random() * 10 ** ShortIdService.DEFAULT_LENGTH);
-    return value.toString().padStart(ShortIdService.DEFAULT_LENGTH, '0');
+    const value = Math.floor(
+      Math.random() * 10 ** ShortIdService.DEFAULT_LENGTH,
+    );
+    return value.toString().padStart(ShortIdService.DEFAULT_LENGTH, "0");
   }
 
   /**
@@ -32,6 +34,8 @@ export class ShortIdService {
       }
     }
 
-    throw new Error('Unable to generate unique short tenant ID after maximum attempts');
+    throw new Error(
+      "Unable to generate unique short tenant ID after maximum attempts",
+    );
   }
 }

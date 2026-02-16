@@ -1,13 +1,28 @@
-import { BadRequestException, Injectable, Logger, NotFoundException } from '@nestjs/common';
-import { ExpenseStatus, PaymentMethod, PrismaClient, Prisma, CashTransactionType } from '@prisma/client';
-import { CreateExpenseDto } from './dto/create-expense.dto';
-import { UpdateExpenseDto } from './dto/update-expense.dto';
-import { ExpenseQueryDto } from './dto/expense-query.dto';
-import { ApproveExpenseDto } from './dto/approve-expense.dto';
-import { AuditService } from '../audit/audit.service';
-import { CashInHandService } from '../cash-in-hand/cash-in-hand.service';
-import { PaginationDto } from '../common/dto/pagination.dto';
-import { createPaginatedResponse, getPaginationParams } from '../common/utils/pagination.helper';
+﻿import {
+  BadRequestException,
+  Injectable,
+  Logger,
+  NotFoundException,
+} from "@nestjs/common";
+import {
+  ExpenseStatus,
+  PaymentMethod,
+  PrismaClient,
+  Prisma,
+  CashTransactionType,
+} from "@prisma/client";
+import { CreateExpenseDto } from "./dto/create-expense.dto";
+import { UpdateExpenseDto } from "./dto/update-expense.dto";
+import { ExpenseQueryDto } from "./dto/expense-query.dto";
+import { ApproveExpenseDto } from "./dto/approve-expense.dto";
+import { AuditService } from "../audit/audit.service";
+import { CashInHandService } from "../cash-in-hand/cash-in-hand.service";
+import { FinancialEventService } from "../common/services/financial-event.service";
+import { PaginationDto } from "../common/dto/pagination.dto";
+import {
+  createPaginatedResponse,
+  getPaginationParams,
+} from "../common/utils/pagination.helper";
 
 @Injectable()
 export class ExpensesService {
@@ -16,11 +31,12 @@ export class ExpensesService {
   constructor(
     private auditService: AuditService,
     private cashInHandService: CashInHandService,
+    private financialEventService: FinancialEventService,
   ) {}
 
   private getPrisma(tenantClient?: PrismaClient): PrismaClient {
     if (!tenantClient) {
-      throw new BadRequestException('Tenant context is required for expenses');
+      throw new BadRequestException("Tenant context is required for expenses");
     }
     return tenantClient;
   }
@@ -39,20 +55,26 @@ export class ExpensesService {
         },
       },
       orderBy: {
-        expenseNumber: 'desc',
+        expenseNumber: "desc",
       },
     });
 
     let sequence = 1;
     if (lastExpense) {
-      const lastSequence = parseInt(lastExpense.expenseNumber.split('-')[2] || '0');
+      const lastSequence = parseInt(
+        lastExpense.expenseNumber.split("-")[2] || "0",
+      );
       sequence = lastSequence + 1;
     }
 
-    return `${prefix}${sequence.toString().padStart(4, '0')}`;
+    return `${prefix}${sequence.toString().padStart(4, "0")}`;
   }
 
-  async create(tenantClient: PrismaClient, createDto: CreateExpenseDto, userId: string) {
+  async create(
+    tenantClient: PrismaClient,
+    createDto: CreateExpenseDto,
+    userId: string,
+  ) {
     const prisma = this.getPrisma(tenantClient);
     this.logger.log(`Creating expense for category: ${createDto.categoryId}`);
 
@@ -62,11 +84,13 @@ export class ExpensesService {
     });
 
     if (!category) {
-      throw new NotFoundException('Expense category not found');
+      throw new NotFoundException("Expense category not found");
     }
 
     if (!category.isActive) {
-      throw new BadRequestException('Cannot create expense with inactive category');
+      throw new BadRequestException(
+        "Cannot create expense with inactive category",
+      );
     }
 
     // Validate location exists
@@ -75,7 +99,7 @@ export class ExpensesService {
     });
 
     if (!location) {
-      throw new NotFoundException('Location not found');
+      throw new NotFoundException("Location not found");
     }
 
     // Generate expense number
@@ -85,7 +109,10 @@ export class ExpensesService {
     let nextRecurringDate: Date | null = null;
     if (createDto.isRecurring && createDto.recurringFrequency) {
       const expenseDate = new Date(createDto.expenseDate);
-      nextRecurringDate = this.calculateNextRecurringDate(expenseDate, createDto.recurringFrequency);
+      nextRecurringDate = this.calculateNextRecurringDate(
+        expenseDate,
+        createDto.recurringFrequency,
+      );
     }
 
     // Create expense in transaction
@@ -122,19 +149,21 @@ export class ExpensesService {
       let cashTransactionId: string | null = null;
       if (createDto.paymentMethod === PaymentMethod.CASH) {
         try {
-          const cashTransaction = await this.cashInHandService.createTransaction(
-            tenantClient,
-            {
-              locationId: createDto.locationId,
-              type: CashTransactionType.PAYMENT_OUT,
-              amount: createDto.amount,
-              description: createDto.description || `Expense: ${expenseNumber}`,
-              reference: expenseNumber,
-              referenceType: 'EXPENSE',
-              transactionDate: createDto.paymentDate,
-            },
-            userId,
-          );
+          const cashTransaction =
+            await this.cashInHandService.createTransaction(
+              tenantClient,
+              {
+                locationId: createDto.locationId,
+                type: CashTransactionType.PAYMENT_OUT,
+                amount: createDto.amount,
+                description:
+                  createDto.description || `Expense: ${expenseNumber}`,
+                reference: expenseNumber,
+                referenceType: "EXPENSE",
+                transactionDate: createDto.paymentDate,
+              },
+              userId,
+            );
 
           cashTransactionId = cashTransaction.id;
 
@@ -144,7 +173,9 @@ export class ExpensesService {
             data: { cashTransactionId },
           });
         } catch (error) {
-          this.logger.warn(`Failed to create cash transaction for expense: ${error.message}`);
+          this.logger.warn(
+            `Failed to create cash transaction for expense: ${error.message}`,
+          );
           // Continue without cash transaction - expense is still created
         }
       }
@@ -156,9 +187,10 @@ export class ExpensesService {
     await this.auditService.log(
       tenantClient,
       userId,
-      'Expense',
+      "USER",
+      "Expense",
       result.expense.id,
-      'CREATE',
+      "CREATE",
       undefined,
       result.expense,
     );
@@ -169,7 +201,17 @@ export class ExpensesService {
 
   async findAll(tenantClient: PrismaClient, queryDto: ExpenseQueryDto) {
     const prisma = this.getPrisma(tenantClient);
-    const { page, limit, search, categoryId, locationId, status, paymentMethod, startDate, endDate } = queryDto;
+    const {
+      page,
+      limit,
+      search,
+      categoryId,
+      locationId,
+      status,
+      paymentMethod,
+      startDate,
+      endDate,
+    } = queryDto;
     const { skip, take } = getPaginationParams(page, limit);
 
     const where: Prisma.ExpenseWhereInput = {
@@ -178,10 +220,10 @@ export class ExpensesService {
 
     if (search) {
       where.OR = [
-        { expenseNumber: { contains: search, mode: 'insensitive' } },
-        { description: { contains: search, mode: 'insensitive' } },
-        { vendor: { contains: search, mode: 'insensitive' } },
-        { referenceNumber: { contains: search, mode: 'insensitive' } },
+        { expenseNumber: { contains: search, mode: "insensitive" } },
+        { description: { contains: search, mode: "insensitive" } },
+        { vendor: { contains: search, mode: "insensitive" } },
+        { referenceNumber: { contains: search, mode: "insensitive" } },
       ];
     }
 
@@ -212,7 +254,7 @@ export class ExpensesService {
         where,
         skip,
         take,
-        orderBy: { expenseDate: 'desc' },
+        orderBy: { expenseDate: "desc" },
         include: {
           category: true,
           location: true,
@@ -232,7 +274,7 @@ export class ExpensesService {
 
   async findOne(tenantClient: PrismaClient, id: string) {
     const prisma = this.getPrisma(tenantClient);
-    
+
     const expense = await prisma.expense.findFirst({
       where: { id, deletedAt: null },
       include: {
@@ -255,20 +297,25 @@ export class ExpensesService {
     });
 
     if (!expense) {
-      throw new NotFoundException('Expense not found');
+      throw new NotFoundException("Expense not found");
     }
 
     return expense;
   }
 
-  async update(tenantClient: PrismaClient, id: string, updateDto: UpdateExpenseDto, userId: string) {
+  async update(
+    tenantClient: PrismaClient,
+    id: string,
+    updateDto: UpdateExpenseDto,
+    userId: string,
+  ) {
     const prisma = this.getPrisma(tenantClient);
-    
+
     const existing = await this.findOne(prisma, id);
 
     // Cannot update if already paid
     if (existing.status === ExpenseStatus.PAID) {
-      throw new BadRequestException('Cannot update paid expense');
+      throw new BadRequestException("Cannot update paid expense");
     }
 
     // Validate category if being updated
@@ -278,11 +325,11 @@ export class ExpensesService {
       });
 
       if (!category) {
-        throw new NotFoundException('Expense category not found');
+        throw new NotFoundException("Expense category not found");
       }
 
       if (!category.isActive) {
-        throw new BadRequestException('Cannot use inactive category');
+        throw new BadRequestException("Cannot use inactive category");
       }
     }
 
@@ -293,32 +340,46 @@ export class ExpensesService {
       });
 
       if (!location) {
-        throw new NotFoundException('Location not found');
+        throw new NotFoundException("Location not found");
       }
     }
 
     // Calculate next recurring date if recurring fields are updated
     let nextRecurringDate = existing.nextRecurringDate;
-    if (updateDto.isRecurring !== undefined || updateDto.recurringFrequency || updateDto.expenseDate) {
+    if (
+      updateDto.isRecurring !== undefined ||
+      updateDto.recurringFrequency ||
+      updateDto.expenseDate
+    ) {
       const isRecurring = updateDto.isRecurring ?? existing.isRecurring;
-      const frequency = updateDto.recurringFrequency ?? existing.recurringFrequency;
-      const expenseDate = updateDto.expenseDate ? new Date(updateDto.expenseDate) : existing.expenseDate;
+      const frequency =
+        updateDto.recurringFrequency ?? existing.recurringFrequency;
+      const expenseDate = updateDto.expenseDate
+        ? new Date(updateDto.expenseDate)
+        : existing.expenseDate;
 
       if (isRecurring && frequency) {
-        nextRecurringDate = this.calculateNextRecurringDate(expenseDate, frequency);
+        nextRecurringDate = this.calculateNextRecurringDate(
+          expenseDate,
+          frequency,
+        );
       } else {
         nextRecurringDate = null;
       }
     }
 
     const oldData = { ...existing };
-    
+
     const expense = await prisma.expense.update({
       where: { id },
       data: {
         ...updateDto,
-        paymentDate: updateDto.paymentDate ? new Date(updateDto.paymentDate) : undefined,
-        expenseDate: updateDto.expenseDate ? new Date(updateDto.expenseDate) : undefined,
+        paymentDate: updateDto.paymentDate
+          ? new Date(updateDto.paymentDate)
+          : undefined,
+        expenseDate: updateDto.expenseDate
+          ? new Date(updateDto.expenseDate)
+          : undefined,
         nextRecurringDate,
       },
       include: {
@@ -330,9 +391,10 @@ export class ExpensesService {
     await this.auditService.log(
       tenantClient,
       userId,
-      'Expense',
+      "USER",
+      "Expense",
       expense.id,
-      'UPDATE',
+      "UPDATE",
       oldData,
       expense,
     );
@@ -343,7 +405,7 @@ export class ExpensesService {
 
   async remove(tenantClient: PrismaClient, id: string, userId: string) {
     const prisma = this.getPrisma(tenantClient);
-    
+
     const expense = await this.findOne(prisma, id);
 
     // Soft delete
@@ -355,24 +417,30 @@ export class ExpensesService {
     await this.auditService.log(
       tenantClient,
       userId,
-      'Expense',
+      "USER",
+      "Expense",
       expense.id,
-      'DELETE',
+      "DELETE",
       expense,
       undefined,
     );
 
     this.logger.log(`Expense deleted: ${expense.id}`);
-    return { message: 'Expense deleted successfully' };
+    return { message: "Expense deleted successfully" };
   }
 
-  async approve(tenantClient: PrismaClient, id: string, approveDto: ApproveExpenseDto, userId: string) {
+  async approve(
+    tenantClient: PrismaClient,
+    id: string,
+    approveDto: ApproveExpenseDto,
+    userId: string,
+  ) {
     const prisma = this.getPrisma(tenantClient);
-    
+
     const expense = await this.findOne(prisma, id);
 
     if (expense.status === ExpenseStatus.PAID) {
-      throw new BadRequestException('Cannot change status of paid expense');
+      throw new BadRequestException("Cannot change status of paid expense");
     }
 
     const oldData = { ...expense };
@@ -384,7 +452,8 @@ export class ExpensesService {
     };
 
     if (approveDto.status === ExpenseStatus.REJECTED) {
-      updateData.rejectionReason = approveDto.rejectionReason || 'Rejected by approver';
+      updateData.rejectionReason =
+        approveDto.rejectionReason || "Rejected by approver";
       // Note: If rejecting an expense with cash transaction, the cash transaction remains
       // This is intentional - the cash was already paid out, rejection is just for approval workflow
     }
@@ -404,45 +473,67 @@ export class ExpensesService {
     await this.auditService.log(
       tenantClient,
       userId,
-      'Expense',
+      "USER",
+      "Expense",
       expense.id,
-      'APPROVE',
+      "APPROVE",
       oldData,
       updated,
     );
 
-    this.logger.log(`Expense ${approveDto.status.toLowerCase()}: ${expense.id}`);
+    this.logger.log(
+      `Expense ${approveDto.status.toLowerCase()}: ${expense.id}`,
+    );
     return updated;
   }
 
   async markAsPaid(tenantClient: PrismaClient, id: string, userId: string) {
     const prisma = this.getPrisma(tenantClient);
-    
+
     const expense = await this.findOne(prisma, id);
 
     if (expense.status === ExpenseStatus.PAID) {
-      throw new BadRequestException('Expense is already marked as paid');
+      throw new BadRequestException("Expense is already marked as paid");
     }
 
     if (expense.status === ExpenseStatus.REJECTED) {
-      throw new BadRequestException('Cannot mark rejected expense as paid');
+      throw new BadRequestException("Cannot mark rejected expense as paid");
     }
 
     const oldData = { ...expense };
 
-    const updated = await prisma.expense.update({
-      where: { id },
-      data: {
-        status: ExpenseStatus.PAID,
-      },
+    // Update expense and record financial event in transaction
+    const updated = await prisma.$transaction(async (tx) => {
+      const updatedExpense = await tx.expense.update({
+        where: { id },
+        data: {
+          status: ExpenseStatus.PAID,
+        },
+      });
+
+      // Record financial event (COST_ADJUSTMENT for operational expenses)
+      // This ensures expenses are included in profit calculations
+      await this.financialEventService.recordAdjustmentCost(
+        tenantClient,
+        {
+          amount: Number(expense.amount),
+          referenceType: "EXPENSE",
+          referenceId: expense.id,
+          date: expense.paymentDate || new Date(),
+        },
+        tx,
+      );
+
+      return updatedExpense;
     });
 
     await this.auditService.log(
       tenantClient,
       userId,
-      'Expense',
+      "USER",
+      "Expense",
       expense.id,
-      'PAY',
+      "PAY",
       oldData,
       updated,
     );
@@ -454,20 +545,23 @@ export class ExpensesService {
   /**
    * Calculate next recurring date based on frequency
    */
-  private calculateNextRecurringDate(currentDate: Date, frequency: string): Date {
+  private calculateNextRecurringDate(
+    currentDate: Date,
+    frequency: string,
+  ): Date {
     const next = new Date(currentDate);
 
     switch (frequency) {
-      case 'DAILY':
+      case "DAILY":
         next.setDate(next.getDate() + 1);
         break;
-      case 'WEEKLY':
+      case "WEEKLY":
         next.setDate(next.getDate() + 7);
         break;
-      case 'MONTHLY':
+      case "MONTHLY":
         next.setMonth(next.getMonth() + 1);
         break;
-      case 'YEARLY':
+      case "YEARLY":
         next.setFullYear(next.getFullYear() + 1);
         break;
       default:
@@ -477,4 +571,3 @@ export class ExpensesService {
     return next;
   }
 }
-

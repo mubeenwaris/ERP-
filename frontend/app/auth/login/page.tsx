@@ -1,7 +1,7 @@
 'use client'
 
 import { useState, useRef, useEffect } from 'react'
-import { useRouter } from 'next/navigation'
+import { useAuth } from '@/contexts/auth-context'
 import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
 import { Label } from '@/components/ui/label'
@@ -11,11 +11,19 @@ import Image from 'next/image'
 export default function LoginPage() {
   const [email, setEmail] = useState('')
   const [password, setPassword] = useState('')
-  const [tenantId, setTenantId] = useState('')
+  const [tenantId, setTenantId] = useState('8549') // Default to test tenant
   const [showPassword, setShowPassword] = useState(false)
+  const [isSubmitting, setIsSubmitting] = useState(false)
   const [videoError, setVideoError] = useState(false)
   const videoRef = useRef<HTMLVideoElement>(null)
-  const router = useRouter()
+  const { login, isAuthenticated } = useAuth()
+
+  // Redirect if already authenticated
+  useEffect(() => {
+    if (isAuthenticated && typeof window !== 'undefined') {
+      window.location.href = '/dashboard'
+    }
+  }, [isAuthenticated])
 
   useEffect(() => {
     const video = videoRef.current
@@ -47,14 +55,25 @@ export default function LoginPage() {
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault()
     
-    // TEMPORARY: Complete bypass - no validations, no backend calls
-    // Just set bypass flag and navigate immediately
-    localStorage.setItem('accessToken', 'mock-token-bypass')
-    localStorage.setItem('tenantId', tenantId || 'mock-tenant-id')
-    localStorage.setItem('authBypass', 'true')
+    if (!email || !password || !tenantId) {
+      return
+    }
+
+    setIsSubmitting(true)
     
-    // Use window.location for a hard redirect to ensure navigation happens
-    window.location.href = '/dashboard'
+    try {
+      await login({
+        email,
+        password,
+        tenantId,
+      })
+      // Redirect is handled by AuthContext
+    } catch (error: any) {
+      // Error is already handled by AuthContext (toast shown)
+      console.error('Login failed:', error)
+    } finally {
+      setIsSubmitting(false)
+    }
   }
 
   return (
@@ -210,24 +229,25 @@ export default function LoginPage() {
 
               <div className="space-y-2">
                 <Label htmlFor="tenantId" className="text-white drop-shadow-md">
-                  Tenant ID / 4-digit code
+                  Tenant ID <span className="text-red-300">*</span>
                 </Label>
                 <Input
                   id="tenantId"
                   type="text"
                   value={tenantId}
                   onChange={(e) => setTenantId(e.target.value)}
-                  placeholder="Enter your tenant ID or 4-digit code (optional)"
+                  placeholder="Enter tenant ID (e.g., 8549)"
+                  required
                   className="h-12 px-4 bg-white/25 border-white/40 !text-white placeholder:text-white/70 rounded-xl focus:ring-2 focus:ring-green-400 focus:border-green-400 focus:bg-white/30 transition-all duration-300 backdrop-blur-sm shadow-sm"
                 />
                 <p className="text-xs text-gray-200 mt-1 drop-shadow-sm">
-                  Use the 4-digit code or full tenant ID. Contact your administrator if you don't have one.
+                  Required: Use the 4-digit code or full tenant ID.
                 </p>
               </div>
 
               <div className="space-y-2">
                 <Label htmlFor="password" className="text-white drop-shadow-md">
-                  Password
+                  Password <span className="text-red-300">*</span>
                 </Label>
                 <div className="relative">
                   <Input
@@ -235,7 +255,8 @@ export default function LoginPage() {
                     type={showPassword ? 'text' : 'password'}
                     value={password}
                     onChange={(e) => setPassword(e.target.value)}
-                    placeholder="Enter your password (optional)"
+                    placeholder="Enter your password"
+                    required
                     className="h-12 px-4 pr-12 bg-white/25 border-white/40 !text-white placeholder:text-white/70 rounded-xl focus:ring-2 focus:ring-green-400 focus:border-green-400 focus:bg-white/30 transition-all duration-300 backdrop-blur-sm shadow-sm"
                   />
                   <button
@@ -250,19 +271,21 @@ export default function LoginPage() {
 
               <Button 
                 type="submit"
-                onClick={(e) => {
-                  // Also handle click directly as backup
-                  e.preventDefault()
-                  localStorage.setItem('accessToken', 'mock-token-bypass')
-                  localStorage.setItem('tenantId', tenantId || 'mock-tenant-id')
-                  localStorage.setItem('authBypass', 'true')
-                  window.location.href = '/dashboard'
-                }}
-                className="w-full h-12 bg-gradient-to-r from-green-600 to-green-500 hover:from-green-700 hover:to-green-600 text-white font-semibold rounded-xl transition-all duration-300 transform hover:scale-[1.02] focus:ring-4 focus:ring-green-500/50 shadow-lg" 
+                disabled={isSubmitting || !email || !password || !tenantId}
+                className="w-full h-12 bg-gradient-to-r from-green-600 to-green-500 hover:from-green-700 hover:to-green-600 text-white font-semibold rounded-xl transition-all duration-300 transform hover:scale-[1.02] focus:ring-4 focus:ring-green-500/50 shadow-lg disabled:opacity-50 disabled:cursor-not-allowed disabled:transform-none" 
               >
                 <div className="flex items-center justify-center space-x-2">
-                  <span>Sign In</span>
-                  <ArrowRight className="w-4 h-4" />
+                  {isSubmitting ? (
+                    <>
+                      <span>Signing in...</span>
+                      <div className="w-4 h-4 border-2 border-white border-t-transparent rounded-full animate-spin"></div>
+                    </>
+                  ) : (
+                    <>
+                      <span>Sign In</span>
+                      <ArrowRight className="w-4 h-4" />
+                    </>
+                  )}
                 </div>
               </Button>
             </form>

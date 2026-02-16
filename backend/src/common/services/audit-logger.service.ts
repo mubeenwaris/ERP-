@@ -1,4 +1,4 @@
-import { Injectable, Logger } from '@nestjs/common';
+import { Injectable, Logger } from "@nestjs/common";
 
 export interface AuditLogEntry {
   userId: string;
@@ -15,23 +15,25 @@ export interface AuditLogEntry {
 
 @Injectable()
 export class AuditLoggerService {
-  private readonly logger = new Logger('AuditLog');
+  private readonly logger = new Logger("AuditLog");
 
   log(entry: AuditLogEntry): void {
-    this.logger.log(JSON.stringify({
-      ...entry,
-      timestamp: new Date().toISOString(),
-    }));
+    this.logger.log(
+      JSON.stringify({
+        ...entry,
+        timestamp: new Date().toISOString(),
+      }),
+    );
   }
 
   logSuccess(entry: AuditLogEntry): void {
-    this.log({ ...entry, status: 'SUCCESS' });
+    this.log({ ...entry, status: "SUCCESS" });
   }
 
   logFailure(entry: AuditLogEntry, error: Error): void {
     this.log({
       ...entry,
-      status: 'FAILURE',
+      status: "FAILURE",
       error: error.message,
       stack: error.stack,
     });

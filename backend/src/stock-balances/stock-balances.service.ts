@@ -1,13 +1,18 @@
-import { BadRequestException, Injectable } from '@nestjs/common';
-import { Prisma, PrismaClient } from '@prisma/client';
-import { PaginationDto } from '../common/dto/pagination.dto';
-import { createPaginatedResponse, getPaginationParams } from '../common/utils/pagination.helper';
+import { BadRequestException, Injectable } from "@nestjs/common";
+import { Prisma, PrismaClient } from "@prisma/client";
+import { PaginationDto } from "../common/dto/pagination.dto";
+import {
+  createPaginatedResponse,
+  getPaginationParams,
+} from "../common/utils/pagination.helper";
 
 @Injectable()
 export class StockBalancesService {
   private getPrisma(tenantClient?: PrismaClient | Prisma.TransactionClient) {
     if (!tenantClient) {
-      throw new BadRequestException('Tenant context is required for stock balance operations');
+      throw new BadRequestException(
+        "Tenant context is required for stock balance operations",
+      );
     }
 
     return tenantClient;
@@ -17,20 +22,20 @@ export class StockBalancesService {
     tenantClient: PrismaClient,
     paginationDto: PaginationDto,
     productId?: string,
-    locationId?: string
+    locationId?: string,
   ) {
     const prisma = this.getPrisma(tenantClient);
     const { page = 1, limit = 10 } = paginationDto;
     const pageNumber = Number(page) || 1;
     const limitNumber = Number(limit) || 10;
     const { skip, take } = getPaginationParams(pageNumber, limitNumber);
-    
+
     const where: any = {};
-    
+
     if (productId) {
       where.productId = productId;
     }
-    
+
     if (locationId) {
       where.locationId = locationId;
     }
@@ -47,8 +52,8 @@ export class StockBalancesService {
               costPrice: true,
               uom: {
                 select: {
-                  symbol: true
-                }
+                  symbol: true,
+                },
               },
               reorderLevel: true,
             },
@@ -60,20 +65,26 @@ export class StockBalancesService {
             },
           },
         },
-        orderBy: [
-          { product: { name: 'asc' } },
-          { location: { name: 'asc' } },
-        ],
+        orderBy: [{ product: { name: "asc" } }, { location: { name: "asc" } }],
         skip,
         take,
       }),
       prisma.stockBalance.count({ where }),
     ]);
 
-    return createPaginatedResponse(stockBalances, total, pageNumber, limitNumber);
+    return createPaginatedResponse(
+      stockBalances,
+      total,
+      pageNumber,
+      limitNumber,
+    );
   }
 
-  async findOne(tenantClient: PrismaClient, productId: string, locationId: string) {
+  async findOne(
+    tenantClient: PrismaClient,
+    productId: string,
+    locationId: string,
+  ) {
     const prisma = this.getPrisma(tenantClient);
     return prisma.stockBalance.findUnique({
       where: {
@@ -90,8 +101,8 @@ export class StockBalancesService {
             sku: true,
             uom: {
               select: {
-                symbol: true
-              }
+                symbol: true,
+              },
             },
             reorderLevel: true,
           },
@@ -118,8 +129,8 @@ export class StockBalancesService {
             sku: true,
             uom: {
               select: {
-                symbol: true
-              }
+                symbol: true,
+              },
             },
             reorderLevel: true,
           },
@@ -131,14 +142,13 @@ export class StockBalancesService {
           },
         },
       },
-      orderBy: [
-        { product: { name: 'asc' } },
-        { location: { name: 'asc' } },
-      ],
+      orderBy: [{ product: { name: "asc" } }, { location: { name: "asc" } }],
     });
 
     // Filter balances where quantity is less than reorder level
-    return stockBalances.filter(balance => balance.quantity < balance.product.reorderLevel);
+    return stockBalances.filter(
+      (balance) => balance.quantity < balance.product.reorderLevel,
+    );
   }
 
   async getTotalStock(tenantClient: PrismaClient, productId: string) {
@@ -163,8 +173,8 @@ export class StockBalancesService {
             sku: true,
             uom: {
               select: {
-                symbol: true
-              }
+                symbol: true,
+              },
             },
             reorderLevel: true,
           },
@@ -176,13 +186,13 @@ export class StockBalancesService {
           },
         },
       },
-      orderBy: { product: { name: 'asc' } },
+      orderBy: { product: { name: "asc" } },
     });
   }
 
   async getTotalInventoryCost(tenantClient: PrismaClient): Promise<number> {
     const prisma = this.getPrisma(tenantClient);
-    
+
     // Get all stock balances with product cost prices
     const stockBalances = await prisma.stockBalance.findMany({
       include: {
@@ -198,15 +208,19 @@ export class StockBalancesService {
     const totalCost = stockBalances.reduce((sum, balance) => {
       const costPrice = Number(balance.product?.costPrice || 0);
       const quantity = Number(balance.quantity || 0);
-      return sum + (costPrice * quantity);
+      return sum + costPrice * quantity;
     }, 0);
 
     return totalCost;
   }
 
-  async getLocationWiseInventoryCost(tenantClient: PrismaClient): Promise<Array<{ locationId: string; locationName: string; totalCost: number }>> {
+  async getLocationWiseInventoryCost(
+    tenantClient: PrismaClient,
+  ): Promise<
+    Array<{ locationId: string; locationName: string; totalCost: number }>
+  > {
     const prisma = this.getPrisma(tenantClient);
-    
+
     // Get all stock balances with product cost prices and location info
     const stockBalances = await prisma.stockBalance.findMany({
       include: {
@@ -225,7 +239,10 @@ export class StockBalancesService {
     });
 
     // Group by location and calculate total cost per location
-    const locationCosts = new Map<string, { locationName: string; totalCost: number }>();
+    const locationCosts = new Map<
+      string,
+      { locationName: string; totalCost: number }
+    >();
 
     stockBalances.forEach((balance) => {
       const locationId = balance.locationId;

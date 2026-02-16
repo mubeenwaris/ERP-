@@ -1,10 +1,10 @@
-import { ApiProperty } from '@nestjs/swagger';
-import { IsOptional, IsBoolean, IsEnum, IsString } from 'class-validator';
-import { Transform } from 'class-transformer';
-import { SubscriptionType } from '../../../../prisma/generated/master-client';
+import { ApiProperty } from "@nestjs/swagger";
+import { IsOptional, IsBoolean, IsEnum, IsString } from "class-validator";
+import { Transform } from "class-transformer";
+import { SubscriptionType } from "../../../../prisma/generated/master-client";
 
 export class TenantFiltersDto {
-  @ApiProperty({ required: false, description: 'Search by name or email' })
+  @ApiProperty({ required: false, description: "Search by name or email" })
   @IsOptional()
   @IsString()
   search?: string;
@@ -12,8 +12,8 @@ export class TenantFiltersDto {
   @ApiProperty({ required: false })
   @IsOptional()
   @Transform(({ value }) => {
-    if (value === 'true') return true;
-    if (value === 'false') return false;
+    if (value === "true") return true;
+    if (value === "false") return false;
     return value;
   })
   @IsBoolean()
@@ -22,8 +22,8 @@ export class TenantFiltersDto {
   @ApiProperty({ required: false })
   @IsOptional()
   @Transform(({ value }) => {
-    if (value === 'true') return true;
-    if (value === 'false') return false;
+    if (value === "true") return true;
+    if (value === "false") return false;
     return value;
   })
   @IsBoolean()
@@ -34,4 +34,3 @@ export class TenantFiltersDto {
   @IsEnum(SubscriptionType)
   subscriptionType?: SubscriptionType;
 }
-

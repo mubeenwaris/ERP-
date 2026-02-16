@@ -158,10 +158,15 @@ export default function EditSalePage() {
   }, [sale, hasLoadedSale]);
 
   // Check if sale can be edited
+  // Cannot edit COMPLETED, REFUNDED, or CANCELLED sales
+  // Cannot edit if sale has processed returns
+  const hasProcessedReturns = sale?.returns?.some((r: any) => r.status === 'PROCESSED') || false;
   const canEdit = sale && 
+    sale.status !== 'COMPLETED' &&
     sale.status !== 'REFUNDED' && 
     sale.status !== 'CANCELLED' &&
-    sale.paymentStatus !== 'CANCELLED';
+    sale.paymentStatus !== 'CANCELLED' &&
+    !hasProcessedReturns;
 
   // Handle save with comprehensive validation
   const handleSave = async () => {
@@ -411,10 +416,12 @@ export default function EditSalePage() {
           <AlertTriangle className="h-12 w-12 text-yellow-500 mx-auto mb-4" />
           <p className="text-lg font-semibold text-white">Sale Cannot Be Edited</p>
           <p className="text-gray-300 mt-2">
+            {sale.status === 'COMPLETED' && 'Cannot edit a completed sale. Use returns or refunds to adjust.'}
             {sale.status === 'REFUNDED' && 'This sale has been refunded and cannot be edited.'}
             {sale.status === 'CANCELLED' && 'This sale has been cancelled and cannot be edited.'}
             {sale.paymentStatus === 'CANCELLED' && 'This sale has been cancelled and cannot be edited.'}
             {hasProcessedReturns && 'This sale has processed returns and cannot be edited.'}
+            {!sale.status || (sale.status !== 'COMPLETED' && sale.status !== 'REFUNDED' && sale.status !== 'CANCELLED' && sale.paymentStatus !== 'CANCELLED' && !hasProcessedReturns) && 'This sale cannot be edited in its current state.'}
           </p>
           
           {hasProcessedReturns && outstandingBalance > 0 && (

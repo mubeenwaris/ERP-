@@ -10,7 +10,8 @@ import LocationSelectionModal from '@/components/pos/location-selection-modal';
 import POSLayout from '@/components/pos/POSLayout';
 
 export default function POSPage(): JSX.Element {
-  const { data: session } = useSession();
+  const sessionResult = useSession();
+  const session = sessionResult?.data;
   const router = useRouter();
 
   // Location management
@@ -30,32 +31,32 @@ export default function POSPage(): JSX.Element {
   // Check for new session on initial load
   useEffect(() => {
     if (!session?.user || !isInitialLoad) return;
-    
+
     // Get current session info
     const currentSessionEmail = session.user.email;
     const currentSessionId = session.user.id || session.user.email;
-    
+
     // Check if this is a new session (different user or new login)
     const lastSessionData = sessionStorage.getItem('pos-last-session');
-    const isNewSession = !lastSessionData || 
+    const isNewSession = !lastSessionData ||
       lastSessionData !== JSON.stringify({ id: currentSessionId, email: currentSessionEmail });
-    
+
     if (isNewSession) {
       // New session: clear all location data
       console.log('New session detected - clearing location data');
       sessionStorage.removeItem('pos-selected-location');
       sessionStorage.removeItem('pos-session-id');
       sessionStorage.removeItem('pos-session-location');
-      sessionStorage.setItem('pos-last-session', JSON.stringify({ 
-        id: currentSessionId, 
-        email: currentSessionEmail 
+      sessionStorage.setItem('pos-last-session', JSON.stringify({
+        id: currentSessionId,
+        email: currentSessionEmail
       }));
       setSelectedLocation(null);
     }
-    
+
     setIsInitialLoad(false);
   }, [isInitialLoad, session]);
-  
+
   // Show location modal if no location is selected after locations are loaded
   useEffect(() => {
     if (!locationsLoading && !selectedLocation && locations.length > 0) {
@@ -67,7 +68,7 @@ export default function POSPage(): JSX.Element {
   useEffect(() => {
     if (!locationsLoading && locations.length > 0 && selectedLocation) {
       const locationExists = locations.some((loc: any) => loc.id === selectedLocation.id);
-      
+
       if (!locationExists) {
         console.log('⚠️ Selected location no longer exists in database, clearing selection');
         sessionStorage.removeItem('pos-selected-location');

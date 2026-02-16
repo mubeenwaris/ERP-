@@ -13,7 +13,7 @@ import { toast } from 'react-hot-toast'
 import { ArrowRightLeft, Package, AlertTriangle } from 'lucide-react'
 import { apiClient } from '@/lib/api-client'
 // Set to true to use dummy data (frontend-only mode)
-const USE_DUMMY_DATA = true
+const USE_DUMMY_DATA = process.env.NEXT_PUBLIC_USE_DUMMY_DATA === 'true'
 import { dummyWarehouseStockBalances, dummyWarehouseStockTransactions } from '@/data/dummy/factory/warehouse-stock'
 import { useWarehouses, type Warehouse } from '@/hooks/useWarehouses'
 import { getAllDummyZones } from '@/data/dummy/factory/warehouses'

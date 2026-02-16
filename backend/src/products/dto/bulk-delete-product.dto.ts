@@ -1,10 +1,10 @@
-import { ApiProperty } from '@nestjs/swagger';
-import { IsArray, IsString } from 'class-validator';
+import { ApiProperty } from "@nestjs/swagger";
+import { IsArray, IsString } from "class-validator";
 
 export class BulkDeleteProductDto {
-  @ApiProperty({ 
+  @ApiProperty({
     type: [String],
-    description: 'Array of product IDs to delete'
+    description: "Array of product IDs to delete",
   })
   @IsArray()
   @IsString({ each: true })

@@ -1,8 +1,14 @@
-import { Injectable, Logger, OnModuleDestroy, BadRequestException, NotFoundException } from '@nestjs/common';
-import { PrismaClient } from '@prisma/client';
-import { MasterPrismaService } from '../master-prisma/master-prisma.service';
-import { EncryptionService } from './encryption.service';
-import { TenantResolverService } from '../common/services/tenant-resolver.service';
+import {
+  Injectable,
+  Logger,
+  OnModuleDestroy,
+  BadRequestException,
+  NotFoundException,
+} from "@nestjs/common";
+import { PrismaClient } from "@prisma/client";
+import { MasterPrismaService } from "../master-prisma/master-prisma.service";
+import { EncryptionService } from "./encryption.service";
+import { TenantResolverService } from "../common/services/tenant-resolver.service";
 
 /**
  * Service for managing dynamic Prisma client connections per tenant
@@ -12,12 +18,15 @@ import { TenantResolverService } from '../common/services/tenant-resolver.servic
 @Injectable()
 export class MultiTenantPrismaService implements OnModuleDestroy {
   private readonly logger = new Logger(MultiTenantPrismaService.name);
-  
+
   // Cache of Prisma clients per tenant ID
   private readonly tenantClients = new Map<string, PrismaClient>();
-  
+
   // Track tenant status to handle suspensions
-  private readonly tenantStatusCache = new Map<string, { isActive: boolean; isSuspended: boolean }>();
+  private readonly tenantStatusCache = new Map<
+    string,
+    { isActive: boolean; isSuspended: boolean }
+  >();
 
   constructor(
     private readonly masterPrisma: MasterPrismaService,
@@ -31,10 +40,13 @@ export class MultiTenantPrismaService implements OnModuleDestroy {
    * @param forceRefresh - Force refresh the connection (default: false)
    * @returns PrismaClient instance for the tenant
    */
-  async getTenantClient(tenantId: string, forceRefresh: boolean = false): Promise<PrismaClient> {
+  async getTenantClient(
+    tenantId: string,
+    forceRefresh: boolean = false,
+  ): Promise<PrismaClient> {
     // Validate tenant ID
-    if (!tenantId || typeof tenantId !== 'string') {
-      throw new BadRequestException('Invalid tenant ID');
+    if (!tenantId || typeof tenantId !== "string") {
+      throw new BadRequestException("Invalid tenant ID");
     }
 
     const canonicalTenantId = await this.tenantResolver.resolveToId(tenantId);
@@ -48,16 +60,31 @@ export class MultiTenantPrismaService implements OnModuleDestroy {
     // Check cache first (unless forcing refresh)
     if (!forceRefresh && this.tenantClients.has(cacheKey)) {
       const cachedClient = this.tenantClients.get(cacheKey)!;
-      
+
       // Verify tenant is still active
       const status = await this.getTenantStatus(cacheKey);
       if (!status.isActive || status.isSuspended) {
-        this.logger.warn(`Tenant ${cacheKey} is inactive or suspended, disconnecting...`);
+        this.logger.warn(
+          `Tenant ${cacheKey} is inactive or suspended, disconnecting...`,
+        );
         await this.disconnectTenant(cacheKey);
-        throw new NotFoundException('Tenant is inactive or suspended');
+        throw new NotFoundException("Tenant is inactive or suspended");
       }
 
-      return cachedClient;
+      // CRITICAL: Validate cached client connection before returning
+      // This ensures we don't return a broken client from before the fix
+      try {
+        await cachedClient.$queryRaw`SELECT 1`;
+        this.logger.debug(`Using cached client for tenant ${cacheKey}`);
+        return cachedClient;
+      } catch (error) {
+        this.logger.warn(
+          `Cached client for tenant ${cacheKey} is broken, recreating...`,
+        );
+        // Client is broken, remove from cache and create new one
+        await this.disconnectTenant(cacheKey);
+        // Fall through to create new client below
+      }
     }
 
     // Get tenant from master database
@@ -77,7 +104,7 @@ export class MultiTenantPrismaService implements OnModuleDestroy {
 
     // Check if tenant is active
     if (!tenant.isActive || tenant.isSuspended) {
-      throw new NotFoundException('Tenant is inactive or suspended');
+      throw new NotFoundException("Tenant is inactive or suspended");
     }
 
     // Update status cache
@@ -96,42 +123,219 @@ export class MultiTenantPrismaService implements OnModuleDestroy {
     try {
       databaseUrl = this.encryptionService.decrypt(tenant.databaseUrl);
     } catch (error) {
-      this.logger.error(
-        `Failed to decrypt database URL for tenant ${cacheKey}: ${error.message}`,
+      this.logger.warn(
+        `Failed to decrypt database URL for tenant ${cacheKey}: ${error.message}, treating as plaintext`,
       );
       // If decryption fails, assume it's plaintext (backward compatibility)
       databaseUrl = tenant.databaseUrl;
     }
 
     // Validate database URL format
-    if (!databaseUrl || !databaseUrl.startsWith('postgresql://')) {
-      throw new BadRequestException('Invalid database connection string format');
+    if (!databaseUrl || !databaseUrl.startsWith("postgresql://")) {
+      this.logger.error(
+        `Invalid database URL format for tenant ${cacheKey}: ${databaseUrl?.substring(0, 50)}...`,
+      );
+      throw new BadRequestException(
+        "Invalid database connection string format",
+      );
     }
 
-    // Create new Prisma client for this tenant
+    // Ensure connection timeout and pool parameters are present
+    try {
+      const urlObj = new URL(databaseUrl);
+      if (!urlObj.searchParams.has("connect_timeout")) {
+        urlObj.searchParams.set("connect_timeout", "30");
+      }
+      if (!urlObj.searchParams.has("pool_timeout")) {
+        urlObj.searchParams.set("pool_timeout", "30");
+      }
+      if (!urlObj.searchParams.has("statement_timeout")) {
+        urlObj.searchParams.set("statement_timeout", "30000");
+      }
+      databaseUrl = urlObj.toString();
+    } catch (urlError) {
+      // If URL parsing fails, append parameters manually
+      this.logger.warn(
+        `Could not parse database URL as URL object, appending parameters manually`,
+      );
+      const separator = databaseUrl.includes("?") ? "&" : "?";
+      if (!databaseUrl.includes("connect_timeout")) {
+        databaseUrl = `${databaseUrl}${separator}connect_timeout=30`;
+      }
+      if (!databaseUrl.includes("pool_timeout")) {
+        databaseUrl = `${databaseUrl}&pool_timeout=30`;
+      }
+    }
+
+    this.logger.log(
+      `Connecting to tenant database ${cacheKey} at ${databaseUrl.replace(/:[^:@]+@/, ":****@").split("?")[0]}`,
+    );
+
+    // CRITICAL FIX: Prisma Client reads DATABASE_URL from environment at module load time
+    // We need to ensure the custom URL is used by explicitly setting it in datasources
+    // AND temporarily overriding the environment variable during client creation
+
+    // Save original DATABASE_URL
+    const originalDatabaseUrl = process.env.DATABASE_URL;
+
+    // Override DATABASE_URL before creating client
+    // This ensures Prisma uses our tenant-specific URL
+    process.env.DATABASE_URL = databaseUrl;
+
+    this.logger.debug(`Creating PrismaClient for tenant ${cacheKey}`);
+
+    // Create new Prisma client for this tenant with explicit datasource URL
     const client = new PrismaClient({
       datasources: {
         db: {
-          url: databaseUrl,
+          url: databaseUrl, // Explicit URL in datasource
         },
       },
-      log: process.env.NODE_ENV === 'development' 
-        ? ['query', 'error', 'warn'] 
-        : ['error'],
+      log:
+        process.env.NODE_ENV === "development"
+          ? ["query", "error", "warn"]
+          : ["error"],
     });
 
-    // Test connection
-    try {
-      await client.$connect();
-      this.logger.log(
-        `✅ Connected to tenant database: ${cacheKey}${tenantId !== cacheKey ? ` (resolved from ${tenantId})` : ''}`,
-      );
-    } catch (error) {
-      this.logger.error(
-        `❌ Failed to connect to tenant database ${cacheKey}: ${error.message}`,
-      );
-      await client.$disconnect().catch(() => {});
-      throw new BadRequestException(`Failed to connect to tenant database: ${error.message}`);
+    // Restore original DATABASE_URL immediately after client creation
+    // This prevents affecting other operations
+    if (originalDatabaseUrl !== undefined) {
+      process.env.DATABASE_URL = originalDatabaseUrl;
+    } else {
+      delete process.env.DATABASE_URL;
+    }
+
+    this.logger.debug(
+      `PrismaClient created for tenant ${cacheKey}, DATABASE_URL restored`,
+    );
+
+    // Test connection with retry logic and comprehensive error handling
+    const maxRetries = 3;
+    let lastError: Error | null = null;
+
+    for (let attempt = 1; attempt <= maxRetries; attempt++) {
+      try {
+        this.logger.log(
+          `[Tenant ${cacheKey}] Connection attempt ${attempt}/${maxRetries} to ${databaseUrl.replace(/:[^:@]+@/, ":****@").split("?")[0]}`,
+        );
+
+        // IMPORTANT: Prisma Client connection in NestJS context
+        // We need to ensure the client is properly initialized before connecting
+        // Try connecting with explicit timeout handling
+        try {
+          // First, ensure we're not already connected (this can cause issues)
+          await client.$disconnect().catch(() => {
+            // Ignore if not connected
+          });
+        } catch (disconnectError) {
+          // Ignore disconnect errors
+        }
+
+        // Now connect with timeout
+        const connectPromise = client.$connect();
+        const timeoutPromise = new Promise<never>((_, reject) =>
+          setTimeout(
+            () => reject(new Error("Connection timeout after 30 seconds")),
+            30000,
+          ),
+        );
+
+        await Promise.race([connectPromise, timeoutPromise]);
+
+        // Verify connection with a simple query (with timeout)
+        const queryPromise = client.$queryRaw`SELECT 1 as test`;
+        const queryTimeoutPromise = new Promise<never>((_, reject) =>
+          setTimeout(
+            () => reject(new Error("Query timeout after 10 seconds")),
+            10000,
+          ),
+        );
+
+        await Promise.race([queryPromise, queryTimeoutPromise]);
+
+        this.logger.log(
+          `✅ Connected to tenant database: ${cacheKey}${tenantId !== cacheKey ? ` (resolved from ${tenantId})` : ""}`,
+        );
+        break; // Success, exit retry loop
+      } catch (error: any) {
+        lastError = error;
+        const errorDetails = {
+          message: error.message,
+          code: error.code,
+          name: error.name,
+          meta: error.meta,
+        };
+
+        this.logger.error(
+          `[Tenant ${cacheKey}] Connection attempt ${attempt}/${maxRetries} failed:`,
+          JSON.stringify(errorDetails, null, 2),
+        );
+
+        // Log specific error types for debugging
+        if (
+          error.code === "P1001" ||
+          error.message?.includes("Can't reach database server")
+        ) {
+          this.logger.error(
+            `[Tenant ${cacheKey}] Database server unreachable. Check:` +
+              `\n  1. PostgreSQL is running on ${databaseUrl.match(/@([^:]+):(\d+)/)?.[0] || "the configured host:port"}` +
+              `\n  2. Network connectivity to the database server` +
+              `\n  3. Firewall rules allow connections` +
+              `\n  4. Database URL is correct: ${databaseUrl.replace(/:[^:@]+@/, ":****@")}`,
+          );
+        } else if (
+          error.code === "P1000" ||
+          error.message?.includes("Authentication failed")
+        ) {
+          this.logger.error(
+            `[Tenant ${cacheKey}] Authentication failed. Check database credentials in connection string.`,
+          );
+        } else if (
+          error.code === "P1003" ||
+          error.message?.includes("does not exist")
+        ) {
+          this.logger.error(
+            `[Tenant ${cacheKey}] Database does not exist. Verify database name in connection string.`,
+          );
+        }
+
+        if (attempt < maxRetries) {
+          // Wait before retry (exponential backoff)
+          const waitTime = 1000 * attempt;
+          this.logger.warn(`[Tenant ${cacheKey}] Retrying in ${waitTime}ms...`);
+          await new Promise((resolve) => setTimeout(resolve, waitTime));
+        } else {
+          // All retries failed - provide detailed error
+          this.logger.error(
+            `❌ Failed to connect to tenant database ${cacheKey} after ${maxRetries} attempts`,
+          );
+          this.logger.error(`Final error: ${error.message}`);
+          this.logger.error(`Error code: ${error.code || "N/A"}`);
+          this.logger.error(
+            `Connection URL: ${databaseUrl.replace(/:[^:@]+@/, ":****@")}`,
+          );
+
+          await client.$disconnect().catch(() => {});
+
+          // Provide user-friendly error message
+          let userMessage = `Failed to connect to tenant database. `;
+          if (
+            error.code === "P1001" ||
+            error.message?.includes("Can't reach database server")
+          ) {
+            userMessage += `Database server is not reachable at the configured address. `;
+            userMessage += `Please verify PostgreSQL is running and accessible.`;
+          } else if (error.code === "P1000") {
+            userMessage += `Authentication failed. Please check database credentials.`;
+          } else if (error.code === "P1003") {
+            userMessage += `Database does not exist. Please verify the database name.`;
+          } else {
+            userMessage += error.message || "Unknown connection error.";
+          }
+
+          throw new BadRequestException(userMessage);
+        }
+      }
     }
 
     // Cache the client
@@ -163,7 +367,7 @@ export class MultiTenantPrismaService implements OnModuleDestroy {
     try {
       await client.$disconnect();
       this.logger.log(
-        `Disconnected tenant: ${cacheKey}${tenantId !== cacheKey ? ` (resolved from ${tenantId})` : ''}`,
+        `Disconnected tenant: ${cacheKey}${tenantId !== cacheKey ? ` (resolved from ${tenantId})` : ""}`,
       );
     } catch (error: any) {
       this.logger.error(
@@ -179,12 +383,12 @@ export class MultiTenantPrismaService implements OnModuleDestroy {
    * Disconnect all tenant clients
    */
   async disconnectAll(): Promise<void> {
-    this.logger.log('Disconnecting all tenant clients...');
-    const disconnectPromises = Array.from(this.tenantClients.keys()).map(tenantId =>
-      this.disconnectTenant(tenantId)
+    this.logger.log("Disconnecting all tenant clients...");
+    const disconnectPromises = Array.from(this.tenantClients.keys()).map(
+      (tenantId) => this.disconnectTenant(tenantId),
     );
     await Promise.all(disconnectPromises);
-    this.logger.log('All tenant clients disconnected');
+    this.logger.log("All tenant clients disconnected");
   }
 
   /**
@@ -192,7 +396,9 @@ export class MultiTenantPrismaService implements OnModuleDestroy {
    * @param tenantId - The tenant ID
    * @returns Tenant status
    */
-  private async getTenantStatus(tenantId: string): Promise<{ isActive: boolean; isSuspended: boolean }> {
+  private async getTenantStatus(
+    tenantId: string,
+  ): Promise<{ isActive: boolean; isSuspended: boolean }> {
     // Check cache first
     if (this.tenantStatusCache.has(tenantId)) {
       return this.tenantStatusCache.get(tenantId)!;
@@ -235,7 +441,7 @@ export class MultiTenantPrismaService implements OnModuleDestroy {
     }
 
     this.tenantStatusCache.delete(canonicalTenantId);
-    
+
     // If tenant is suspended/inactive, disconnect
     const status = await this.getTenantStatus(canonicalTenantId);
     if (!status.isActive || status.isSuspended) {
@@ -267,4 +473,3 @@ export class MultiTenantPrismaService implements OnModuleDestroy {
     await this.disconnectAll();
   }
 }
-

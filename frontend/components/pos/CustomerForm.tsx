@@ -152,24 +152,42 @@ export default function CustomerForm({
       </div>
 
       {/* Customer Balance Display */}
-      {selectedCustomer && selectedCustomer.balance !== undefined && (
+      {selectedCustomer && (
         <div className={darkMode ? "bg-gray-800/50 border border-gray-700 rounded-md p-3" : "bg-gray-50 border border-gray-200 rounded-md p-3"}>
           <div className="flex justify-between items-center">
             <span className={`text-sm font-medium ${darkMode ? "text-gray-300" : "text-gray-700"}`}>Current Balance:</span>
-            <span className={`text-sm font-bold ${
-              Number(selectedCustomer.balance) > 0 
-                ? darkMode ? 'text-red-400' : 'text-red-600'
-                : Number(selectedCustomer.balance) < 0 
-                ? darkMode ? 'text-green-400' : 'text-green-600'
-                : darkMode ? 'text-gray-400' : 'text-gray-600'
-            }`}>
-              {Number(selectedCustomer.balance) > 0 
-                ? `Rs. ${Number(selectedCustomer.balance).toFixed(2)} (Owes)` 
-                : Number(selectedCustomer.balance) < 0 
-                ? `Rs. ${Math.abs(Number(selectedCustomer.balance)).toFixed(2)} (Credit)` 
-                : 'Rs. 0.00 (Paid Up)'
-              }
-            </span>
+            {selectedCustomer.balance !== undefined ? (
+              <span className={`text-sm font-bold ${
+                Number(selectedCustomer.balance) > 0 
+                  ? darkMode ? 'text-red-400' : 'text-red-600'
+                  : Number(selectedCustomer.balance) < 0 
+                  ? darkMode ? 'text-green-400' : 'text-green-600'
+                  : darkMode ? 'text-gray-400' : 'text-gray-600'
+              }`}>
+                {Number(selectedCustomer.balance) > 0 
+                  ? `Rs. ${Number(selectedCustomer.balance).toFixed(2)} (Owes)` 
+                  : Number(selectedCustomer.balance) < 0 
+                  ? `Rs. ${Math.abs(Number(selectedCustomer.balance)).toFixed(2)} (Credit)` 
+                  : 'Rs. 0.00 (Paid Up)'
+                }
+              </span>
+            ) : (
+              <span className={`text-xs ${darkMode ? "text-gray-400" : "text-gray-500"}`}>Loading...</span>
+            )}
+          </div>
+          <div className="mt-2 flex justify-end">
+            <Button
+              size="sm"
+              variant="outline"
+              onClick={() => {
+                if (selectedCustomer?.id) {
+                  window.open(`/dashboard/customers/${selectedCustomer.id}/ledger`, '_blank');
+                }
+              }}
+              className={`text-xs ${darkMode ? "border-gray-600 text-gray-300 hover:bg-gray-700" : "border-gray-300 text-gray-700 hover:bg-gray-100"}`}
+            >
+              View Ledger
+            </Button>
           </div>
         </div>
       )}

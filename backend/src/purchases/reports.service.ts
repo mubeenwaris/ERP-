@@ -1,12 +1,14 @@
-import { BadRequestException, Injectable } from '@nestjs/common';
-import { Prisma, PrismaClient } from '@prisma/client';
-import { ReportsQueryDto } from './dto/reports-query.dto';
+import { BadRequestException, Injectable } from "@nestjs/common";
+import { Prisma, PrismaClient } from "@prisma/client";
+import { ReportsQueryDto } from "./dto/reports-query.dto";
 
 @Injectable()
 export class PurchaseReportsService {
   private getPrisma(tenantClient?: PrismaClient): PrismaClient {
     if (!tenantClient) {
-      throw new BadRequestException('Tenant context is required for purchase reports');
+      throw new BadRequestException(
+        "Tenant context is required for purchase reports",
+      );
     }
 
     return tenantClient;
@@ -55,21 +57,26 @@ export class PurchaseReportsService {
         },
       },
       orderBy: {
-        orderDate: 'desc',
+        orderDate: "desc",
       },
     });
 
     // Calculate totals
     const totalOrders = purchaseOrders.length;
-    const totalValue = purchaseOrders.reduce((sum, order) => sum + Number(order.totalAmount), 0);
-    const totalItems = purchaseOrders.reduce((sum, order) =>
-      sum + order.items.reduce((itemSum, item) => itemSum + item.quantity, 0), 0
+    const totalValue = purchaseOrders.reduce(
+      (sum, order) => sum + Number(order.totalAmount),
+      0,
+    );
+    const totalItems = purchaseOrders.reduce(
+      (sum, order) =>
+        sum + order.items.reduce((itemSum, item) => itemSum + item.quantity, 0),
+      0,
     );
 
     // Top purchased products
     const productStats = new Map();
-    purchaseOrders.forEach(order => {
-      order.items.forEach(item => {
+    purchaseOrders.forEach((order) => {
+      order.items.forEach((item) => {
         const productKey = item.product.id;
         if (!productStats.has(productKey)) {
           productStats.set(productKey, {
@@ -92,7 +99,7 @@ export class PurchaseReportsService {
 
     // Top suppliers
     const supplierStats = new Map();
-    purchaseOrders.forEach(order => {
+    purchaseOrders.forEach((order) => {
       const supplierKey = order.supplier.id;
       if (!supplierStats.has(supplierKey)) {
         supplierStats.set(supplierKey, {
@@ -123,15 +130,24 @@ export class PurchaseReportsService {
     };
   }
 
-  async getMonthlyComparison(tenantClient: PrismaClient, queryDto: ReportsQueryDto) {
+  async getMonthlyComparison(
+    tenantClient: PrismaClient,
+    queryDto: ReportsQueryDto,
+  ) {
     const prisma = this.getPrisma(tenantClient);
     const { startDate, endDate } = queryDto;
 
     const end = endDate ? new Date(endDate) : new Date();
-    const start = startDate ? new Date(startDate) : new Date(end.getFullYear() - 1, end.getMonth(), 1);
+    const start = startDate
+      ? new Date(startDate)
+      : new Date(end.getFullYear() - 1, end.getMonth(), 1);
 
     const monthlyPurchasesRaw = await prisma.$queryRaw<
-      Array<{ month: Date; purchase_orders: bigint; purchase_value: Prisma.Decimal | number | null }>
+      Array<{
+        month: Date;
+        purchase_orders: bigint;
+        purchase_value: Prisma.Decimal | number | null;
+      }>
     >(Prisma.sql`
       SELECT
         DATE_TRUNC('month', "order_date") AS month,
@@ -144,7 +160,11 @@ export class PurchaseReportsService {
     `);
 
     const monthlyReturnsRaw = await prisma.$queryRaw<
-      Array<{ month: Date; return_orders: bigint; return_value: Prisma.Decimal | number | null }>
+      Array<{
+        month: Date;
+        return_orders: bigint;
+        return_value: Prisma.Decimal | number | null;
+      }>
     >(Prisma.sql`
       SELECT
         DATE_TRUNC('month', "return_date") AS month,
@@ -174,7 +194,10 @@ export class PurchaseReportsService {
     };
   }
 
-  async getProductAnalysis(tenantClient: PrismaClient, queryDto: ReportsQueryDto) {
+  async getProductAnalysis(
+    tenantClient: PrismaClient,
+    queryDto: ReportsQueryDto,
+  ) {
     const prisma = this.getPrisma(tenantClient);
     const { startDate, endDate, supplierId, productId } = queryDto;
 
@@ -187,7 +210,7 @@ export class PurchaseReportsService {
     if (supplierId) orderWhere.supplierId = supplierId;
 
     const productAnalysis = await prisma.purchaseItem.groupBy({
-      by: ['productId'],
+      by: ["productId"],
       where: {
         ...(productId ? { productId } : {}),
         purchaseOrder: orderWhere,
@@ -201,13 +224,13 @@ export class PurchaseReportsService {
       },
       orderBy: {
         _sum: {
-          totalPrice: 'desc',
+          totalPrice: "desc",
         },
       },
     });
 
     // Get product details
-    const productIds = productAnalysis.map(p => p.productId);
+    const productIds = productAnalysis.map((p) => p.productId);
     const products = await prisma.product.findMany({
       where: {
         id: { in: productIds },
@@ -224,35 +247,48 @@ export class PurchaseReportsService {
       },
     });
 
-    return productAnalysis.map(analysis => {
-      const product = products.find(p => p.id === analysis.productId);
+    return productAnalysis.map((analysis) => {
+      const product = products.find((p) => p.id === analysis.productId);
       return {
-        product: product || { id: analysis.productId, name: 'Unknown Product', sku: 'N/A' },
+        product: product || {
+          id: analysis.productId,
+          name: "Unknown Product",
+          sku: "N/A",
+        },
         totalQuantity: Number(analysis._sum.quantity || 0),
         totalValue: Number(analysis._sum.totalPrice || 0),
         orderCount: analysis._count.id,
-        averagePrice: Number(analysis._sum.totalPrice || 0) / Number(analysis._sum.quantity || 1),
+        averagePrice:
+          Number(analysis._sum.totalPrice || 0) /
+          Number(analysis._sum.quantity || 1),
       };
     });
   }
 
-  async exportToCsv(tenantClient: PrismaClient, queryDto: ReportsQueryDto): Promise<string> {
+  async exportToCsv(
+    tenantClient: PrismaClient,
+    queryDto: ReportsQueryDto,
+  ): Promise<string> {
     const reports = await this.getReports(tenantClient, queryDto);
 
-    let csv = 'Order Number,Supplier,Order Date,Total Amount,Status,Payment Status,Items Count\n';
+    let csv =
+      "Order Number,Supplier,Order Date,Total Amount,Status,Payment Status,Items Count\n";
 
-    reports.purchaseOrders.forEach(order => {
-      csv += `"${order.orderNumber}","${order.supplier.name}","${order.orderDate.toISOString().split('T')[0]}","${order.totalAmount}","${order.status}","${order.paymentStatus}","${order.items.length}"\n`;
+    reports.purchaseOrders.forEach((order) => {
+      csv += `"${order.orderNumber}","${order.supplier.name}","${order.orderDate.toISOString().split("T")[0]}","${order.totalAmount}","${order.status}","${order.paymentStatus}","${order.items.length}"\n`;
     });
 
     return csv;
   }
 
-  async exportToPdf(tenantClient: PrismaClient, queryDto: ReportsQueryDto): Promise<Buffer> {
+  async exportToPdf(
+    tenantClient: PrismaClient,
+    queryDto: ReportsQueryDto,
+  ): Promise<Buffer> {
     // This is a placeholder - you would implement actual PDF generation here
     // For now, return a simple text buffer
     const reports = await this.getReports(tenantClient, queryDto);
     const content = `Purchase Reports\n\nTotal Orders: ${reports.summary.totalOrders}\nTotal Value: Rs. ${reports.summary.totalValue.toFixed(2)}\n`;
-    return Buffer.from(content, 'utf-8');
+    return Buffer.from(content, "utf-8");
   }
 }

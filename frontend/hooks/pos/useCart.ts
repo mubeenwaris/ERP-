@@ -103,7 +103,7 @@ export const useCart = (initialTaxRate: number = 0) => {
       if (product) {
         const availableStock = getProductStockQuantity(product);
         if (newQuantity > availableStock) {
-          toast.error(`Insufficient stock. Only ${availableStock} items available.`);
+          toast.error(`Insufficient stock. Current: ${availableStock}, Requested: ${newQuantity}`);
           return;
         }
       }

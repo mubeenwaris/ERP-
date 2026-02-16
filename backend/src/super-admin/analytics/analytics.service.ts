@@ -1,6 +1,6 @@
-import { Injectable, Logger } from '@nestjs/common';
-import { MasterPrismaService } from '../../master-prisma/master-prisma.service';
-import { Decimal } from '@prisma/client/runtime/library';
+import { Injectable, Logger } from "@nestjs/common";
+import { MasterPrismaService } from "../../master-prisma/master-prisma.service";
+import { Decimal } from "@prisma/client/runtime/library";
 
 @Injectable()
 export class AnalyticsService {
@@ -23,19 +23,21 @@ export class AnalyticsService {
       totalRevenue,
     ] = await Promise.all([
       this.masterPrisma.tenant.count(),
-      this.masterPrisma.tenant.count({ where: { isActive: true, isSuspended: false } }),
+      this.masterPrisma.tenant.count({
+        where: { isActive: true, isSuspended: false },
+      }),
       this.masterPrisma.tenant.count({ where: { isSuspended: true } }),
       this.masterPrisma.subscription.count(),
-      this.masterPrisma.subscription.count({ where: { status: 'ACTIVE' } }),
+      this.masterPrisma.subscription.count({ where: { status: "ACTIVE" } }),
       this.masterPrisma.payment.count(),
-      this.masterPrisma.payment.count({ where: { status: 'COMPLETED' } }),
+      this.masterPrisma.payment.count({ where: { status: "COMPLETED" } }),
       this.getTotalRevenue(),
     ]);
 
     // Get recent tenants (last 5)
     const recentTenants = await this.masterPrisma.tenant.findMany({
       take: 5,
-      orderBy: { createdAt: 'desc' },
+      orderBy: { createdAt: "desc" },
       select: {
         id: true,
         name: true,
@@ -49,26 +51,28 @@ export class AnalyticsService {
     // Get expiring subscriptions (next 30 days)
     const thirtyDaysFromNow = new Date();
     thirtyDaysFromNow.setDate(thirtyDaysFromNow.getDate() + 30);
-    const expiringSubscriptions = await this.masterPrisma.subscription.findMany({
-      where: {
-        status: 'ACTIVE',
-        endDate: {
-          lte: thirtyDaysFromNow,
-          gte: new Date(),
-        },
-      },
-      include: {
-        tenant: {
-          select: {
-            id: true,
-            name: true,
-            email: true,
+    const expiringSubscriptions = await this.masterPrisma.subscription.findMany(
+      {
+        where: {
+          status: "ACTIVE",
+          endDate: {
+            lte: thirtyDaysFromNow,
+            gte: new Date(),
           },
         },
+        include: {
+          tenant: {
+            select: {
+              id: true,
+              name: true,
+              email: true,
+            },
+          },
+        },
+        orderBy: { endDate: "asc" },
+        take: 10,
       },
-      orderBy: { endDate: 'asc' },
-      take: 10,
-    });
+    );
 
     return {
       tenants: {
@@ -87,7 +91,7 @@ export class AnalyticsService {
       },
       revenue: {
         total: totalRevenue,
-        currency: 'USD',
+        currency: "USD",
       },
       recentTenants,
       expiringSubscriptions,
@@ -99,7 +103,7 @@ export class AnalyticsService {
    */
   async getRevenue(startDate?: Date, endDate?: Date) {
     const where: any = {
-      status: 'COMPLETED',
+      status: "COMPLETED",
     };
 
     if (startDate || endDate) {
@@ -115,7 +119,7 @@ export class AnalyticsService {
         paymentDate: true,
         currency: true,
       },
-      orderBy: { paymentDate: 'asc' },
+      orderBy: { paymentDate: "asc" },
     });
 
     // Calculate total revenue
@@ -124,18 +128,21 @@ export class AnalyticsService {
     }, 0);
 
     // Group by month
-    const monthlyRevenue = payments.reduce((acc, payment) => {
-      const month = new Date(payment.paymentDate).toISOString().slice(0, 7); // YYYY-MM
-      if (!acc[month]) {
-        acc[month] = 0;
-      }
-      acc[month] += Number(payment.amount);
-      return acc;
-    }, {} as Record<string, number>);
+    const monthlyRevenue = payments.reduce(
+      (acc, payment) => {
+        const month = new Date(payment.paymentDate).toISOString().slice(0, 7); // YYYY-MM
+        if (!acc[month]) {
+          acc[month] = 0;
+        }
+        acc[month] += Number(payment.amount);
+        return acc;
+      },
+      {} as Record<string, number>,
+    );
 
     // Group by payment method
     const revenueByMethod = await this.masterPrisma.payment.groupBy({
-      by: ['paymentMethod'],
+      by: ["paymentMethod"],
       where,
       _sum: {
         amount: true,
@@ -144,7 +151,7 @@ export class AnalyticsService {
 
     return {
       total: totalRevenue,
-      currency: 'USD',
+      currency: "USD",
       monthly: monthlyRevenue,
       byMethod: revenueByMethod.map((item) => ({
         method: item.paymentMethod,
@@ -167,7 +174,9 @@ export class AnalyticsService {
       tenantGrowth,
     ] = await Promise.all([
       this.masterPrisma.tenant.count(),
-      this.masterPrisma.tenant.count({ where: { isActive: true, isSuspended: false } }),
+      this.masterPrisma.tenant.count({
+        where: { isActive: true, isSuspended: false },
+      }),
       this.masterPrisma.tenant.count({ where: { isSuspended: true } }),
       this.getTenantsBySubscriptionType(),
       this.getRecentTenants(10),
@@ -198,9 +207,9 @@ export class AnalyticsService {
       expiringSubscriptions,
     ] = await Promise.all([
       this.masterPrisma.subscription.count(),
-      this.masterPrisma.subscription.count({ where: { status: 'ACTIVE' } }),
-      this.masterPrisma.subscription.count({ where: { status: 'EXPIRED' } }),
-      this.masterPrisma.subscription.count({ where: { status: 'CANCELLED' } }),
+      this.masterPrisma.subscription.count({ where: { status: "ACTIVE" } }),
+      this.masterPrisma.subscription.count({ where: { status: "EXPIRED" } }),
+      this.masterPrisma.subscription.count({ where: { status: "CANCELLED" } }),
       this.getSubscriptionsByType(),
       this.getExpiringSubscriptions(30),
     ]);
@@ -225,7 +234,7 @@ export class AnalyticsService {
       totalTenants: await this.masterPrisma.tenant.count(),
       totalSubscriptions: await this.masterPrisma.subscription.count(),
       totalPayments: await this.masterPrisma.payment.count(),
-      message: 'Usage metrics - to be implemented with actual usage tracking',
+      message: "Usage metrics - to be implemented with actual usage tracking",
     };
   }
 
@@ -233,7 +242,7 @@ export class AnalyticsService {
 
   private async getTotalRevenue(): Promise<number> {
     const result = await this.masterPrisma.payment.aggregate({
-      where: { status: 'COMPLETED' },
+      where: { status: "COMPLETED" },
       _sum: {
         amount: true,
       },
@@ -248,16 +257,19 @@ export class AnalyticsService {
       },
     });
 
-    return tenants.reduce((acc, tenant) => {
-      acc[tenant.subscriptionType] = (acc[tenant.subscriptionType] || 0) + 1;
-      return acc;
-    }, {} as Record<string, number>);
+    return tenants.reduce(
+      (acc, tenant) => {
+        acc[tenant.subscriptionType] = (acc[tenant.subscriptionType] || 0) + 1;
+        return acc;
+      },
+      {} as Record<string, number>,
+    );
   }
 
   private async getRecentTenants(limit: number = 10) {
     return this.masterPrisma.tenant.findMany({
       take: limit,
-      orderBy: { createdAt: 'desc' },
+      orderBy: { createdAt: "desc" },
       select: {
         id: true,
         name: true,
@@ -315,10 +327,13 @@ export class AnalyticsService {
       },
     });
 
-    return subscriptions.reduce((acc, sub) => {
-      acc[sub.type] = (acc[sub.type] || 0) + 1;
-      return acc;
-    }, {} as Record<string, number>);
+    return subscriptions.reduce(
+      (acc, sub) => {
+        acc[sub.type] = (acc[sub.type] || 0) + 1;
+        return acc;
+      },
+      {} as Record<string, number>,
+    );
   }
 
   private async getExpiringSubscriptions(days: number = 30) {
@@ -327,7 +342,7 @@ export class AnalyticsService {
 
     return this.masterPrisma.subscription.findMany({
       where: {
-        status: 'ACTIVE',
+        status: "ACTIVE",
         endDate: {
           lte: endDate,
           gte: new Date(),
@@ -342,8 +357,7 @@ export class AnalyticsService {
           },
         },
       },
-      orderBy: { endDate: 'asc' },
+      orderBy: { endDate: "asc" },
     });
   }
 }
-

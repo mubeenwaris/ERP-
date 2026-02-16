@@ -1,4 +1,4 @@
-import { createParamDecorator, ExecutionContext } from '@nestjs/common';
+import { createParamDecorator, ExecutionContext } from "@nestjs/common";
 
 /**
  * Decorator to extract the current authenticated user from the request
@@ -10,4 +10,3 @@ export const CurrentUser = createParamDecorator(
     return request.user;
   },
 );
-

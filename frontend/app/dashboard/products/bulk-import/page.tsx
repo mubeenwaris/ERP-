@@ -1,621 +1,182 @@
 'use client'
 
-import { useState, useRef } from 'react'
-import { useMutation, useQueryClient } from '@tanstack/react-query'
+import { useState } from 'react'
 import { useRouter } from 'next/navigation'
-import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card'
+import { ArrowLeft, Upload, FileText, CheckCircle, AlertCircle, Loader2 } from 'lucide-react'
 import { Button } from '@/components/ui/button'
-import { Input } from '@/components/ui/input'
-import { Label } from '@/components/ui/label'
-import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from '@/components/ui/dialog'
-import { Alert, AlertDescription } from '@/components/ui/alert'
-import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@/components/ui/table'
-import { Progress } from '@/components/ui/progress'
-import { apiClient } from '@/lib/api-client'
-import { ArrowLeft, Upload, Download, FileText, CheckCircle, XCircle, AlertTriangle, Eye, Trash2, Loader2 } from 'lucide-react'
-import { useSession } from 'next-auth/react'
-import toast from 'react-hot-toast'
-
-interface ImportProduct {
-  name: string
-  category?: string
-  company?: string
-  uomId: string
-  reorderLevel: number
-  description?: string
-  barcode?: string
-  supplierId?: string
-  supplierName?: string
-  costPrice?: number
-  sellingPrice?: number
-  minStock: number
-  maxStock?: number
-  isActive: boolean
-  locations?: Array<{ name: string; quantity: number }>
-  locationErrors?: string[]
-}
-
-interface ImportResult {
-  success: boolean
-  message: string
-  data?: {
-    imported: number
-    failed: number
-    errors: Array<{
-      row: number
-      field: string
-      message: string
-    }>
-    stockAdjustments?: number
-    totalStockQuantity?: number
-    locationsTouched?: string[]
-  }
-}
+import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card'
+import { Alert, AlertDescription, AlertTitle } from '@/components/ui/alert'
+import { toast } from 'react-hot-toast'
+import { useBulkImport } from '@/hooks/useProducts'
 
 export default function BulkImportPage() {
-  const [selectedFile, setSelectedFile] = useState<File | null>(null)
-  const [previewData, setPreviewData] = useState<ImportProduct[]>([])
-  const [isPreviewOpen, setIsPreviewOpen] = useState(false)
-  const [isImporting, setIsImporting] = useState(false)
-  const [importProgress, setImportProgress] = useState(0)
-  const [importResult, setImportResult] = useState<ImportResult | null>(null)
-  const [dragActive, setDragActive] = useState(false)
-  
-  const fileInputRef = useRef<HTMLInputElement>(null)
-  const queryClient = useQueryClient()
   const router = useRouter()
-  const { data: session, status } = useSession()
+  const [file, setFile] = useState<File | null>(null)
+  const bulkImportMutation = useBulkImport()
 
-  // Download sample template
-  const downloadTemplate = async () => {
-    try {
-      const response = await apiClient.get('/products/bulk-import/template', {
-        responseType: 'blob'
-      })
-      
-      const blob = new Blob([response.data], { 
-        type: 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet' 
-      })
-      const url = window.URL.createObjectURL(blob)
-      const link = document.createElement('a')
-      link.href = url
-      link.download = 'product-import-template.xlsx'
-      document.body.appendChild(link)
-      link.click()
-      document.body.removeChild(link)
-      window.URL.revokeObjectURL(url)
-    } catch (error) {
-      console.error('Error downloading template:', error)
-    }
-  }
-
-  // Handle file selection
-  const handleFileSelect = (file: File) => {
-    if (file && (file.type === 'text/csv' || file.type === 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet')) {
-      setSelectedFile(file)
-      setImportResult(null)
-    } else {
-      alert('Please select a valid CSV or Excel file')
-    }
-  }
-
-  // Handle drag and drop
-  const handleDrag = (e: React.DragEvent) => {
-    e.preventDefault()
-    e.stopPropagation()
-    if (e.type === 'dragenter' || e.type === 'dragover') {
-      setDragActive(true)
-    } else if (e.type === 'dragleave') {
-      setDragActive(false)
-    }
-  }
-
-  const handleDrop = (e: React.DragEvent) => {
-    e.preventDefault()
-    e.stopPropagation()
-    setDragActive(false)
-    
-    if (e.dataTransfer.files && e.dataTransfer.files[0]) {
-      handleFileSelect(e.dataTransfer.files[0])
-    }
-  }
-
-  // Preview file data
-  const previewFile = useMutation({
-    mutationFn: async (file: File) => {
-      const formData = new FormData()
-      formData.append('file', file)
-      
-      const response = await apiClient.post('/products/bulk-import/preview', formData, {
-        headers: {
-          'Content-Type': 'multipart/form-data',
-        },
-      })
-      return response.data
-    },
-    onSuccess: (data) => {
-      setPreviewData(data)
-      setIsPreviewOpen(true)
-    },
-    onError: (error) => {
-      console.error('Preview error:', error)
-      alert('Error previewing file. Please check the format and try again.')
-    }
-  })
-
-  // Import products
-  const importMutation = useMutation({
-    mutationFn: async (file: File) => {
-      const formData = new FormData()
-      formData.append('file', file)
-      
-      const response = await apiClient.post('/products/bulk-import', formData, {
-        headers: {
-          'Content-Type': 'multipart/form-data',
-        },
-        onUploadProgress: (progressEvent) => {
-          if (progressEvent.total) {
-            const progress = Math.round((progressEvent.loaded * 100) / progressEvent.total)
-            setImportProgress(progress)
-          }
-        },
-      })
-      return response.data
-    },
-    onSuccess: (data) => {
-      setImportResult(data)
-      setIsImporting(false)
-      setImportProgress(0)
-      setIsPreviewOpen(false) // Close preview dialog
-      queryClient.invalidateQueries({ queryKey: ['products'] })
-      queryClient.invalidateQueries({ queryKey: ['bulk-import-history'] })
-      
-      // Show success toast
-      if (data.success) {
-        toast.success(
-          `Import completed! ${data.data?.imported || 0} products imported successfully${data.data?.failed ? `, ${data.data.failed} failed` : ''}`,
-          { duration: 5000 }
-        )
-      } else {
-        toast.error(data.message || 'Import completed with errors', { duration: 5000 })
+  const handleFileChange = (e: React.ChangeEvent<HTMLInputElement>) => {
+    if (e.target.files && e.target.files[0]) {
+      const selectedFile = e.target.files[0]
+      // Validate file size (10MB max)
+      if (selectedFile.size > 10 * 1024 * 1024) {
+        toast.error('File size must be less than 10MB')
+        return
       }
-    },
-    onError: (error: any) => {
-      console.error('Import error:', error)
-      const errorMessage = error?.response?.data?.message || error?.message || 'Import failed. Please check your file and try again.'
-      setImportResult({
-        success: false,
-        message: errorMessage,
-        data: {
-          imported: 0,
-          failed: 0,
-          errors: []
-        }
-      })
-      setIsImporting(false)
-      setImportProgress(0)
-      setIsPreviewOpen(false) // Close preview dialog
-      toast.error(errorMessage, { duration: 5000 })
-    }
-  })
-
-  const handlePreview = () => {
-    if (selectedFile) {
-      previewFile.mutate(selectedFile)
+      // Validate file type
+      const validTypes = ['.csv', '.xls', '.xlsx']
+      const fileExtension = selectedFile.name.toLowerCase().substring(selectedFile.name.lastIndexOf('.'))
+      if (!validTypes.includes(fileExtension)) {
+        toast.error('Please select a CSV, XLS, or XLSX file')
+        return
+      }
+      setFile(selectedFile)
     }
   }
 
-  const handleImport = () => {
-    if (selectedFile) {
-      setIsImporting(true)
-      setImportProgress(0)
-      importMutation.mutate(selectedFile)
-    }
-  }
+  const handleUpload = async () => {
+    if (!file) return
 
-  const resetImport = () => {
-    setSelectedFile(null)
-    setPreviewData([])
-    setImportResult(null)
-    setImportProgress(0)
-    setIsImporting(false)
-    if (fileInputRef.current) {
-      fileInputRef.current.value = ''
+    try {
+      await bulkImportMutation.mutateAsync(file)
+      setFile(null) // Clear file after successful upload
+    } catch (error) {
+      console.error('Upload failed', error)
+      // Error handling is done by the hook
     }
-  }
-
-  // Show loading while checking authentication
-  if (status === 'loading') {
-    return (
-      <div className="flex items-center justify-center h-64">
-        <div className="animate-spin rounded-full h-32 w-32 border-b-2 border-primary"></div>
-      </div>
-    )
-  }
-
-  // Redirect to login if not authenticated
-  if (status === 'unauthenticated') {
-    if (typeof window !== 'undefined') {
-      window.location.href = '/auth/login'
-    }
-    return null
   }
 
   return (
-    <div className="space-y-6">
-      {/* Header */}
-      <div className="flex items-center justify-between">
+    <div className="flex-1 space-y-4 p-4 md:p-8 pt-6">
+      <div className="flex items-center gap-4">
+        <Button
+          variant="ghost"
+          onClick={() => router.push('/dashboard/products')}
+          className="text-gray-600 hover:text-gray-900 hover:bg-gray-100"
+        >
+          <ArrowLeft className="mr-2 h-4 w-4" />
+          Back
+        </Button>
         <div>
-          <Button
-            variant="outline"
-            onClick={() => router.push('/dashboard/products')}
-            className="mb-4"
-          >
-            <ArrowLeft className="h-4 w-4 mr-2" />
-            Back to Products
-          </Button>
-          <h1 className="text-3xl font-bold text-white">Bulk Import Products</h1>
-          <p className="mt-1 text-lg text-gray-300">
-            Import multiple products at once using CSV or Excel files
-          </p>
+          <h2 className="text-3xl font-bold tracking-tight text-gray-900">Bulk Import</h2>
+          <p className="text-gray-500">Upload CSV or Excel files to import multiple products at once.</p>
         </div>
       </div>
 
-      {/* Template Download */}
-      <Card>
-        <CardHeader>
-          <CardTitle className="flex items-center gap-2">
-            <Download className="h-5 w-5" />
-            Download Template
-          </CardTitle>
-          <CardDescription>
-            Download our sample template to see the required format for bulk import
-          </CardDescription>
-        </CardHeader>
-        <CardContent>
-          <div className="flex items-center gap-4">
-            <Button onClick={downloadTemplate} className="flex items-center gap-2">
-              <Download className="h-4 w-4" />
-              Download Sample Template
-            </Button>
-            <div className="text-sm text-gray-300">
-              <p>• Excel format with multiple reference sheets</p>
-              <p>• Follow the template structure for best results</p>
-              <p>• Required fields: Product Name, UOM (see UOM Reference sheet)</p>
-              <p>• SKU will be auto-generated automatically</p>
-              <p>• Check UOM, Category, Company, and Location Reference sheets for valid options</p>
-              <p>• Optional: use Location X Name / Location X Quantity columns to preload stock per location</p>
+      <div className="grid gap-6 md:grid-cols-2">
+        <Card className="bg-white border-gray-200 shadow-sm">
+          <CardHeader>
+            <CardTitle>Upload File</CardTitle>
+            <CardDescription>Select a CSV file containing product data.</CardDescription>
+          </CardHeader>
+          <CardContent className="space-y-4">
+            <div className="flex items-center justify-center w-full">
+              <label htmlFor="dropzone-file" className="flex flex-col items-center justify-center w-full h-64 border-2 border-gray-300 border-dashed rounded-lg cursor-pointer bg-gray-50 hover:bg-gray-100">
+                <div className="flex flex-col items-center justify-center pt-5 pb-6">
+                  <Upload className="w-10 h-10 mb-3 text-gray-400" />
+                  <p className="mb-2 text-sm text-gray-500"><span className="font-semibold">Click to upload</span> or drag and drop</p>
+                  <p className="text-xs text-gray-500">CSV, XLS, or XLSX (MAX. 10MB)</p>
+                </div>
+                <input id="dropzone-file" type="file" className="hidden" accept=".csv,.xls,.xlsx" onChange={handleFileChange} />
+              </label>
             </div>
-          </div>
-        </CardContent>
-      </Card>
 
-      {/* File Upload */}
-      <Card>
-        <CardHeader>
-          <CardTitle className="flex items-center gap-2">
-            <Upload className="h-5 w-5" />
-            Upload File
-          </CardTitle>
-          <CardDescription>
-            Select your CSV or Excel file to import products
-          </CardDescription>
-        </CardHeader>
-        <CardContent>
-          <div
-            className={`border-2 border-dashed rounded-lg p-8 text-center transition-colors ${
-              dragActive
-                ? 'border-primary bg-primary/5'
-                : selectedFile
-                ? 'border-green-500 bg-green-50'
-                : 'border-gray-300 hover:border-gray-400'
-            }`}
-            onDragEnter={handleDrag}
-            onDragLeave={handleDrag}
-            onDragOver={handleDrag}
-            onDrop={handleDrop}
-          >
-            <input
-              ref={fileInputRef}
-              type="file"
-              accept=".csv,.xlsx,.xls"
-              onChange={(e) => e.target.files?.[0] && handleFileSelect(e.target.files[0])}
-              className="hidden"
-            />
-            
-            {selectedFile ? (
-              <div className="space-y-4">
-                <div className="flex items-center justify-center gap-2 text-green-600">
-                  <CheckCircle className="h-6 w-6" />
-                  <span className="font-medium">{selectedFile.name}</span>
+            {file && (
+              <div className="flex items-center justify-between p-3 bg-green-50 rounded-md border border-green-100">
+                <div className="flex items-center gap-2">
+                  <FileText className="h-5 w-5 text-green-600" />
+                  <span className="text-sm font-medium text-green-900">{file.name}</span>
                 </div>
-                <div className="text-sm text-gray-300">
-                  File size: {(selectedFile.size / 1024).toFixed(1)} KB
-                </div>
-                <div className="flex gap-2 justify-center">
-                  <Button onClick={handlePreview} disabled={previewFile.isPending}>
-                    <Eye className="h-4 w-4 mr-2" />
-                    {previewFile.isPending ? 'Previewing...' : 'Preview Data'}
-                  </Button>
-                  <Button variant="outline" onClick={resetImport}>
-                    <Trash2 className="h-4 w-4 mr-2" />
-                    Remove File
-                  </Button>
-                </div>
-              </div>
-            ) : (
-              <div className="space-y-4">
-                <Upload className="h-12 w-12 mx-auto text-gray-400" />
-                <div>
-                  <p className="text-lg font-medium text-white">
-                    {dragActive ? 'Drop your file here' : 'Drag and drop your file here'}
-                  </p>
-                  <p className="text-sm text-gray-300">or</p>
-                  <Button
-                    onClick={() => fileInputRef.current?.click()}
-                    variant="outline"
-                    className="mt-2"
-                  >
-                    Browse Files
-                  </Button>
-                </div>
-                <p className="text-xs text-gray-400">
-                  Supports CSV and Excel files (.csv, .xlsx, .xls)
-                </p>
+                <Button
+                  size="sm"
+                  variant="ghost"
+                  className="text-red-500 hover:bg-red-50 hover:text-red-600 h-8 w-8 p-0"
+                  onClick={() => { setFile(null); }}
+                >
+                  <span className="sr-only">Remove</span>
+                  &times;
+                </Button>
               </div>
             )}
-          </div>
-        </CardContent>
-      </Card>
 
-      {/* Import Progress */}
-      {isImporting && (
-        <Card>
-          <CardHeader>
-            <CardTitle className="flex items-center gap-2">
-              <Upload className="h-5 w-5" />
-              Importing Products
-            </CardTitle>
-          </CardHeader>
-          <CardContent>
-            <div className="space-y-4">
-              <Progress value={importProgress} className="w-full" />
-              <p className="text-sm text-gray-300">
-                Processing your file... {importProgress}%
-              </p>
-            </div>
+            <Button
+              className="w-full bg-green-600 hover:bg-green-700 text-white"
+              disabled={!file || bulkImportMutation.isPending}
+              onClick={handleUpload}
+            >
+              {bulkImportMutation.isPending ? (
+                <>
+                  <Loader2 className="mr-2 h-4 w-4 animate-spin" />
+                  Uploading...
+                </>
+              ) : bulkImportMutation.isSuccess ? (
+                <>
+                  <CheckCircle className="mr-2 h-4 w-4" />
+                  Uploaded
+                </>
+              ) : (
+                <>
+                  <Upload className="mr-2 h-4 w-4" />
+                  Start Import
+                </>
+              )}
+            </Button>
+
+            {bulkImportMutation.isSuccess && (
+              <Alert className="bg-green-50 border-green-200 text-green-800">
+                <CheckCircle className="h-4 w-4 text-green-600" />
+                <AlertTitle>Success</AlertTitle>
+                <AlertDescription>
+                  Your file has been uploaded and is being processed in the background. Check Import History for status.
+                </AlertDescription>
+              </Alert>
+            )}
+
+            {bulkImportMutation.isError && (
+              <Alert variant="destructive">
+                <AlertCircle className="h-4 w-4" />
+                <AlertTitle>Error</AlertTitle>
+                <AlertDescription>
+                  There was an error uploading your file. Please try again.
+                </AlertDescription>
+              </Alert>
+            )}
           </CardContent>
         </Card>
-      )}
 
-      {/* Import Results */}
-      {importResult && (
-        <Card>
+        <Card className="bg-white border-gray-200 shadow-sm">
           <CardHeader>
-            <CardTitle className={`flex items-center gap-2 ${
-              importResult.success ? 'text-green-600' : 'text-red-600'
-            }`}>
-              {importResult.success ? (
-                <CheckCircle className="h-5 w-5" />
-              ) : (
-                <XCircle className="h-5 w-5" />
-              )}
-              Import {importResult.success ? 'Successful' : 'Failed'}
-            </CardTitle>
+            <CardTitle>Instructions</CardTitle>
+            <CardDescription>Follow these guidelines for a successful import.</CardDescription>
           </CardHeader>
-          <CardContent>
-            <Alert className={importResult.success ? 'border-green-200 bg-green-50' : 'border-red-200 bg-red-50'}>
-              <AlertDescription>
-                {importResult.message}
-              </AlertDescription>
-            </Alert>
-            
-            {importResult.data && (
-              <div className="mt-4 space-y-4">
-                <div className="grid grid-cols-1 gap-4 md:grid-cols-2 lg:grid-cols-4">
-                  <div className="text-center p-4 bg-green-50 rounded-lg">
-                    <div className="text-2xl font-bold text-green-600">
-                      {importResult.data.imported}
-                    </div>
-                    <div className="text-sm text-green-800">Products Imported</div>
-                  </div>
-                  <div className="text-center p-4 bg-red-50 rounded-lg">
-                    <div className="text-2xl font-bold text-red-600">
-                      {importResult.data.failed}
-                    </div>
-                    <div className="text-sm text-red-800">Failed</div>
-                  </div>
-                  <div className="text-center p-4 bg-blue-50 rounded-lg">
-                    <div className="text-2xl font-bold text-blue-600">
-                      {importResult.data.stockAdjustments ?? 0}
-                    </div>
-                    <div className="text-sm text-blue-800">Stock Adjustments Applied</div>
-                    <div className="text-xs text-blue-600 mt-1">
-                      Total Quantity: {importResult.data.totalStockQuantity ?? 0}
-                    </div>
-                  </div>
-                  <div className="text-center p-4 bg-purple-50 rounded-lg">
-                    <div className="text-2xl font-bold text-purple-600">
-                      {importResult.data.locationsTouched?.length ?? 0}
-                    </div>
-                    <div className="text-sm text-purple-800">Locations Updated</div>
-                  </div>
-                </div>
-                
-                {importResult.data.errors.length > 0 && (
-                  <div>
-                    <h4 className="font-medium text-white mb-2">Errors:</h4>
-                    <div className="max-h-40 overflow-y-auto">
-                      {importResult.data.errors.map((error, index) => (
-                        <div key={index} className="text-sm text-red-600 p-2 bg-red-50 rounded mb-1">
-                          Row {error.row}: {error.field} - {error.message}
-                        </div>
-                      ))}
-                    </div>
-                  </div>
-                )}
-
-                {importResult.data.locationsTouched && importResult.data.locationsTouched.length > 0 && (
-                  <div className="p-4 bg-slate-800/50 rounded-lg">
-                    <h4 className="text-sm font-medium text-white mb-2">Updated Locations</h4>
-                    <p className="text-sm text-gray-200">
-                      {importResult.data.locationsTouched.join(', ')}
-                    </p>
-                  </div>
-                )}
-              </div>
-            )}
-            
-            <div className="mt-4 flex gap-2">
-              <Button onClick={() => router.push('/dashboard/products')}>
-                View Products
-              </Button>
-              <Button variant="outline" onClick={resetImport}>
-                Import Another File
+          <CardContent className="space-y-4">
+            <div className="space-y-2 text-sm text-gray-600">
+              <p className="font-medium text-gray-900">Required Columns:</p>
+              <ul className="list-disc pl-5 space-y-1">
+                <li>Product Code (Unique)</li>
+                <li>Product Name</li>
+                <li>Category Code</li>
+                <li>UOM</li>
+                <li>Unit Cost</li>
+                <li>Selling Price</li>
+              </ul>
+            </div>
+            <div className="space-y-2 text-sm text-gray-600">
+              <p className="font-medium text-gray-900">Notes:</p>
+              <ul className="list-disc pl-5 space-y-1">
+                <li>Verify Category codes exist before import.</li>
+                <li>Stock levels are set to 0 by default.</li>
+                <li>Maximum 1000 rows per file.</li>
+              </ul>
+            </div>
+            <div className="pt-4">
+              <Button variant="outline" className="w-full text-green-600 border-green-200 hover:bg-green-50">
+                <FileText className="mr-2 h-4 w-4" />
+                Download Template
               </Button>
             </div>
           </CardContent>
         </Card>
-      )}
-
-      {/* Preview Dialog */}
-      <Dialog open={isPreviewOpen} onOpenChange={(open) => {
-        if (!isImporting) {
-          setIsPreviewOpen(open)
-        }
-      }}>
-        <DialogContent className="max-w-[95vw] max-h-[90vh] overflow-hidden flex flex-col">
-          <DialogHeader>
-            <DialogTitle>
-              {isImporting ? 'Importing Products...' : 'Preview Import Data'}
-            </DialogTitle>
-            <DialogDescription>
-              {isImporting 
-                ? 'Please wait while we import your products. This may take a few moments.'
-                : 'Review the data that will be imported. You can proceed with the import or make changes to your file.'}
-            </DialogDescription>
-          </DialogHeader>
-          
-          {isImporting ? (
-            <div className="flex flex-col items-center justify-center py-12 space-y-4">
-              <Loader2 className="h-12 w-12 animate-spin text-primary" />
-              <div className="text-center space-y-2">
-                <p className="text-lg font-medium text-white">Importing products...</p>
-                <p className="text-sm text-gray-400">Processing your file, please wait</p>
-                <div className="w-full max-w-md mt-4">
-                  <Progress value={importProgress} className="w-full" />
-                  <p className="text-xs text-gray-400 mt-2 text-center">{importProgress}%</p>
-                </div>
-              </div>
-            </div>
-          ) : (
-            <div className="space-y-4 flex-1 overflow-hidden flex flex-col">
-              <div className="text-sm text-gray-300">
-                Found {previewData.length} products to import
-              </div>
-              
-              <div className="flex-1 overflow-auto border rounded-lg">
-              <div className="min-w-full inline-block">
-                <Table>
-                  <TableHeader>
-                    <TableRow>
-                      <TableHead className="sticky left-0 bg-background z-10 min-w-[150px]">Name</TableHead>
-                      <TableHead className="min-w-[120px]">SKU</TableHead>
-                      <TableHead className="min-w-[120px]">Category</TableHead>
-                      <TableHead className="min-w-[120px]">Company</TableHead>
-                      <TableHead className="min-w-[100px]">Supplier</TableHead>
-                      <TableHead className="min-w-[80px]">UOM</TableHead>
-                      <TableHead className="min-w-[100px]">Barcode</TableHead>
-                      <TableHead className="min-w-[200px]">Description</TableHead>
-                      <TableHead className="min-w-[200px]">Locations</TableHead>
-                      <TableHead className="min-w-[100px]">Cost Price</TableHead>
-                      <TableHead className="min-w-[100px]">Selling Price</TableHead>
-                      <TableHead className="min-w-[100px]">Reorder Level</TableHead>
-                      <TableHead className="min-w-[100px]">Min Stock</TableHead>
-                      <TableHead className="min-w-[100px]">Max Stock</TableHead>
-                      <TableHead className="min-w-[80px]">Is Active</TableHead>
-                    </TableRow>
-                  </TableHeader>
-                  <TableBody>
-                    {previewData.map((product, index) => (
-                      <TableRow key={index}>
-                        <TableCell className="font-medium sticky left-0 bg-background z-10 min-w-[150px]">{product.name}</TableCell>
-                        <TableCell className="text-blue-600 font-mono text-sm min-w-[120px]">
-                          Auto-generated
-                        </TableCell>
-                        <TableCell className="min-w-[120px]">{product.category || 'N/A'}</TableCell>
-                        <TableCell className="min-w-[120px]">{product.company || 'N/A'}</TableCell>
-                        <TableCell className="min-w-[120px]">{product.supplierName || 'N/A'}</TableCell>
-                        <TableCell className="min-w-[80px]">{product.uomId}</TableCell>
-                        <TableCell className="min-w-[100px] font-mono text-xs">{product.barcode || 'N/A'}</TableCell>
-                        <TableCell className="min-w-[200px] max-w-[200px] truncate" title={product.description || ''}>
-                          {product.description || 'N/A'}
-                        </TableCell>
-                        <TableCell className="min-w-[200px]">
-                          {product.locations && product.locations.length > 0 ? (
-                            <div className="space-y-1.5">
-                              {product.locations.map((location, locationIndex) => (
-                                <div key={locationIndex} className="text-sm">
-                                  <span className="font-semibold text-white">{location.name}</span>
-                                  <span className="text-gray-300 ml-1">— {location.quantity}</span>
-                                </div>
-                              ))}
-                            </div>
-                          ) : (
-                            <span className="text-gray-400 text-sm">None</span>
-                          )}
-                          {product.locationErrors && product.locationErrors.length > 0 && (
-                            <div className="mt-2 text-xs text-red-400 font-medium">
-                              {product.locationErrors.join('; ')}
-                            </div>
-                          )}
-                        </TableCell>
-                        <TableCell className="min-w-[100px]">{product.costPrice ? `Rs. ${product.costPrice.toFixed(2)}` : 'N/A'}</TableCell>
-                        <TableCell className="min-w-[100px]">{product.sellingPrice ? `Rs. ${product.sellingPrice.toFixed(2)}` : 'N/A'}</TableCell>
-                        <TableCell className="min-w-[100px]">{product.reorderLevel ?? 'N/A'}</TableCell>
-                        <TableCell className="min-w-[100px]">{product.minStock ?? 'N/A'}</TableCell>
-                        <TableCell className="min-w-[100px]">{product.maxStock ?? 'N/A'}</TableCell>
-                        <TableCell className="min-w-[80px]">
-                          <span className={product.isActive ? 'text-green-600' : 'text-red-600'}>
-                            {product.isActive ? 'Yes' : 'No'}
-                          </span>
-                        </TableCell>
-                      </TableRow>
-                    ))}
-                  </TableBody>
-                </Table>
-              </div>
-            </div>
-          </div>
-          )}
-          
-          <DialogFooter>
-            <Button 
-              variant="outline" 
-              onClick={() => setIsPreviewOpen(false)}
-              disabled={isImporting}
-            >
-              Cancel
-            </Button>
-            <Button 
-              onClick={handleImport} 
-              disabled={isImporting || importMutation.isPending}
-            >
-              {isImporting || importMutation.isPending ? (
-                <>
-                  <Loader2 className="h-4 w-4 mr-2 animate-spin" />
-                  Importing...
-                </>
-              ) : (
-                <>
-                  <Upload className="h-4 w-4 mr-2" />
-                  Import Products
-                </>
-              )}
-            </Button>
-          </DialogFooter>
-        </DialogContent>
-      </Dialog>
+      </div>
     </div>
   )
 }

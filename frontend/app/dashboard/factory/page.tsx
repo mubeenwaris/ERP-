@@ -5,15 +5,16 @@ import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/com
 import { Button } from '@/components/ui/button'
 import { Badge } from '@/components/ui/badge'
 import { useWarehouses } from '@/hooks/useWarehouses'
+import { useFactoryDashboard } from '@/hooks/useDashboard'
 import { apiClient } from '@/lib/api-client'
 import { ProtectedRoute } from '@/components/auth/ProtectedRoute'
 import { PermissionGuard } from '@/components/auth/PermissionGuard'
-import { 
-  Factory, 
-  Warehouse, 
-  TrendingUp, 
-  AlertTriangle, 
-  Package, 
+import {
+  Factory,
+  Warehouse,
+  TrendingUp,
+  AlertTriangle,
+  Package,
   MapPin,
   Users,
   Activity,
@@ -53,102 +54,114 @@ export default function FactoryDashboardPage() {
 
   // Fetch all warehouses for stats
   const { data: warehousesData, isLoading: warehousesLoading } = useWarehouses({ limit: 1000 })
-  const warehouses = warehousesData?.data || []
+  // Handle wrapped response: { success, message, data: { data: [...], meta: {...} } }
+  // Or direct response: { data: [...], meta: {...} }
+  const warehouses = Array.isArray(warehousesData?.data) 
+    ? warehousesData.data 
+    : Array.isArray(warehousesData?.data?.data)
+    ? warehousesData.data.data
+    : Array.isArray(warehousesData)
+    ? warehousesData
+    : []
 
-  // Fetch factory stats
-  const { data: stats, isLoading: statsLoading } = useQuery<FactoryStats>({
-    queryKey: ['factory-stats'],
+  // Use new factory dashboard API hook
+  const { data: factoryMetrics, isLoading: factoryMetricsLoading } = useFactoryDashboard()
+
+  // Calculate warehouse stats from warehouses data (for display)
+  const warehouseStats: FactoryStats = {
+    totalWarehouses: warehouses.length,
+    activeWarehouses: warehouses.filter((w: any) => w.isActive && w.status === 'ACTIVE').length,
+    inactiveWarehouses: warehouses.filter((w: any) => w.status === 'INACTIVE').length,
+    maintenanceWarehouses: warehouses.filter((w: any) => w.status === 'MAINTENANCE').length,
+    fullWarehouses: warehouses.filter((w: any) => w.status === 'FULL').length,
+    storageWarehouses: warehouses.filter((w: any) => w.warehouseType === 'STORAGE').length,
+    dispatchWarehouses: warehouses.filter((w: any) => w.warehouseType === 'DISPATCH').length,
+    warehousesWithManagers: warehouses.filter((w: any) => w.managerId).length,
+    totalZones: 0, // Will be calculated from API if needed
+    totalCapacity: warehouses.reduce((sum: number, w: any) => sum + (w.totalCapacity || 0), 0),
+    usedCapacity: warehouses.reduce((sum: number, w: any) => sum + (w.usedCapacity || 0), 0),
+    availableCapacity: warehouses.reduce((sum: number, w: any) => sum + (w.availableCapacity || 0), 0),
+    activeAlerts: 0, // Will be calculated from API if needed
+  }
+
+  // Use factory metrics from API if available, otherwise fall back to calculated stats
+  const stats = factoryMetrics ? {
+    totalWarehouses: warehouseStats.totalWarehouses,
+    activeWarehouses: warehouseStats.activeWarehouses,
+    inactiveWarehouses: warehouseStats.inactiveWarehouses,
+    maintenanceWarehouses: warehouseStats.maintenanceWarehouses,
+    fullWarehouses: warehouseStats.fullWarehouses,
+    totalZones: warehouseStats.totalZones,
+    totalCapacity: warehouseStats.totalCapacity,
+    usedCapacity: warehouseStats.usedCapacity,
+    availableCapacity: warehouseStats.availableCapacity,
+    activeAlerts: warehouseStats.activeAlerts,
+    storageWarehouses: warehouseStats.storageWarehouses,
+    dispatchWarehouses: warehouseStats.dispatchWarehouses,
+    warehousesWithManagers: warehouseStats.warehousesWithManagers,
+    // Add factory metrics
+    totalProductionOrders: factoryMetrics.totalProductionOrders || 0,
+    inProgressOrders: factoryMetrics.inProgressOrders || 0,
+    completedOrders: factoryMetrics.completedOrders || 0,
+    totalProductionQuantity: factoryMetrics.totalProductionQuantity || 0,
+    totalWaste: factoryMetrics.totalWaste || 0,
+    totalQualityInspections: factoryMetrics.totalQualityInspections || 0,
+    passedInspections: factoryMetrics.passedInspections || 0,
+    failedInspections: factoryMetrics.failedInspections || 0,
+    qualityPassRate: factoryMetrics.qualityPassRate || 0,
+  } : warehouseStats
+
+  // Fetch factory stats (legacy calculation for zones/alerts)
+  const { data: legacyStats, isLoading: statsLoading } = useQuery<FactoryStats>({
+    queryKey: ['factory-stats', 'legacy'],
     queryFn: async () => {
       try {
-        // Calculate stats from warehouses
-        const totalWarehouses = warehouses.length
-        const activeWarehouses = warehouses.filter((w: any) => w.isActive && w.status === 'ACTIVE').length
-        const inactiveWarehouses = warehouses.filter((w: any) => w.status === 'INACTIVE').length
-        const maintenanceWarehouses = warehouses.filter((w: any) => w.status === 'MAINTENANCE').length
-        const fullWarehouses = warehouses.filter((w: any) => w.status === 'FULL').length
-        const storageWarehouses = warehouses.filter((w: any) => w.warehouseType === 'STORAGE').length
-        const dispatchWarehouses = warehouses.filter((w: any) => w.warehouseType === 'DISPATCH').length
-        const warehousesWithManagers = warehouses.filter((w: any) => w.managerId).length
-        
-        // Aggregate capacity
-        const totalCapacity = warehouses.reduce((sum: number, w: any) => sum + (w.totalCapacity || 0), 0)
-        const usedCapacity = warehouses.reduce((sum: number, w: any) => sum + (w.usedCapacity || 0), 0)
-        const availableCapacity = warehouses.reduce((sum: number, w: any) => sum + (w.availableCapacity || 0), 0)
-        
-        // Count zones and alerts using dummy data store
-        const USE_DUMMY_DATA = true
+        // Count zones and alerts from API
         let totalZones = 0
         let activeAlerts = 0
-        
-        if (USE_DUMMY_DATA) {
-          // Use dummy data store
-          const { getDummyDataStore } = await import('@/hooks/useWarehouses')
-          const store = getDummyDataStore()
-          
-          store.zones.forEach((zones) => {
-            totalZones += zones.length
-          })
-          
-          store.alerts.forEach((alerts) => {
+
+        // Fetch zones and alerts for each warehouse
+        for (const warehouse of warehouses) {
+          try {
+            const zonesRes = await apiClient.get(`/warehouses/${warehouse.id}/zones`)
+            totalZones += (zonesRes.data || []).length
+          } catch (error: any) {
+            if (error?.response?.status !== 404) {
+              console.warn(`Error fetching zones for warehouse ${warehouse.id}:`, error)
+            }
+          }
+
+          try {
+            const alertsRes = await apiClient.get(`/warehouses/${warehouse.id}/alerts`)
+            const alerts = alertsRes.data || []
             activeAlerts += alerts.filter((a: any) => !a.isResolved).length
-          })
-        } else {
-          // Fetch zones and alerts for each warehouse
-          for (const warehouse of warehouses) {
-            try {
-              const zonesRes = await apiClient.get(`/warehouses/${warehouse.id}/zones`)
-              totalZones += (zonesRes.data || []).length
-              
-              const alertsRes = await apiClient.get(`/warehouses/${warehouse.id}/alerts`)
-              const alerts = alertsRes.data || []
-              activeAlerts += alerts.filter((a: any) => !a.isResolved).length
-            } catch (error) {
-              // Skip if warehouse doesn't have zones/alerts yet
+          } catch (error: any) {
+            if (error?.response?.status !== 404) {
+              console.warn(`Error fetching alerts for warehouse ${warehouse.id}:`, error)
             }
           }
         }
 
         return {
-          totalWarehouses,
-          activeWarehouses,
-          inactiveWarehouses,
-          maintenanceWarehouses,
-          fullWarehouses,
+          ...warehouseStats,
           totalZones,
-          totalCapacity,
-          usedCapacity,
-          availableCapacity,
           activeAlerts,
-          storageWarehouses,
-          dispatchWarehouses,
-          warehousesWithManagers,
         }
       } catch (error) {
         console.error('Error fetching factory stats:', error)
-        return {
-          totalWarehouses: 0,
-          activeWarehouses: 0,
-          inactiveWarehouses: 0,
-          maintenanceWarehouses: 0,
-          fullWarehouses: 0,
-          totalZones: 0,
-          totalCapacity: 0,
-          usedCapacity: 0,
-          availableCapacity: 0,
-          activeAlerts: 0,
-          storageWarehouses: 0,
-          dispatchWarehouses: 0,
-          warehousesWithManagers: 0,
-        }
+        return warehouseStats
       }
     },
-    enabled: warehouses.length > 0 || !warehousesLoading,
+    enabled: warehouses.length > 0 && !warehousesLoading,
   })
 
-  const isLoading = warehousesLoading || statsLoading
+  // Merge legacy stats if available
+  const finalStats = legacyStats ? { ...stats, totalZones: legacyStats.totalZones, activeAlerts: legacyStats.activeAlerts } : stats
+  
+  const isLoading = warehousesLoading || factoryMetricsLoading || statsLoading
 
-  const capacityPercentage = stats && stats.totalCapacity > 0 
-    ? Math.round((stats.usedCapacity / stats.totalCapacity) * 100) 
+  const capacityPercentage = finalStats && finalStats.totalCapacity > 0
+    ? Math.round((finalStats.usedCapacity / finalStats.totalCapacity) * 100)
     : 0
 
   const getCapacityColor = (percentage: number) => {
@@ -221,7 +234,7 @@ export default function FactoryDashboardPage() {
                     </div>
                   </div>
                   <PermissionGuard requiredPermission="warehouses.view">
-                    <Button 
+                    <Button
                       onClick={() => router.push('/dashboard/factory/warehouses')}
                       className="factory-button-primary"
                     >
@@ -242,7 +255,7 @@ export default function FactoryDashboardPage() {
                       <Warehouse className="h-6 w-6 text-green-600" />
                     </div>
                     <Badge className="bg-green-100 text-green-700 border-green-200">
-                      {stats?.activeWarehouses || 0} Active
+                      {finalStats?.activeWarehouses || 0} Active
                     </Badge>
                   </div>
                   <CardDescription className="text-gray-600 font-semibold">
@@ -250,10 +263,10 @@ export default function FactoryDashboardPage() {
                   </CardDescription>
                 </CardHeader>
                 <CardContent>
-                  <div className="text-4xl font-bold text-gray-900 mb-2">{stats?.totalWarehouses || 0}</div>
+                  <div className="text-4xl font-bold text-gray-900 mb-2">{finalStats?.totalWarehouses || 0}</div>
                   <div className="flex items-center gap-2 text-sm text-gray-500">
                     <MapPin className="h-3 w-3" />
-                    <span>{stats?.storageWarehouses || 0} Storage • {stats?.dispatchWarehouses || 0} Dispatch</span>
+                    <span>{finalStats?.storageWarehouses || 0} Storage • {finalStats?.dispatchWarehouses || 0} Dispatch</span>
                   </div>
                 </CardContent>
               </Card>
@@ -265,7 +278,7 @@ export default function FactoryDashboardPage() {
                       <MapPin className="h-6 w-6 text-purple-600" />
                     </div>
                     <Badge className="bg-purple-100 text-purple-700 border-purple-200">
-                      {stats?.totalWarehouses || 0} Warehouses
+                      {finalStats?.totalWarehouses || 0} Warehouses
                     </Badge>
                   </div>
                   <CardDescription className="text-gray-600 font-semibold">
@@ -273,7 +286,7 @@ export default function FactoryDashboardPage() {
                   </CardDescription>
                 </CardHeader>
                 <CardContent>
-                  <div className="text-4xl font-bold text-gray-900 mb-2">{stats?.totalZones || 0}</div>
+                  <div className="text-4xl font-bold text-gray-900 mb-2">{finalStats?.totalZones || 0}</div>
                   <div className="flex items-center gap-2 text-sm text-gray-500">
                     <Package className="h-3 w-3" />
                     <span>Across all warehouses</span>
@@ -304,8 +317,8 @@ export default function FactoryDashboardPage() {
                     />
                   </div>
                   <div className="flex items-center justify-between text-xs text-gray-500 mt-2">
-                    <span>{stats?.usedCapacity.toFixed(0) || 0} used</span>
-                    <span>{stats?.availableCapacity.toFixed(0) || 0} available</span>
+                    <span>{finalStats?.usedCapacity.toFixed(0) || 0} used</span>
+                    <span>{finalStats?.availableCapacity.toFixed(0) || 0} available</span>
                   </div>
                 </CardContent>
               </Card>
@@ -316,7 +329,7 @@ export default function FactoryDashboardPage() {
                     <div className="p-3 rounded-xl bg-red-50 border border-red-100 group-hover:bg-red-100 transition-colors">
                       <AlertTriangle className="h-6 w-6 text-red-600" />
                     </div>
-                    {stats && stats.activeAlerts > 0 && (
+                    {finalStats && finalStats.activeAlerts > 0 && (
                       <Badge className="bg-red-100 text-red-700 border-red-200 animate-pulse">
                         Action Required
                       </Badge>
@@ -327,7 +340,7 @@ export default function FactoryDashboardPage() {
                   </CardDescription>
                 </CardHeader>
                 <CardContent>
-                  <div className="text-4xl font-bold text-gray-900 mb-2">{stats?.activeAlerts || 0}</div>
+                  <div className="text-4xl font-bold text-gray-900 mb-2">{finalStats?.activeAlerts || 0}</div>
                   <div className="flex items-center gap-2 text-sm text-gray-500">
                     <AlertTriangle className="h-3 w-3" />
                     <span>Capacity alerts</span>
@@ -362,20 +375,20 @@ export default function FactoryDashboardPage() {
                       </div>
                       <div className="flex items-center gap-3">
                         <div className="text-right">
-                          <div className="text-lg font-bold text-gray-900">{stats?.activeWarehouses || 0}</div>
+                          <div className="text-lg font-bold text-gray-900">{finalStats?.activeWarehouses || 0}</div>
                           <div className="text-xs text-gray-500">
-                            {stats && stats.totalWarehouses > 0 
-                              ? Math.round((stats.activeWarehouses / stats.totalWarehouses) * 100) 
+                            {finalStats && finalStats.totalWarehouses > 0
+                              ? Math.round((finalStats.activeWarehouses / finalStats.totalWarehouses) * 100)
                               : 0}%
                           </div>
                         </div>
                         <div className="w-16 h-2 bg-gray-200 rounded-full overflow-hidden">
-                          <div 
+                          <div
                             className="h-full bg-green-500 rounded-full"
-                            style={{ 
-                              width: stats && stats.totalWarehouses > 0 
-                                ? `${(stats.activeWarehouses / stats.totalWarehouses) * 100}%` 
-                                : '0%' 
+                            style={{
+                              width: finalStats && finalStats.totalWarehouses > 0
+                                ? `${(finalStats.activeWarehouses / finalStats.totalWarehouses) * 100}%`
+                                : '0%'
                             }}
                           />
                         </div>
@@ -389,20 +402,20 @@ export default function FactoryDashboardPage() {
                       </div>
                       <div className="flex items-center gap-3">
                         <div className="text-right">
-                          <div className="text-lg font-bold text-gray-900">{stats?.maintenanceWarehouses || 0}</div>
+                          <div className="text-lg font-bold text-gray-900">{finalStats?.maintenanceWarehouses || 0}</div>
                           <div className="text-xs text-gray-500">
-                            {stats && stats.totalWarehouses > 0 
-                              ? Math.round((stats.maintenanceWarehouses / stats.totalWarehouses) * 100) 
+                            {finalStats && finalStats.totalWarehouses > 0
+                              ? Math.round((finalStats.maintenanceWarehouses / finalStats.totalWarehouses) * 100)
                               : 0}%
                           </div>
                         </div>
                         <div className="w-16 h-2 bg-gray-200 rounded-full overflow-hidden">
-                          <div 
+                          <div
                             className="h-full bg-yellow-500 rounded-full"
-                            style={{ 
-                              width: stats && stats.totalWarehouses > 0 
-                                ? `${(stats.maintenanceWarehouses / stats.totalWarehouses) * 100}%` 
-                                : '0%' 
+                            style={{
+                              width: finalStats && finalStats.totalWarehouses > 0
+                                ? `${(finalStats.maintenanceWarehouses / finalStats.totalWarehouses) * 100}%`
+                                : '0%'
                             }}
                           />
                         </div>
@@ -416,20 +429,20 @@ export default function FactoryDashboardPage() {
                       </div>
                       <div className="flex items-center gap-3">
                         <div className="text-right">
-                          <div className="text-lg font-bold text-gray-900">{stats?.fullWarehouses || 0}</div>
+                          <div className="text-lg font-bold text-gray-900">{finalStats?.fullWarehouses || 0}</div>
                           <div className="text-xs text-gray-500">
-                            {stats && stats.totalWarehouses > 0 
-                              ? Math.round((stats.fullWarehouses / stats.totalWarehouses) * 100) 
+                            {finalStats && finalStats.totalWarehouses > 0
+                              ? Math.round((finalStats.fullWarehouses / finalStats.totalWarehouses) * 100)
                               : 0}%
                           </div>
                         </div>
                         <div className="w-16 h-2 bg-gray-200 rounded-full overflow-hidden">
-                          <div 
+                          <div
                             className="h-full bg-red-500 rounded-full"
-                            style={{ 
-                              width: stats && stats.totalWarehouses > 0 
-                                ? `${(stats.fullWarehouses / stats.totalWarehouses) * 100}%` 
-                                : '0%' 
+                            style={{
+                              width: finalStats && finalStats.totalWarehouses > 0
+                                ? `${(finalStats.fullWarehouses / finalStats.totalWarehouses) * 100}%`
+                                : '0%'
                             }}
                           />
                         </div>
@@ -443,20 +456,20 @@ export default function FactoryDashboardPage() {
                       </div>
                       <div className="flex items-center gap-3">
                         <div className="text-right">
-                          <div className="text-lg font-bold text-gray-900">{stats?.inactiveWarehouses || 0}</div>
+                          <div className="text-lg font-bold text-gray-900">{finalStats?.inactiveWarehouses || 0}</div>
                           <div className="text-xs text-gray-500">
-                            {stats && stats.totalWarehouses > 0 
-                              ? Math.round((stats.inactiveWarehouses / stats.totalWarehouses) * 100) 
+                            {finalStats && finalStats.totalWarehouses > 0
+                              ? Math.round((finalStats.inactiveWarehouses / finalStats.totalWarehouses) * 100)
                               : 0}%
                           </div>
                         </div>
                         <div className="w-16 h-2 bg-gray-200 rounded-full overflow-hidden">
-                          <div 
+                          <div
                             className="h-full bg-gray-500 rounded-full"
-                            style={{ 
-                              width: stats && stats.totalWarehouses > 0 
-                                ? `${(stats.inactiveWarehouses / stats.totalWarehouses) * 100}%` 
-                                : '0%' 
+                            style={{
+                              width: finalStats && finalStats.totalWarehouses > 0
+                                ? `${(finalStats.inactiveWarehouses / finalStats.totalWarehouses) * 100}%`
+                                : '0%'
                             }}
                           />
                         </div>
@@ -485,16 +498,16 @@ export default function FactoryDashboardPage() {
                           <Warehouse className="h-6 w-6 text-green-600" />
                           <span className="font-semibold text-gray-900">Storage Warehouses</span>
                         </div>
-                        <div className="text-3xl font-bold text-green-600">{stats?.storageWarehouses || 0}</div>
+                        <div className="text-3xl font-bold text-green-600">{finalStats?.storageWarehouses || 0}</div>
                       </div>
                       <p className="text-sm text-gray-600">Used for storing raw materials and packaging</p>
                       <div className="mt-3 w-full bg-gray-200 rounded-full h-2">
-                        <div 
+                        <div
                           className="h-2 bg-green-500 rounded-full transition-all duration-500"
-                          style={{ 
-                            width: stats && stats.totalWarehouses > 0 
-                              ? `${(stats.storageWarehouses / stats.totalWarehouses) * 100}%` 
-                              : '0%' 
+                          style={{
+                            width: finalStats && finalStats.totalWarehouses > 0
+                              ? `${(finalStats.storageWarehouses / finalStats.totalWarehouses) * 100}%`
+                              : '0%'
                           }}
                         />
                       </div>
@@ -506,16 +519,16 @@ export default function FactoryDashboardPage() {
                           <TrendingUp className="h-6 w-6 text-blue-600" />
                           <span className="font-semibold text-gray-900">Dispatch Warehouses</span>
                         </div>
-                        <div className="text-3xl font-bold text-blue-600">{stats?.dispatchWarehouses || 0}</div>
+                        <div className="text-3xl font-bold text-blue-600">{finalStats?.dispatchWarehouses || 0}</div>
                       </div>
                       <p className="text-sm text-gray-600">Used for storing finished goods</p>
                       <div className="mt-3 w-full bg-gray-200 rounded-full h-2">
-                        <div 
+                        <div
                           className="h-2 bg-blue-500 rounded-full transition-all duration-500"
-                          style={{ 
-                            width: stats && stats.totalWarehouses > 0 
-                              ? `${(stats.dispatchWarehouses / stats.totalWarehouses) * 100}%` 
-                              : '0%' 
+                          style={{
+                            width: finalStats && finalStats.totalWarehouses > 0
+                              ? `${(finalStats.dispatchWarehouses / finalStats.totalWarehouses) * 100}%`
+                              : '0%'
                           }}
                         />
                       </div>
@@ -526,16 +539,16 @@ export default function FactoryDashboardPage() {
                     <div className="flex items-center justify-between text-sm">
                       <span className="text-gray-600">Warehouses with Managers</span>
                       <span className="font-semibold text-gray-900">
-                        {stats?.warehousesWithManagers || 0} / {stats?.totalWarehouses || 0}
+                        {finalStats?.warehousesWithManagers || 0} / {finalStats?.totalWarehouses || 0}
                       </span>
                     </div>
                     <div className="mt-2 w-full bg-gray-200 rounded-full h-2">
-                      <div 
+                      <div
                         className="h-2 bg-purple-500 rounded-full transition-all duration-500"
-                        style={{ 
-                          width: stats && stats.totalWarehouses > 0 
-                            ? `${(stats.warehousesWithManagers / stats.totalWarehouses) * 100}%` 
-                            : '0%' 
+                        style={{
+                          width: finalStats && finalStats.totalWarehouses > 0
+                            ? `${(finalStats.warehousesWithManagers / finalStats.totalWarehouses) * 100}%`
+                            : '0%'
                         }}
                       />
                     </div>
@@ -584,25 +597,25 @@ export default function FactoryDashboardPage() {
                   <div className="text-center p-4 bg-gray-50 rounded-lg border border-gray-100">
                     <p className="text-sm text-gray-600 mb-2">Total Capacity</p>
                     <p className="text-2xl font-bold text-gray-900">
-                      {stats?.totalCapacity.toLocaleString('en-US', { maximumFractionDigits: 0 }) || '0'}
+                      {finalStats?.totalCapacity.toLocaleString('en-US', { maximumFractionDigits: 0 }) || '0'}
                     </p>
                     <p className="text-xs text-gray-500 mt-1">All warehouses</p>
                   </div>
                   <div className="text-center p-4 bg-orange-50 rounded-lg border border-orange-100">
                     <p className="text-sm text-gray-600 mb-2">Used Capacity</p>
                     <p className="text-2xl font-bold text-orange-600">
-                      {stats?.usedCapacity.toLocaleString('en-US', { maximumFractionDigits: 0 }) || '0'}
+                      {finalStats?.usedCapacity.toLocaleString('en-US', { maximumFractionDigits: 0 }) || '0'}
                     </p>
                     <p className="text-xs text-gray-500 mt-1">
-                      {stats && stats.totalCapacity > 0 
-                        ? Math.round((stats.usedCapacity / stats.totalCapacity) * 100) 
+                      {finalStats && finalStats.totalCapacity > 0
+                        ? Math.round((finalStats.usedCapacity / finalStats.totalCapacity) * 100)
                         : 0}% utilized
                     </p>
                   </div>
                   <div className="text-center p-4 bg-green-50 rounded-lg border border-green-100">
                     <p className="text-sm text-gray-600 mb-2">Available Capacity</p>
                     <p className="text-2xl font-bold text-green-600">
-                      {stats?.availableCapacity.toLocaleString('en-US', { maximumFractionDigits: 0 }) || '0'}
+                      {finalStats?.availableCapacity.toLocaleString('en-US', { maximumFractionDigits: 0 }) || '0'}
                     </p>
                     <p className="text-xs text-gray-500 mt-1">Ready for use</p>
                   </div>
@@ -634,11 +647,11 @@ export default function FactoryDashboardPage() {
                   <CardContent>
                     <div className="space-y-3">
                       {criticalWarehouses.slice(0, 5).map((warehouse: any) => {
-                        const capacityPct = warehouse.totalCapacity > 0 
+                        const capacityPct = warehouse.totalCapacity > 0
                           ? Math.round((warehouse.usedCapacity / warehouse.totalCapacity) * 100)
                           : 0
                         return (
-                          <Link 
+                          <Link
                             key={warehouse.id}
                             href={`/dashboard/factory/warehouses/${warehouse.id}`}
                           >
@@ -652,11 +665,10 @@ export default function FactoryDashboardPage() {
                               </div>
                               <div className="text-right">
                                 <div className="text-sm font-bold text-orange-600">{capacityPct}%</div>
-                                <Badge className={`mt-1 ${
-                                  warehouse.status === 'FULL' ? 'bg-red-100 text-red-700 border-red-200' :
+                                <Badge className={`mt-1 ${warehouse.status === 'FULL' ? 'bg-red-100 text-red-700 border-red-200' :
                                   warehouse.status === 'MAINTENANCE' ? 'bg-yellow-100 text-yellow-700 border-yellow-200' :
-                                  'bg-orange-100 text-orange-700 border-orange-200'
-                                }`}>
+                                    'bg-orange-100 text-orange-700 border-orange-200'
+                                  }`}>
                                   {warehouse.status}
                                 </Badge>
                               </div>
@@ -691,28 +703,26 @@ export default function FactoryDashboardPage() {
                   <CardContent>
                     <div className="space-y-3">
                       {warehouses.slice(0, 5).map((warehouse: any) => {
-                        const capacityPct = warehouse.totalCapacity > 0 
+                        const capacityPct = warehouse.totalCapacity > 0
                           ? Math.round((warehouse.usedCapacity / warehouse.totalCapacity) * 100)
                           : 0
                         return (
-                          <Link 
+                          <Link
                             key={warehouse.id}
                             href={`/dashboard/factory/warehouses/${warehouse.id}`}
                           >
                             <div className="flex items-center justify-between p-4 rounded-lg bg-white hover:bg-gray-50 transition-all cursor-pointer border border-gray-200 hover:border-gray-300 hover:shadow-sm">
                               <div className="flex items-center gap-3">
-                                <div className={`p-2 rounded-lg ${
-                                  warehouse.status === 'ACTIVE' ? 'bg-green-50' :
+                                <div className={`p-2 rounded-lg ${warehouse.status === 'ACTIVE' ? 'bg-green-50' :
                                   warehouse.status === 'MAINTENANCE' ? 'bg-yellow-50' :
-                                  warehouse.status === 'FULL' ? 'bg-red-50' :
-                                  'bg-gray-50'
-                                }`}>
-                                  <Warehouse className={`h-5 w-5 ${
-                                    warehouse.status === 'ACTIVE' ? 'text-green-600' :
+                                    warehouse.status === 'FULL' ? 'bg-red-50' :
+                                      'bg-gray-50'
+                                  }`}>
+                                  <Warehouse className={`h-5 w-5 ${warehouse.status === 'ACTIVE' ? 'text-green-600' :
                                     warehouse.status === 'MAINTENANCE' ? 'text-yellow-600' :
-                                    warehouse.status === 'FULL' ? 'text-red-600' :
-                                    'text-gray-600'
-                                  }`} />
+                                      warehouse.status === 'FULL' ? 'text-red-600' :
+                                        'text-gray-600'
+                                    }`} />
                                 </div>
                                 <div>
                                   <div className="font-semibold text-gray-900">{warehouse.name}</div>
@@ -726,7 +736,7 @@ export default function FactoryDashboardPage() {
                                   <div className="text-sm font-semibold text-gray-900">{capacityPct}%</div>
                                   <div className="text-xs text-gray-500">Capacity</div>
                                 </div>
-                                <Badge 
+                                <Badge
                                   variant={warehouse.status === 'ACTIVE' ? 'default' : 'secondary'}
                                   className={warehouse.status === 'ACTIVE' ? 'bg-green-100 text-green-700 border-green-200' : 'bg-gray-100 text-gray-700 border-gray-200'}
                                 >

@@ -8,12 +8,12 @@ import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@/components/ui/table'
 import { Badge } from '@/components/ui/badge'
 import { ProtectedRoute } from '@/components/auth/ProtectedRoute'
-import { 
-  Package, 
-  Warehouse, 
+import {
+  Package,
+  Warehouse,
   MapPin,
-  Search, 
-  RefreshCw, 
+  Search,
+  RefreshCw,
   X,
   ArrowLeft,
   TrendingUp,
@@ -55,7 +55,7 @@ export default function StockTransactionsPage() {
   const [currentPage, setCurrentPage] = useState(1)
   const [selectedTransaction, setSelectedTransaction] = useState<any>(null)
   const [isDetailsOpen, setIsDetailsOpen] = useState(false)
-  
+
   const debouncedSearch = useDebounce(search, 300)
 
   const { data: warehousesData, isLoading: warehousesLoading } = useWarehouses({ limit: 1000 })
@@ -70,8 +70,46 @@ export default function StockTransactionsPage() {
     limit: 50,
   })
 
-  const transactions = transactionsData?.data || []
-  const transactionsMeta = transactionsData?.meta
+  // Safely extract transactions array - handle nested data structures
+  // API response structure: { success, message, data: { data: [...], meta: {...} } }
+  const transactions = Array.isArray(transactionsData?.data?.data)
+    ? transactionsData.data.data
+    : Array.isArray(transactionsData?.data)
+      ? transactionsData.data
+      : Array.isArray(transactionsData)
+        ? transactionsData
+        : []
+  const transactionsMeta = transactionsData?.data?.meta || transactionsData?.meta
+
+  // #region agent log
+  useEffect(() => {
+    if (typeof window !== 'undefined') {
+      fetch('http://127.0.0.1:7242/ingest/56a9e1c9-01c1-40be-a4cd-798dd9e71b5f', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          location: 'page.tsx:75',
+          message: 'Transactions data in component',
+          data: {
+            transactionsData,
+            transactionsDataType: typeof transactionsData,
+            transactionsHasData: !!transactionsData?.data,
+            transactionsDataIsArray: Array.isArray(transactionsData?.data),
+            transactionsLength: transactions.length,
+            transactionsIsArray: Array.isArray(transactions),
+            transactionsMeta,
+            isLoading: transactionsLoading,
+            error: transactionsData ? null : 'No data',
+          },
+          timestamp: Date.now(),
+          sessionId: 'debug-session',
+          runId: 'transactions-debug',
+          hypothesisId: 'D',
+        }),
+      }).catch(() => { });
+    }
+  }, [transactionsData, transactionsLoading, transactions.length])
+  // #endregion
 
   const handleRefresh = async () => {
     setIsRefreshing(true)
@@ -106,9 +144,13 @@ export default function StockTransactionsPage() {
     )
   }
 
-  // Calculate summary stats
-  const totalIn = transactions.filter((t: any) => t.transactionType === 'IN' || t.transactionType === 'TRANSFER_IN').reduce((sum: number, t: any) => sum + t.quantity, 0)
-  const totalOut = transactions.filter((t: any) => t.transactionType === 'OUT' || t.transactionType === 'TRANSFER_OUT').reduce((sum: number, t: any) => sum + t.quantity, 0)
+  // Calculate summary stats - ensure transactions is an array
+  const totalIn = Array.isArray(transactions)
+    ? transactions.filter((t: any) => t.transactionType === 'IN' || t.transactionType === 'TRANSFER_IN').reduce((sum: number, t: any) => sum + (t.quantity || 0), 0)
+    : 0
+  const totalOut = Array.isArray(transactions)
+    ? transactions.filter((t: any) => t.transactionType === 'OUT' || t.transactionType === 'TRANSFER_OUT').reduce((sum: number, t: any) => sum + (t.quantity || 0), 0)
+    : 0
   const netMovement = totalIn - totalOut
 
   if (warehousesLoading || transactionsLoading) {
@@ -288,7 +330,7 @@ export default function StockTransactionsPage() {
                 </div>
               </CardHeader>
               <CardContent>
-                {transactions.length > 0 ? (
+                {Array.isArray(transactions) && transactions.length > 0 ? (
                   <>
                     <div className="overflow-x-auto">
                       <Table>
@@ -346,11 +388,10 @@ export default function StockTransactionsPage() {
                                   <span className="text-gray-400">No Batch</span>
                                 )}
                               </TableCell>
-                              <TableCell className={`text-right font-semibold ${
-                                transaction.transactionType === 'IN' || transaction.transactionType === 'TRANSFER_IN' 
-                                  ? 'text-green-600' 
+                              <TableCell className={`text-right font-semibold ${transaction.transactionType === 'IN' || transaction.transactionType === 'TRANSFER_IN'
+                                  ? 'text-green-600'
                                   : 'text-red-600'
-                              }`}>
+                                }`}>
                                 {transaction.transactionType === 'IN' || transaction.transactionType === 'TRANSFER_IN' ? '+' : '-'}
                                 {transaction.quantity.toLocaleString()}
                               </TableCell>
@@ -364,7 +405,7 @@ export default function StockTransactionsPage() {
                                 )}
                               </TableCell>
                               <TableCell className="text-gray-600">
-                                {transaction.createdBy?.name || 'System'}
+                                {transaction.createdBy?.name || transaction.user?.name || 'System'}
                               </TableCell>
                               <TableCell>
                                 <Button
@@ -395,7 +436,7 @@ export default function StockTransactionsPage() {
                         </TableBody>
                       </Table>
                     </div>
-                    
+
                     {/* Pagination */}
                     {transactionsMeta && transactionsMeta.totalPages > 1 && (
                       <div className="flex items-center justify-between mt-4 pt-4 border-t border-gray-200">

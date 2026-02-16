@@ -1,707 +1,333 @@
 'use client'
 
-import { useState, useEffect } from 'react'
-import { useMutation, useQueryClient, useQuery } from '@tanstack/react-query'
+import { useState } from 'react'
 import { useRouter } from 'next/navigation'
+import { useForm } from 'react-hook-form'
+import { toast } from 'react-hot-toast'
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card'
 import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
 import { Label } from '@/components/ui/label'
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select'
-import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from '@/components/ui/dialog'
-import { Alert, AlertDescription } from '@/components/ui/alert'
-import { Toast } from '@/components/ui/toast'
-import { apiClient } from '@/lib/api-client'
-import { ArrowLeft, Save } from 'lucide-react'
-import { useForm } from 'react-hook-form'
-import { useSession } from 'next-auth/react'
+import { Textarea } from '@/components/ui/textarea'
+import { useCreateProduct } from '@/hooks/useProducts'
+import { useCategories, useUOMs } from '@/hooks/useMasterData'
+import { ArrowLeft, Loader2, Save, Package } from 'lucide-react'
+
+// Temp dummy suppliers until Supplier module is fully integrated
+const dummySuppliers = [
+  { id: 'sup-1', name: 'MetalCorp Inc.' },
+  { id: 'sup-2', name: 'ElectroParts Ltd.' },
+  { id: 'sup-3', name: 'Polymer Solutions' },
+]
 
 interface ProductFormData {
+  code: string
   name: string
-  sku: string
-  categoryId?: string
-  companyId?: string
-  uomId: string
+  description?: string
+  categoryId: string
+  uom: string
+  unitCost: number
+  unitPrice: number
   reorderLevel: number
-  description?: string
-  barcode?: string
   supplierId?: string
-  supplierName?: string
-  costPrice?: number
-  sellingPrice?: number
-  minStock: number
-  maxStock?: number
-  isActive: boolean
-  images?: string[]
-}
-
-interface Supplier {
-  id: string
-  name: string
-  contactPerson?: string
-  email?: string
-  phone?: string
-  address?: string
-  isActive: boolean
-  createdAt: string
-  updatedAt: string
-}
-
-interface Category {
-  id: string
-  name: string
-  description?: string
-  imageUrl?: string
-  isActive: boolean
-  createdAt: string
-  updatedAt: string
-}
-
-interface Company {
-  id: string
-  name: string
-  code?: string
-}
-
-interface UOM {
-  id: string
-  name: string
-  symbol: string
-  description?: string
-  isActive: boolean
-  createdAt: string
-  updatedAt: string
-  productCount?: number
 }
 
 export default function AddProductPage() {
-  const [autoGenerateSku, setAutoGenerateSku] = useState(true)
-  const [newCategory, setNewCategory] = useState('')
-  const [isCategoryOpen, setIsCategoryOpen] = useState(false)
-  const [toast, setToast] = useState({
-    message: '',
-    type: 'success' as 'success' | 'error' | 'info',
-    isVisible: false
-  })
-  
-  const queryClient = useQueryClient()
   const router = useRouter()
-  const { data: session, status } = useSession()
+  const createMutation = useCreateProduct()
+  const { data: categories } = useCategories()
+  const { data: uoms } = useUOMs()
 
-  // Fetch categories
-  const { data: categoriesResponse } = useQuery<Category[] | {data: Category[], meta: any}>({
-    queryKey: ['categories'],
-    queryFn: async () => {
-      try {
-        const response = await apiClient.get('/categories')
-        return response.data
-      } catch (error) {
-        console.error('Error fetching categories:', error)
-        throw error
-      }
-    },
-  })
-  const categories: Category[] = Array.isArray(categoriesResponse) 
-    ? categoriesResponse 
-    : categoriesResponse?.data || []
-
-  // Fetch UOMs
-  const { data: uomsResponse } = useQuery<UOM[] | {data: UOM[], meta: any}>({
-    queryKey: ['uoms'],
-    queryFn: async () => {
-      try {
-        const response = await apiClient.get('/uoms')
-        return response.data
-      } catch (error) {
-        console.error('Error fetching UOMs:', error)
-        return []
-      }
-    },
-  })
-  const uoms: UOM[] = Array.isArray(uomsResponse) 
-    ? uomsResponse 
-    : uomsResponse?.data || []
-
-  // Fetch suppliers
-  const { data: suppliersResponse } = useQuery<Supplier[] | {data: Supplier[], meta: any}>({
-    queryKey: ['suppliers'],
-    queryFn: async () => {
-      try {
-        const response = await apiClient.get('/suppliers')
-        return response.data
-      } catch (error) {
-        console.error('Error fetching suppliers:', error)
-        throw error
-      }
-    },
-  })
-  const suppliers: Supplier[] = Array.isArray(suppliersResponse) 
-    ? suppliersResponse 
-    : suppliersResponse?.data || []
-
-  // Fetch companies
-  const { data: companiesResponse } = useQuery<{data: Company[]}>({
-    queryKey: ['companies'],
-    queryFn: async () => {
-      const res = await apiClient.get('/companies?limit=100')
-      return res.data
-    }
-  })
-  const companies: Company[] = companiesResponse?.data || []
-
-  // Create product mutation
-  const createMutation = useMutation({
-    mutationFn: async (data: ProductFormData) => {
-      console.log('➕ Creating product:', data)
-      console.log('🔍 UOM ID being sent:', data.uomId)
-      try {
-        const response = await apiClient.post('/products', data)
-        console.log('✅ Product created successfully:', response.data)
-        return response.data
-      } catch (error) {
-        console.error('❌ Error creating product:', error)
-        
-        // Type guard to safely access error properties
-        if (error && typeof error === 'object' && 'response' in error) {
-          const axiosError = error as any
-          console.error('❌ Error details:', axiosError.response?.data)
-        } else {
-          console.error('❌ Error details:', error)
-        }
-        
-        throw error
-      }
-    },
-    onSuccess: () => {
-      console.log('🔄 Invalidating queries after product creation')
-      queryClient.invalidateQueries({ queryKey: ['products'] })
-      queryClient.invalidateQueries({ queryKey: ['product-categories'] })
-      setToast({
-        message: '✅ Product created successfully!',
-        type: 'success',
-        isVisible: true
-      })
-      setTimeout(() => {
-        router.push('/dashboard/products')
-      }, 1500) // Wait for toast to show before redirecting
-    },
-    onError: (error: any) => {
-      console.error('❌ Error creating product:', error)
-      const errorMessage = error.response?.data?.message || error.message || 'Unknown error occurred'
-      setToast({
-        message: `❌ Error creating product: ${errorMessage}`,
-        type: 'error',
-        isVisible: true
-      })
-    }
-  })
-
-  // Add new category mutation
-  const addCategoryMutation = useMutation({
-    mutationFn: async (categoryName: string) => {
-      console.log('➕ Adding new category:', categoryName)
-      try {
-        const response = await apiClient.post('/categories', {
-          name: categoryName
-        })
-        console.log('✅ Category created successfully:', response.data)
-        return response.data
-      } catch (error) {
-        console.error('❌ Error adding category:', error)
-        throw error
-      }
-    },
-    onSuccess: () => {
-      console.log('🔄 Invalidating queries after category addition')
-      queryClient.invalidateQueries({ queryKey: ['categories'] })
-      setNewCategory('')
-      setIsCategoryOpen(false)
-      setToast({
-        message: '✅ Category created successfully!',
-        type: 'success',
-        isVisible: true
-      })
-    },
-    onError: (error: any) => {
-      setToast({
-        message: `❌ Error creating category: ${error.response?.data?.message || error.message || 'Unknown error'}`,
-        type: 'error',
-        isVisible: true
-      })
-    }
-  })
-
-  // Form handling
-  const { register, handleSubmit, reset, setValue, watch, formState: { errors } } = useForm<ProductFormData>({
+  const {
+    register,
+    handleSubmit,
+    setValue,
+    watch,
+    formState: { errors },
+  } = useForm<ProductFormData>({
     defaultValues: {
+      code: '',
       name: '',
-      sku: '',
-      categoryId: undefined,
-      companyId: undefined,
-      uomId: 'uom-pcs',
-      reorderLevel: 0,
-      description: undefined,
-      barcode: undefined,
-      supplierId: undefined,
-      supplierName: undefined,
-      costPrice: undefined,
-      sellingPrice: undefined,
-      minStock: 0,
-      maxStock: undefined,
-      isActive: true,
-      images: undefined,
-    }
+      description: '',
+      categoryId: '',
+      uom: '', // Will be set to UOM ID when selected
+      unitCost: 0,
+      unitPrice: 0,
+      reorderLevel: 10,
+      supplierId: 'none',
+    },
   })
 
-  // Generate unique SKU
-  const generateSKU = (productName: string) => {
-    const timestamp = Date.now().toString().slice(-6)
-    const namePrefix = productName
-      .toUpperCase()
-      .replace(/[^A-Z0-9]/g, '')
-      .slice(0, 3)
-    return `${namePrefix}-${timestamp}`
-  }
-
-  const onSubmit = (data: ProductFormData) => {
-    // Clean up the data before sending - convert empty strings to null/undefined for optional fields
-    const cleanedData = {
-      ...data,
-      supplierId: data.supplierId || undefined,
-      supplierName: data.supplierName || undefined,
-      categoryId: data.categoryId || undefined,
-      description: data.description || undefined,
-      barcode: data.barcode || undefined,
-      costPrice: data.costPrice || undefined,
-      sellingPrice: data.sellingPrice || undefined,
-      maxStock: data.maxStock || undefined,
-      images: data.images || undefined,
-    }
-    
-    console.log('🧹 Cleaned form data:', cleanedData)
-    
-    // Show loading toast
-    setToast({
-      message: '⏳ Creating product...',
-      type: 'info',
-      isVisible: true
-    })
-    
-    createMutation.mutate(cleanedData)
-  }
-
-  const handleAddCategory = () => {
-    if (newCategory.trim()) {
-      addCategoryMutation.mutate(newCategory.trim())
-    }
-  }
-
-  // Auto-generate SKU when product name changes
-  useEffect(() => {
-    const subscription = watch((value, { name }) => {
-      if (name === 'name' && autoGenerateSku && value.name) {
-        const generatedSku = generateSKU(value.name)
-        setValue('sku', generatedSku)
-        console.log('🔄 Auto-generated SKU:', generatedSku)
+  const onSubmit = async (data: ProductFormData) => {
+    try {
+      // Find UOM by name or ID to get the actual UOM ID
+      const selectedUOM = (uoms as any[])?.find((u: any) => u.id === data.uom || u.name === data.uom)
+      if (!selectedUOM) {
+        toast.error('Please select a valid Unit of Measure')
+        return
       }
-    })
-    return () => subscription.unsubscribe()
-  }, [watch, setValue, autoGenerateSku])
 
-  // Show loading while checking authentication
-  if (status === 'loading') {
-    return (
-      <div className="flex items-center justify-center h-64">
-        <div className="animate-spin rounded-full h-32 w-32 border-b-2 border-primary"></div>
-      </div>
-    )
-  }
+      // Map frontend form data to backend DTO format
+      const backendPayload = {
+        sku: data.code, // Frontend uses 'code', backend expects 'sku'
+        name: data.name,
+        categoryId: data.categoryId || undefined,
+        uomId: selectedUOM.id, // Backend expects UOM ID, not name
+        description: data.description || undefined,
+        costPrice: data.unitCost || 0, // Frontend uses 'unitCost', backend expects 'costPrice'
+        sellingPrice: data.unitPrice || 0, // Frontend uses 'unitPrice', backend expects 'sellingPrice'
+        reorderLevel: data.reorderLevel || 0,
+        minStock: 0, // Default min stock
+        supplierId: data.supplierId === 'none' ? undefined : data.supplierId,
+        supplierName: dummySuppliers.find(s => s.id === data.supplierId)?.name || undefined,
+        isActive: true,
+      }
 
-  // Redirect to login if not authenticated
-  if (status === 'unauthenticated') {
-    if (typeof window !== 'undefined') {
-      window.location.href = '/auth/login'
+      await createMutation.mutateAsync(backendPayload)
+      // Small delay to ensure toast and cache updates are visible
+      await new Promise(resolve => setTimeout(resolve, 500))
+      router.push('/dashboard/products')
+    } catch (error: any) {
+      console.error('Error creating product:', error)
+      // Error handling is managed by the hook
     }
-    return null
   }
+
+  const isLoading = createMutation.isPending
 
   return (
-    <div className="container mx-auto py-6">
-      {/* Header */}
-      <div className="mb-8">
-        <div className="flex items-center gap-4 mb-4">
-          <Button
-            variant="outline"
-            onClick={() => router.back()}
-            className="flex items-center gap-2"
-          >
-            <ArrowLeft className="h-4 w-4" />
-            Back
-          </Button>
-          <div>
-            <h1 className="text-3xl font-bold text-white">Add New Product</h1>
-            <p className="mt-1 text-lg text-gray-300">
-              Create a new product in your inventory
-            </p>
-          </div>
+    <div className="flex-1 space-y-4 p-4 md:p-8 pt-6">
+      <div className="flex items-center gap-4">
+        <Button
+          variant="ghost"
+          onClick={() => router.push('/dashboard/products')}
+          className="text-gray-600 hover:text-gray-900 hover:bg-gray-100"
+        >
+          <ArrowLeft className="mr-2 h-4 w-4" />
+          Back
+        </Button>
+        <div>
+          <h1 className="text-3xl font-bold text-gray-900 flex items-center gap-3">
+            <Package className="h-8 w-8 text-green-600" />
+            Add Product
+          </h1>
+          <p className="text-gray-600 mt-1">Create a new item in the master catalog</p>
         </div>
       </div>
 
-      {/* Form */}
-      <div className="max-w-4xl">
-        <Card>
-          <CardHeader>
-            <CardTitle>Product Information</CardTitle>
-            <CardDescription>
-              Fill in the details to create a new product
-            </CardDescription>
-          </CardHeader>
-          <CardContent>
-            <form onSubmit={handleSubmit(onSubmit)} className="space-y-6">
-              {/* Basic Information */}
-              <div className="grid grid-cols-1 md:grid-cols-2 gap-6">
+      <form onSubmit={handleSubmit(onSubmit)} className="space-y-6">
+        <div className="grid grid-cols-1 lg:grid-cols-2 gap-6">
+          {/* Left Column: Basic Info */}
+          <div className="space-y-6">
+            <Card className="bg-white border-gray-200 shadow-sm">
+              <CardHeader>
+                <CardTitle className="text-gray-900">Basic Information</CardTitle>
+                <CardDescription>Identification details</CardDescription>
+              </CardHeader>
+              <CardContent className="space-y-4">
                 <div>
-                  <Label htmlFor="name">Product Name *</Label>
+                  <Label htmlFor="code" className="text-gray-700 font-medium">
+                    Product Code <span className="text-red-500">*</span>
+                  </Label>
+                  <Input
+                    id="code"
+                    {...register('code', { required: 'Product Code is required' })}
+                    placeholder="e.g. P-1001"
+                    className="mt-1.5 h-11 border-gray-300 focus:ring-2 focus:ring-green-500 focus:border-green-500"
+                  />
+                  {errors.code && (
+                    <p className="text-sm text-red-600 mt-1">{errors.code.message}</p>
+                  )}
+                </div>
+
+                <div>
+                  <Label htmlFor="name" className="text-gray-700 font-medium">
+                    Product Name <span className="text-red-500">*</span>
+                  </Label>
                   <Input
                     id="name"
-                    {...register('name', { required: 'Product name is required' })}
-                    placeholder="Enter product name"
+                    {...register('name', { required: 'Product Name is required' })}
+                    placeholder="e.g. Steel Component A"
+                    className="mt-1.5 h-11 border-gray-300 focus:ring-2 focus:ring-green-500 focus:border-green-500"
                   />
                   {errors.name && (
-                    <p className="text-sm text-red-500 mt-1">{errors.name.message}</p>
+                    <p className="text-sm text-red-600 mt-1">{errors.name.message}</p>
                   )}
                 </div>
 
                 <div>
-                  <div className="flex items-center justify-between mb-2">
-                    <Label htmlFor="sku">SKU *</Label>
-                    <div className="flex items-center space-x-2">
-                      <input
-                        type="checkbox"
-                        id="auto-sku"
-                        checked={autoGenerateSku}
-                        onChange={(e) => setAutoGenerateSku(e.target.checked)}
-                        className="rounded"
-                      />
-                      <Label htmlFor="auto-sku" className="text-sm">Auto-generate</Label>
-                    </div>
-                  </div>
-                  <div className="flex gap-2">
-                    <Input
-                      id="sku"
-                      {...register('sku', { required: 'SKU is required' })}
-                      placeholder={autoGenerateSku ? "Will be auto-generated" : "Enter SKU"}
-                      disabled={autoGenerateSku}
-                      className="flex-1"
-                    />
-                    {autoGenerateSku && (
-                      <Button
-                        type="button"
-                        variant="outline"
-                        size="sm"
-                        onClick={() => {
-                          const productName = watch('name') || 'PROD'
-                          const generatedSku = generateSKU(productName)
-                          setValue('sku', generatedSku)
-                          console.log('🔄 Generated SKU:', generatedSku)
-                        }}
-                      >
-                        Generate
-                      </Button>
-                    )}
-                  </div>
-                  {errors.sku && (
-                    <p className="text-sm text-red-500 mt-1">{errors.sku.message}</p>
-                  )}
-                </div>
-              </div>
-
-              {/* Category */}
-              <div>
-                <Label htmlFor="category">Category</Label>
-                <div className="flex gap-2">
-                  <Select onValueChange={(value) => setValue('categoryId', value === 'no-category' ? '' : value)}>
-                    <SelectTrigger className="flex-1">
-                      <SelectValue placeholder="Select or enter category" />
-                    </SelectTrigger>
-                    <SelectContent>
-                      <SelectItem value="no-category">No Category</SelectItem>
-                      {categories?.map((category: Category) => (
-                        <SelectItem key={category.id} value={category.id}>
-                          {category.name}
-                        </SelectItem>
-                      ))}
-                    </SelectContent>
-                  </Select>
-                  <Button
-                    type="button"
-                    variant="outline"
-                    onClick={() => setIsCategoryOpen(true)}
+                  <Label htmlFor="category" className="text-gray-700 font-medium">
+                    Category <span className="text-red-500">*</span>
+                  </Label>
+                  <Select
+                    value={watch('categoryId')}
+                    onValueChange={(value) => setValue('categoryId', value, { shouldValidate: true })}
                   >
-                    Add New
-                  </Button>
-                </div>
-                <div className="mt-2 flex gap-2">
-                  <Input
-                    id="new-category"
-                    value={newCategory}
-                    onChange={(e) => setNewCategory(e.target.value)}
-                    placeholder="Or enter new category"
-                    className="text-sm flex-1"
+                    <SelectTrigger className="mt-1.5 h-11 border-gray-300 focus:ring-2 focus:ring-green-500 focus:border-green-500">
+                      <SelectValue placeholder="Select category" />
+                    </SelectTrigger>
+                    <SelectContent>
+                      {categories?.map((cat: any) => (
+                        <SelectItem key={cat.id} value={cat.id}>
+                          {cat.name} ({cat.code})
+                        </SelectItem>
+                      ))}
+                    </SelectContent>
+                  </Select>
+                  <input
+                    type="hidden"
+                    {...register('categoryId', { required: 'Category is required' })}
                   />
-                  {newCategory.trim() && (
-                    <Button
-                      type="button"
-                      variant="outline"
-                      size="sm"
-                      onClick={handleAddCategory}
-                      disabled={addCategoryMutation.isPending}
-                    >
-                      {addCategoryMutation.isPending ? 'Adding...' : 'Add'}
-                    </Button>
+                  {errors.categoryId && (
+                    <p className="text-sm text-red-600 mt-1">{errors.categoryId.message}</p>
                   )}
                 </div>
-              </div>
-
-              {/* Company */}
-              <div>
-                <Label htmlFor="company">Company</Label>
-                <Select onValueChange={(value) => setValue('companyId', value === 'no-company' ? '' : value)}>
-                  <SelectTrigger>
-                    <SelectValue placeholder="Select company (optional)" />
-                  </SelectTrigger>
-                  <SelectContent>
-                    <SelectItem value="no-company">No Company</SelectItem>
-                    {companies?.map((company: Company) => (
-                      <SelectItem key={company.id} value={company.id}>
-                        {company.name}
-                      </SelectItem>
-                    ))}
-                  </SelectContent>
-                </Select>
-              </div>
-
-              {/* Description */}
-              <div>
-                <Label htmlFor="description">Description</Label>
-                <textarea
-                  id="description"
-                  {...register('description')}
-                  placeholder="Enter product description"
-                  className="w-full px-3 py-2 border border-gray-300 rounded-md focus:outline-none focus:ring-2 focus:ring-blue-500 bg-white dark:bg-gray-800 text-gray-900 dark:text-white placeholder-gray-400 dark:placeholder-gray-500"
-                  rows={3}
-                />
-              </div>
-
-              {/* Barcode and Supplier */}
-              <div className="grid grid-cols-1 md:grid-cols-2 gap-6">
-                <div>
-                  <Label htmlFor="barcode">Barcode</Label>
-                  <Input
-                    id="barcode"
-                    {...register('barcode')}
-                    placeholder="Enter barcode (optional)"
-                  />
-                  <p className="text-sm text-gray-300 mt-1">
-                    Leave empty if no barcode available. Each barcode must be unique.
-                  </p>
-                </div>
 
                 <div>
-                  <Label htmlFor="supplier">Supplier</Label>
-                  <Select onValueChange={(value) => {
-                    if (value === 'no-supplier') {
-                      setValue('supplierId', undefined)
-                      setValue('supplierName', undefined)
-                    } else {
-                      const supplier = suppliers?.find((s: Supplier) => s.id === value)
-                      setValue('supplierId', value)
-                      setValue('supplierName', supplier?.name || '')
-                    }
-                  }}>
-                    <SelectTrigger>
-                      <SelectValue placeholder="Select supplier (optional)" />
-                    </SelectTrigger>
-                    <SelectContent>
-                      <SelectItem value="no-supplier">No Supplier</SelectItem>
-                      {suppliers?.map((supplier: Supplier) => (
-                        <SelectItem key={supplier.id} value={supplier.id}>
-                          {supplier.name}
-                        </SelectItem>
-                      ))}
-                    </SelectContent>
-                  </Select>
-                </div>
-              </div>
-
-              {/* Pricing */}
-              <div className="grid grid-cols-1 md:grid-cols-2 gap-6">
-                <div>
-                  <Label htmlFor="costPrice">Cost Price</Label>
-                  <Input
-                    id="costPrice"
-                    type="number"
-                    min="0"
-                    step="0.01"
-                    {...register('costPrice', { valueAsNumber: true })}
-                    placeholder="0.00"
+                  <Label htmlFor="description" className="text-gray-700 font-medium">
+                    Description
+                  </Label>
+                  <Textarea
+                    id="description"
+                    {...register('description')}
+                    placeholder="Product specifications..."
+                    rows={4}
+                    className="mt-1.5 border-gray-300 focus:ring-2 focus:ring-green-500 focus:border-green-500"
                   />
                 </div>
-                <div>
-                  <Label htmlFor="sellingPrice">Selling Price</Label>
-                  <Input
-                    id="sellingPrice"
-                    type="number"
-                    min="0"
-                    step="0.01"
-                    {...register('sellingPrice', { valueAsNumber: true })}
-                    placeholder="0.00"
-                  />
-                </div>
-              </div>
-
-              {/* Stock Levels */}
-              <div className="grid grid-cols-1 md:grid-cols-3 gap-6">
-                <div>
-                  <Label htmlFor="uomId">Unit of Measure *</Label>
-                  <Select 
-                    value={watch('uomId')} 
-                    onValueChange={(value) => setValue('uomId', value)}
-                  >
-                    <SelectTrigger>
-                      <SelectValue placeholder="Select UOM" />
-                    </SelectTrigger>
-                    <SelectContent>
-                      {uoms?.map((uom: UOM) => (
-                        <SelectItem key={uom.id} value={uom.id}>
-                          {uom.name} ({uom.symbol})
-                        </SelectItem>
-                      ))}
-                    </SelectContent>
-                  </Select>
-                  <input type="hidden" {...register('uomId')} />
-                </div>
-
-                <div>
-                  <Label htmlFor="reorderLevel">Reorder Level</Label>
-                  <Input
-                    id="reorderLevel"
-                    type="number"
-                    min="0"
-                    {...register('reorderLevel', { valueAsNumber: true })}
-                    placeholder="Enter reorder level"
-                  />
-                </div>
-
-                <div>
-                  <Label htmlFor="minStock">Min Stock</Label>
-                  <Input
-                    id="minStock"
-                    type="number"
-                    min="0"
-                    {...register('minStock', { valueAsNumber: true })}
-                    placeholder="0"
-                  />
-                </div>
-              </div>
-
-              <div>
-                <Label htmlFor="maxStock">Max Stock</Label>
-                <Input
-                  id="maxStock"
-                  type="number"
-                  min="0"
-                  {...register('maxStock', { valueAsNumber: true })}
-                  placeholder="Optional"
-                />
-              </div>
-
-
-              {/* Status */}
-              <div className="flex items-center space-x-2">
-                <input
-                  type="checkbox"
-                  id="isActive"
-                  {...register('isActive')}
-                  className="rounded"
-                />
-                <Label htmlFor="isActive">Active</Label>
-              </div>
-
-              {/* Error Messages */}
-              {addCategoryMutation.error && (
-                <Alert>
-                  <AlertDescription>
-                    Error adding category: {addCategoryMutation.error.message}
-                  </AlertDescription>
-                </Alert>
-              )}
-
-              {/* Form Actions */}
-              <div className="flex gap-4 pt-6">
-                <Button
-                  type="button"
-                  variant="outline"
-                  onClick={() => router.back()}
-                  className="flex-1"
-                >
-                  Cancel
-                </Button>
-                <Button
-                  type="submit"
-                  disabled={createMutation.isPending}
-                  className="flex-1"
-                >
-                  <Save className="h-4 w-4 mr-2" />
-                  {createMutation.isPending ? 'Creating...' : 'Create Product'}
-                </Button>
-              </div>
-            </form>
-          </CardContent>
-        </Card>
-      </div>
-
-      {/* Add Category Dialog */}
-      <Dialog open={isCategoryOpen} onOpenChange={setIsCategoryOpen}>
-        <DialogContent>
-          <DialogHeader>
-            <DialogTitle>Add New Category</DialogTitle>
-            <DialogDescription>
-              Create a new product category.
-            </DialogDescription>
-          </DialogHeader>
-          <div className="space-y-4">
-            <div>
-              <Label htmlFor="category-name">Category Name</Label>
-              <Input
-                id="category-name"
-                value={newCategory}
-                onChange={(e) => setNewCategory(e.target.value)}
-                placeholder="Enter category name"
-              />
-            </div>
+              </CardContent>
+            </Card>
           </div>
-          <DialogFooter>
-            <Button type="button" variant="outline" onClick={() => setIsCategoryOpen(false)}>
-              Cancel
-            </Button>
-            <Button 
-              onClick={handleAddCategory} 
-              disabled={addCategoryMutation.isPending || !newCategory.trim()}
-            >
-              {addCategoryMutation.isPending ? 'Adding...' : 'Add Category'}
-            </Button>
-          </DialogFooter>
-        </DialogContent>
-      </Dialog>
 
-      {/* Toast Notification */}
-      <Toast
-        message={toast.message}
-        type={toast.type}
-        isVisible={toast.isVisible}
-        onClose={() => setToast(prev => ({ ...prev, isVisible: false }))}
-      />
+          {/* Right Column: Details */}
+          <div className="space-y-6">
+            <Card className="bg-white border-gray-200 shadow-sm">
+              <CardHeader>
+                <CardTitle className="text-gray-900">Commercial & Inventory</CardTitle>
+                <CardDescription>Pricing and stock settings</CardDescription>
+              </CardHeader>
+              <CardContent className="space-y-4">
+                <div className="grid grid-cols-2 gap-4">
+                  <div>
+                    <Label htmlFor="uom" className="text-gray-700 font-medium">
+                      Unit of Measure <span className="text-red-500">*</span>
+                    </Label>
+                    <Select
+                      value={watch('uom')}
+                      onValueChange={(value) => setValue('uom', value)}
+                    >
+                      <SelectTrigger className="mt-1.5 h-11 border-gray-300">
+                        <SelectValue placeholder="Select UOM" />
+                      </SelectTrigger>
+                      <SelectContent>
+                        {(uoms as any[])?.filter((u: any, index: number, self: any[]) =>
+                          // Remove duplicates based on name+code combination
+                          index === self.findIndex((u2: any) => u2.name === u.name && u2.code === u.code)
+                        ).map((u: any, index: number) => (
+                          <SelectItem key={`uom-${u.id || `${u.code}-${u.name}`}-${index}`} value={u.id}>
+                            {u.name} ({u.code})
+                          </SelectItem>
+                        ))}
+                      </SelectContent>
+                    </Select>
+                  </div>
+
+                  <div>
+                    <Label htmlFor="reorderLevel" className="text-gray-700 font-medium">
+                      Reorder Level
+                    </Label>
+                    <Input
+                      id="reorderLevel"
+                      type="number"
+                      {...register('reorderLevel', { valueAsNumber: true })}
+                      className="mt-1.5 h-11 border-gray-300"
+                    />
+                  </div>
+                </div>
+
+                <div className="grid grid-cols-2 gap-4">
+                  <div>
+                    <Label htmlFor="unitCost" className="text-gray-700 font-medium">
+                      Cost Price ($)
+                    </Label>
+                    <Input
+                      id="unitCost"
+                      type="number"
+                      step="0.01"
+                      {...register('unitCost', { valueAsNumber: true, min: 0 })}
+                      className="mt-1.5 h-11 border-gray-300"
+                    />
+                  </div>
+                  <div>
+                    <Label htmlFor="unitPrice" className="text-gray-700 font-medium">
+                      Selling Price ($)
+                    </Label>
+                    <Input
+                      id="unitPrice"
+                      type="number"
+                      step="0.01"
+                      {...register('unitPrice', { valueAsNumber: true, min: 0 })}
+                      className="mt-1.5 h-11 border-gray-300"
+                    />
+                  </div>
+                </div>
+
+                <div>
+                  <Label htmlFor="supplierId" className="text-gray-700 font-medium">
+                    Preferred Supplier
+                  </Label>
+                  <Select
+                    value={watch('supplierId') || 'none'}
+                    onValueChange={(value) => setValue('supplierId', value === 'none' ? undefined : value)}
+                  >
+                    <SelectTrigger className="mt-1.5 h-11 border-gray-300">
+                      <SelectValue placeholder="No supplier selected" />
+                    </SelectTrigger>
+                    <SelectContent>
+                      <SelectItem value="none">No supplier selected</SelectItem>
+                      {dummySuppliers.map((s) => (
+                        <SelectItem key={s.id} value={s.id}>
+                          {s.name}
+                        </SelectItem>
+                      ))}
+                    </SelectContent>
+                  </Select>
+                </div>
+              </CardContent>
+            </Card>
+          </div>
+        </div>
+
+        <div className="flex items-center justify-end gap-4 pt-6 border-t border-gray-200 mt-6">
+          <Button
+            type="button"
+            variant="outline"
+            onClick={() => router.push('/dashboard/products')}
+            disabled={isLoading}
+            className="border-gray-300 text-gray-700 hover:bg-gray-50"
+          >
+            Cancel
+          </Button>
+          <Button
+            type="submit"
+            disabled={isLoading}
+            className="bg-green-600 hover:bg-green-700 text-white min-w-[120px]"
+          >
+            {isLoading ? (
+              <>
+                <Loader2 className="mr-2 h-4 w-4 animate-spin" />
+                Saving...
+              </>
+            ) : (
+              <>
+                <Save className="mr-2 h-4 w-4" />
+                Save Product
+              </>
+            )}
+          </Button>
+        </div>
+      </form>
     </div>
   )
 }

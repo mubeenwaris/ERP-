@@ -90,7 +90,7 @@ export const generateInvoicePDF = (
     const addDivider = () => {
       const [r, g, b] = hexToRgb(s.dividerColor || '#d1d5db');
       pdf.setDrawColor(r, g, b);
-      
+
       // Apply divider style
       if (s.dividerStyle === 'dashed') {
         // jsPDF doesn't support dashed lines directly, so we'll use a solid line
@@ -138,7 +138,11 @@ export const generateInvoicePDF = (
       addKeyValue('Invoice', `#${invoiceData.invoiceNumber}`, s.customerInfoFontSize);
       addKeyValue('Date', formatDate(invoiceData.date), s.customerInfoFontSize);
       addKeyValue('Location', invoiceData.location.name, s.customerInfoFontSize);
-      if (invoiceData.customer) {
+      if (invoiceData.broker) {
+        addKeyValue('Broker', invoiceData.broker.name, s.customerInfoFontSize);
+        addKeyValue('Code', invoiceData.broker.brokerCode, s.customerInfoFontSize);
+        if (invoiceData.broker.phone) addKeyValue('Phone', invoiceData.broker.phone, s.customerInfoFontSize);
+      } else if (invoiceData.customer) {
         addKeyValue('Buyer', invoiceData.customer.name, s.customerInfoFontSize);
         if (invoiceData.customer.phone) addKeyValue('Phone', invoiceData.customer.phone, s.customerInfoFontSize);
         if (invoiceData.customer.email) addKeyValue('Email', invoiceData.customer.email, s.customerInfoFontSize);

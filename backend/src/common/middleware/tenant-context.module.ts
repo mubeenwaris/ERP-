@@ -1,7 +1,7 @@
-import { Module } from '@nestjs/common';
-import { TenantContextMiddleware } from './tenant-context.middleware';
-import { MultiTenantPrismaModule } from '../../prisma/multi-tenant-prisma.module';
-import { AuthModule } from '../../auth/auth.module';
+import { Module } from "@nestjs/common";
+import { TenantContextMiddleware } from "./tenant-context.middleware";
+import { MultiTenantPrismaModule } from "../../prisma/multi-tenant-prisma.module";
+import { AuthModule } from "../../auth/auth.module";
 
 /**
  * Module for tenant context middleware
@@ -16,4 +16,3 @@ import { AuthModule } from '../../auth/auth.module';
   exports: [TenantContextMiddleware],
 })
 export class TenantContextModule {}
-

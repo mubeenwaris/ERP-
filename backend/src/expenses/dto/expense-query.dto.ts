@@ -1,7 +1,13 @@
-import { ApiProperty } from '@nestjs/swagger';
-import { IsOptional, IsString, IsEnum, IsDateString, IsUUID } from 'class-validator';
-import { PaginationDto } from '../../common/dto/pagination.dto';
-import { ExpenseStatus, PaymentMethod } from '@prisma/client';
+import { ApiProperty } from "@nestjs/swagger";
+import {
+  IsOptional,
+  IsString,
+  IsEnum,
+  IsDateString,
+  IsUUID,
+} from "class-validator";
+import { PaginationDto } from "../../common/dto/pagination.dto";
+import { ExpenseStatus, PaymentMethod } from "@prisma/client";
 
 export class ExpenseQueryDto extends PaginationDto {
   @ApiProperty({ required: false })
@@ -39,4 +45,3 @@ export class ExpenseQueryDto extends PaginationDto {
   @IsDateString()
   endDate?: string;
 }
-

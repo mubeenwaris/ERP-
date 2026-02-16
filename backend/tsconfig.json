@@ -21,6 +21,15 @@
         "esModuleInterop": true,
         "useDefineForClassFields": false
     },
-    "include": ["src/**/*.ts", "src/**/*.d.ts"],
-    "exclude": ["node_modules", "dist", "scripts", "prisma"]
+    "include": [
+        "src/**/*.ts",
+        "src/**/*.d.ts",
+        "test/**/*.ts"
+    ],
+    "exclude": [
+        "node_modules",
+        "dist",
+        "scripts",
+        "prisma"
+    ]
 }

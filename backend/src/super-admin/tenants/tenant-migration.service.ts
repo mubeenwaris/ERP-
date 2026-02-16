@@ -1,7 +1,7 @@
-import { Injectable, Logger } from '@nestjs/common';
-import { PrismaClient } from '@prisma/client';
-import { exec } from 'child_process';
-import { promisify } from 'util';
+import { Injectable, Logger } from "@nestjs/common";
+import { PrismaClient } from "@prisma/client";
+import { exec } from "child_process";
+import { promisify } from "util";
 
 const execAsync = promisify(exec);
 
@@ -18,14 +18,19 @@ export class TenantMigrationService {
    * @returns Promise<void>
    */
   async runMigrations(connectionString: string): Promise<void> {
-    this.logger.log('Starting migrations on tenant database...');
+    this.logger.log("Starting migrations on tenant database...");
 
     try {
       try {
-        await this.runPrismaCommand('npx prisma migrate deploy', connectionString);
+        await this.runPrismaCommand(
+          "npx prisma migrate deploy",
+          connectionString,
+        );
       } catch (error: any) {
         if (this.isFailedMigrationError(error)) {
-          this.logger.warn('Detected failed migration state. Attempting automated recovery...');
+          this.logger.warn(
+            "Detected failed migration state. Attempting automated recovery...",
+          );
           await this.handleFailedMigration(connectionString, error);
         } else {
           throw error;
@@ -35,43 +40,75 @@ export class TenantMigrationService {
       let schemaVerified = await this.verifyCoreSchema(connectionString);
 
       if (!schemaVerified) {
-        this.logger.warn('Migration verification failed. Some tables may be missing.');
-        this.logger.warn('Attempting to sync schema using db push as fallback...');
-        
+        this.logger.warn(
+          "Migration verification failed. Some tables may be missing.",
+        );
+        this.logger.warn(
+          "Attempting to sync schema using db push as fallback...",
+        );
+
         try {
           // Try db push as fallback to ensure all tables from schema are created
           // This is safe for new tenant creation (empty database)
-          await this.runPrismaCommand('npx prisma db push --accept-data-loss --skip-generate', connectionString);
-          this.logger.log('Schema synced using db push');
-          
+          await this.runPrismaCommand(
+            "npx prisma db push --accept-data-loss --skip-generate",
+            connectionString,
+          );
+          this.logger.log("Schema synced using db push");
+
           // Verify again
           schemaVerified = await this.verifyCoreSchema(connectionString);
-          
-          if (!schemaVerified) {
-            this.logger.warn('Schema verification still failed after db push. Attempting reset...');
-            await this.runPrismaCommand('npx prisma migrate reset --force --skip-seed', connectionString);
-            await this.runPrismaCommand('npx prisma migrate deploy', connectionString);
-            await this.runPrismaCommand('npx prisma db push --accept-data-loss --skip-generate', connectionString);
 
-            const verifiedAfterReset = await this.verifyCoreSchema(connectionString);
+          if (!schemaVerified) {
+            this.logger.warn(
+              "Schema verification still failed after db push. Attempting reset...",
+            );
+            await this.runPrismaCommand(
+              "npx prisma migrate reset --force --skip-seed",
+              connectionString,
+            );
+            await this.runPrismaCommand(
+              "npx prisma migrate deploy",
+              connectionString,
+            );
+            await this.runPrismaCommand(
+              "npx prisma db push --accept-data-loss --skip-generate",
+              connectionString,
+            );
+
+            const verifiedAfterReset =
+              await this.verifyCoreSchema(connectionString);
             if (!verifiedAfterReset) {
-              throw new Error('Schema verification failed after all attempts. Please ensure the database is empty and try again.');
+              throw new Error(
+                "Schema verification failed after all attempts. Please ensure the database is empty and try again.",
+              );
             }
           }
         } catch (pushError: any) {
-          this.logger.warn(`Db push failed: ${pushError.message}. Trying reset approach...`);
+          this.logger.warn(
+            `Db push failed: ${pushError.message}. Trying reset approach...`,
+          );
           // Fallback to reset approach
-          await this.runPrismaCommand('npx prisma migrate reset --force --skip-seed', connectionString);
-          await this.runPrismaCommand('npx prisma migrate deploy', connectionString);
+          await this.runPrismaCommand(
+            "npx prisma migrate reset --force --skip-seed",
+            connectionString,
+          );
+          await this.runPrismaCommand(
+            "npx prisma migrate deploy",
+            connectionString,
+          );
 
-          const verifiedAfterReset = await this.verifyCoreSchema(connectionString);
+          const verifiedAfterReset =
+            await this.verifyCoreSchema(connectionString);
           if (!verifiedAfterReset) {
-            throw new Error('Schema verification failed after automatic reset. Please ensure the database is empty and try again.');
+            throw new Error(
+              "Schema verification failed after automatic reset. Please ensure the database is empty and try again.",
+            );
           }
         }
       }
 
-      this.logger.log('✅ Migrations completed successfully');
+      this.logger.log("✅ Migrations completed successfully");
     } catch (error: any) {
       this.logger.error(`❌ Migration failed: ${error.message}`);
       if (error.stdout) {
@@ -102,7 +139,9 @@ export class TenantMigrationService {
       await this.ensureCoreTables(tempClient);
       return true;
     } catch (error) {
-      this.logger.debug('Migration check detected missing tables; migrations will run.');
+      this.logger.debug(
+        "Migration check detected missing tables; migrations will run.",
+      );
       return false;
     } finally {
       await tempClient.$disconnect().catch(() => undefined);
@@ -114,16 +153,19 @@ export class TenantMigrationService {
    */
   private getBackendDirectory(): string {
     const cwd = process.cwd();
-    if (cwd.endsWith('backend')) {
+    if (cwd.endsWith("backend")) {
       return cwd;
     }
-    if (cwd.includes('backend')) {
-      return cwd.split('backend')[0] + 'backend';
+    if (cwd.includes("backend")) {
+      return cwd.split("backend")[0] + "backend";
     }
     return cwd;
   }
 
-  private async runPrismaCommand(command: string, connectionString: string): Promise<void> {
+  private async runPrismaCommand(
+    command: string,
+    connectionString: string,
+  ): Promise<void> {
     const env = {
       ...process.env,
       DATABASE_URL: connectionString,
@@ -136,7 +178,7 @@ export class TenantMigrationService {
       cwd: backendDir,
     });
 
-    if (stderr && !stderr.includes('warn')) {
+    if (stderr && !stderr.includes("warn")) {
       this.logger.warn(`Prisma command warnings (${command}): ${stderr}`);
     }
 
@@ -158,7 +200,7 @@ export class TenantMigrationService {
       await this.ensureCoreTables(tempClient);
       return true;
     } catch (error) {
-      this.logger.warn('Core tenant tables are missing.');
+      this.logger.warn("Core tenant tables are missing.");
       return false;
     } finally {
       await tempClient.$disconnect().catch(() => undefined);
@@ -170,7 +212,7 @@ export class TenantMigrationService {
     await client.user.count();
     await client.uOM.count();
     await client.permission.count();
-    
+
     // Warehouse management tables (Phase 1)
     await client.warehouse.count();
     await client.warehouseZone.count();
@@ -180,23 +222,43 @@ export class TenantMigrationService {
   }
 
   private isFailedMigrationError(error: any): boolean {
-    return Boolean(error?.message?.includes('P3009'));
+    return Boolean(error?.message?.includes("P3009"));
   }
 
-  private async handleFailedMigration(connectionString: string, originalError: any): Promise<void> {
+  private async handleFailedMigration(
+    connectionString: string,
+    originalError: any,
+  ): Promise<void> {
     try {
-      const failedMigration = this.extractFailedMigrationName(originalError?.message);
+      const failedMigration = this.extractFailedMigrationName(
+        originalError?.message,
+      );
 
       if (failedMigration) {
-        this.logger.warn(`Marking migration ${failedMigration} as rolled back...`);
-        await this.runPrismaCommand(`npx prisma migrate resolve --rolled-back ${failedMigration}`, connectionString);
+        this.logger.warn(
+          `Marking migration ${failedMigration} as rolled back...`,
+        );
+        await this.runPrismaCommand(
+          `npx prisma migrate resolve --rolled-back ${failedMigration}`,
+          connectionString,
+        );
       }
 
-      this.logger.warn('Resetting tenant database and reapplying migrations...');
-      await this.runPrismaCommand('npx prisma migrate reset --force --skip-seed', connectionString);
-      await this.runPrismaCommand('npx prisma migrate deploy', connectionString);
+      this.logger.warn(
+        "Resetting tenant database and reapplying migrations...",
+      );
+      await this.runPrismaCommand(
+        "npx prisma migrate reset --force --skip-seed",
+        connectionString,
+      );
+      await this.runPrismaCommand(
+        "npx prisma migrate deploy",
+        connectionString,
+      );
     } catch (recoveryError: any) {
-      throw new Error(`Failed to recover from migration error: ${recoveryError.message}`);
+      throw new Error(
+        `Failed to recover from migration error: ${recoveryError.message}`,
+      );
     }
   }
 
@@ -215,58 +277,81 @@ export class TenantMigrationService {
    * @param connectionString - Database connection string
    * @returns Promise<{ success: boolean; message: string; migrationsApplied?: number }>
    */
-  async updateTenantSchema(connectionString: string): Promise<{ success: boolean; message: string; migrationsApplied?: number }> {
-    this.logger.log('Starting schema update for existing tenant...');
+  async updateTenantSchema(connectionString: string): Promise<{
+    success: boolean;
+    message: string;
+    migrationsApplied?: number;
+  }> {
+    this.logger.log("Starting schema update for existing tenant...");
 
     try {
       // First, check current migration status to see if there are pending migrations
-      const migrationStatusBefore = await this.getMigrationStatus(connectionString);
+      const migrationStatusBefore =
+        await this.getMigrationStatus(connectionString);
       const pendingCountBefore = migrationStatusBefore.pendingMigrations.length;
-      
+
       this.logger.log(`Found ${pendingCountBefore} pending migration(s)`);
 
       // If no pending migrations, check if schema is up to date
       if (pendingCountBefore === 0) {
         const schemaVerified = await this.verifyCoreSchema(connectionString);
         if (schemaVerified) {
-          this.logger.log('✅ Schema is already up to date');
+          this.logger.log("✅ Schema is already up to date");
           return {
             success: true,
-            message: 'Schema is already up to date. No migrations needed.',
+            message: "Schema is already up to date. No migrations needed.",
             migrationsApplied: 0,
           };
         } else {
-          this.logger.warn('No pending migrations but schema verification failed. This may indicate missing migration files.');
+          this.logger.warn(
+            "No pending migrations but schema verification failed. This may indicate missing migration files.",
+          );
         }
       }
 
       // Run pending migrations
-      this.logger.log('Running pending migrations...');
-      await this.runPrismaCommand('npx prisma migrate deploy', connectionString);
+      this.logger.log("Running pending migrations...");
+      await this.runPrismaCommand(
+        "npx prisma migrate deploy",
+        connectionString,
+      );
 
       // Verify schema after update
       const schemaVerified = await this.verifyCoreSchema(connectionString);
       if (!schemaVerified) {
         // If schema verification fails, try db push as a last resort (for existing tenants, this is safer than reset)
-        this.logger.warn('Schema verification failed after migrations. Attempting db push to sync schema...');
+        this.logger.warn(
+          "Schema verification failed after migrations. Attempting db push to sync schema...",
+        );
         try {
-          await this.runPrismaCommand('npx prisma db push --accept-data-loss --skip-generate', connectionString);
-          const verifiedAfterPush = await this.verifyCoreSchema(connectionString);
+          await this.runPrismaCommand(
+            "npx prisma db push --accept-data-loss --skip-generate",
+            connectionString,
+          );
+          const verifiedAfterPush =
+            await this.verifyCoreSchema(connectionString);
           if (!verifiedAfterPush) {
-            throw new Error('Schema verification failed after db push. Some tables may be missing or schema may be out of sync.');
+            throw new Error(
+              "Schema verification failed after db push. Some tables may be missing or schema may be out of sync.",
+            );
           }
-          this.logger.log('Schema synced using db push');
+          this.logger.log("Schema synced using db push");
         } catch (pushError: any) {
           this.logger.error(`Db push also failed: ${pushError.message}`);
-          throw new Error(`Schema verification failed after migrations: ${pushError.message}`);
+          throw new Error(
+            `Schema verification failed after migrations: ${pushError.message}`,
+          );
         }
       }
 
       // Get updated migration status
-      const migrationStatusAfter = await this.getMigrationStatus(connectionString);
+      const migrationStatusAfter =
+        await this.getMigrationStatus(connectionString);
       const migrationsApplied = pendingCountBefore;
 
-      this.logger.log(`✅ Schema update completed successfully. Applied ${migrationsApplied} migration(s)`);
+      this.logger.log(
+        `✅ Schema update completed successfully. Applied ${migrationsApplied} migration(s)`,
+      );
       return {
         success: true,
         message: `Schema updated successfully. Applied ${migrationsApplied} migration(s).`,
@@ -306,35 +391,47 @@ export class TenantMigrationService {
 
       const backendDir = this.getBackendDirectory();
 
-      const { stdout, stderr } = await execAsync('npx prisma migrate status', {
+      const { stdout, stderr } = await execAsync("npx prisma migrate status", {
         env,
         cwd: backendDir,
       });
 
-      const output = stdout || stderr || '';
+      const output = stdout || stderr || "";
       const appliedMigrations: string[] = [];
       const pendingMigrations: string[] = [];
 
       // Check if database is up to date
-      if (output.includes('Database schema is up to date') || output.includes('following migration have been applied')) {
-        return { appliedMigrations: [], pendingMigrations: [], isUpToDate: true };
+      if (
+        output.includes("Database schema is up to date") ||
+        output.includes("following migration have been applied")
+      ) {
+        return {
+          appliedMigrations: [],
+          pendingMigrations: [],
+          isUpToDate: true,
+        };
       }
 
       // Parse pending migrations from output
       // Prisma migrate status shows pending migrations like:
       // "X migration(s) found in prisma/migrations that have not yet been applied"
       // Or lists them individually
-      const pendingMatch = output.match(/(\d+)\s+migration.*?not yet been applied/i);
+      const pendingMatch = output.match(
+        /(\d+)\s+migration.*?not yet been applied/i,
+      );
       if (pendingMatch) {
         const count = parseInt(pendingMatch[1], 10);
         // Extract migration names if listed
-        const migrationLines = output.split('\n').filter(line => 
-          line.includes('migrations/') && 
-          (line.includes('(not yet applied)') || line.match(/^\s*\d{14}_/))
-        );
-        
+        const migrationLines = output
+          .split("\n")
+          .filter(
+            (line) =>
+              line.includes("migrations/") &&
+              (line.includes("(not yet applied)") || line.match(/^\s*\d{14}_/)),
+          );
+
         if (migrationLines.length > 0) {
-          migrationLines.forEach(line => {
+          migrationLines.forEach((line) => {
             const nameMatch = line.match(/(\d{14}_[^\s\(]+)/);
             if (nameMatch) {
               pendingMigrations.push(nameMatch[1]);
@@ -352,12 +449,14 @@ export class TenantMigrationService {
       const appliedMatch = output.match(/(\d+)\s+migration.*?been applied/i);
       if (appliedMatch) {
         // Extract applied migration names if listed
-        const appliedLines = output.split('\n').filter(line => 
-          line.includes('migrations/') && 
-          !line.includes('not yet applied')
-        );
-        
-        appliedLines.forEach(line => {
+        const appliedLines = output
+          .split("\n")
+          .filter(
+            (line) =>
+              line.includes("migrations/") && !line.includes("not yet applied"),
+          );
+
+        appliedLines.forEach((line) => {
           const nameMatch = line.match(/(\d{14}_[^\s\(]+)/);
           if (nameMatch) {
             appliedMigrations.push(nameMatch[1]);
@@ -373,9 +472,14 @@ export class TenantMigrationService {
     } catch (error: any) {
       // If migrate status fails, it might mean migrations haven't been initialized
       // or database doesn't exist yet
-      this.logger.debug(`Could not get detailed migration status: ${error.message}`);
-      return { appliedMigrations: [], pendingMigrations: [], isUpToDate: false };
+      this.logger.debug(
+        `Could not get detailed migration status: ${error.message}`,
+      );
+      return {
+        appliedMigrations: [],
+        pendingMigrations: [],
+        isUpToDate: false,
+      };
     }
   }
 }
-

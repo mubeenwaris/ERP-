@@ -68,7 +68,7 @@ export default function StockByZonePage() {
   const [allZones, setAllZones] = useState<any[]>([])
   useEffect(() => {
     const fetchZones = async () => {
-      const USE_DUMMY_DATA = true
+      const USE_DUMMY_DATA = process.env.NEXT_PUBLIC_USE_DUMMY_DATA === 'true'
       if (USE_DUMMY_DATA) {
         try {
           const { getAllDummyZones } = await import('@/data/dummy/factory/warehouses')

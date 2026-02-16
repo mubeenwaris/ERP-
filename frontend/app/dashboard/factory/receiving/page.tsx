@@ -44,21 +44,37 @@ export default function MaterialReceivingPage() {
   const debouncedSearch = useDebounce(search, 300)
 
   // Build filters
+  // Map frontend status to backend status
+  const getBackendStatus = (status: string): ReceivingStatus | undefined => {
+    if (status === 'all') return undefined
+    if (status === 'RECEIVED') return 'INSPECTING' as ReceivingStatus // Map RECEIVED to INSPECTING
+    if (status === 'QUALITY_CHECK') return 'INSPECTING' as ReceivingStatus // Map QUALITY_CHECK to INSPECTING (backend doesn't have QUALITY_CHECK)
+    // Backend statuses: PENDING, INSPECTING, APPROVED, REJECTED, QUARANTINE, COMPLETED
+    return status as ReceivingStatus
+  }
+
   const filters = {
     page: currentPage,
     limit: 20,
     search: debouncedSearch || undefined,
-    status: statusFilter !== 'all' ? (statusFilter as ReceivingStatus) : undefined,
+    status: getBackendStatus(statusFilter),
   }
 
   // Fetch material receiving records
   const { data: receivingData, isLoading } = useMaterialReceivings(filters)
-  const receivingRecords = Array.isArray(receivingData) ? receivingData : (receivingData?.data || [])
+  const receivingRecordsRaw = Array.isArray(receivingData) ? receivingData : (receivingData?.data || [])
+  
+  // Map backend status to frontend status for display
+  const receivingRecords = receivingRecordsRaw.map((record: any) => ({
+    ...record,
+    status: record.status === 'INSPECTING' ? 'RECEIVED' : record.status,
+  }))
+  
   const totalPages = receivingData?.meta?.totalPages || 1
 
   const handleRefresh = async () => {
     setIsRefreshing(true)
-    await queryClient.invalidateQueries({ queryKey: ['material-receiving'] })
+    await queryClient.invalidateQueries({ queryKey: ['material-receivings'] })
     setTimeout(() => setIsRefreshing(false), 1000)
   }
 
@@ -66,18 +82,22 @@ export default function MaterialReceivingPage() {
     setSearch('')
     setStatusFilter('all')
     setCurrentPage(1)
+    // Clear URL parameters
     router.push('/dashboard/factory/receiving')
   }
 
   const getStatusBadge = (status: ReceivingStatus) => {
-    const badges: Record<ReceivingStatus, { label: string; className: string }> = {
+    // Map backend INSPECTING to frontend RECEIVED for display
+    const displayStatus = status === 'INSPECTING' ? 'RECEIVED' : status
+    const badges: Record<string, { label: string; className: string }> = {
       PENDING: { label: 'Pending', className: 'bg-yellow-100 text-yellow-700 border-yellow-200' },
       RECEIVED: { label: 'Received', className: 'bg-blue-100 text-blue-700 border-blue-200' },
+      INSPECTING: { label: 'Received', className: 'bg-blue-100 text-blue-700 border-blue-200' },
       QUALITY_CHECK: { label: 'Quality Check', className: 'bg-purple-100 text-purple-700 border-purple-200' },
-      ACCEPTED: { label: 'Accepted', className: 'bg-green-100 text-green-700 border-green-200' },
+      APPROVED: { label: 'Approved', className: 'bg-green-100 text-green-700 border-green-200' },
       REJECTED: { label: 'Rejected', className: 'bg-red-100 text-red-700 border-red-200' },
     }
-    const badge = badges[status] || badges.PENDING
+    const badge = badges[displayStatus] || badges.PENDING
     return <Badge className={badge.className}>{badge.label}</Badge>
   }
 
@@ -136,7 +156,20 @@ export default function MaterialReceivingPage() {
                     </div>
                   </div>
                   <div className="flex gap-2">
-                    <Select value={statusFilter} onValueChange={setStatusFilter}>
+                    <Select 
+                      value={statusFilter} 
+                      onValueChange={(value) => {
+                        setStatusFilter(value)
+                        // Update URL parameter when filter changes
+                        const params = new URLSearchParams(searchParams.toString())
+                        if (value === 'all') {
+                          params.delete('status')
+                        } else {
+                          params.set('status', value)
+                        }
+                        router.push(`/dashboard/factory/receiving?${params.toString()}`)
+                      }}
+                    >
                       <SelectTrigger className="w-[150px] h-11 border-gray-300">
                         <SelectValue placeholder="Status" />
                       </SelectTrigger>
@@ -144,8 +177,7 @@ export default function MaterialReceivingPage() {
                         <SelectItem value="all">All Status</SelectItem>
                         <SelectItem value="PENDING">Pending</SelectItem>
                         <SelectItem value="RECEIVED">Received</SelectItem>
-                        <SelectItem value="QUALITY_CHECK">Quality Check</SelectItem>
-                        <SelectItem value="ACCEPTED">Accepted</SelectItem>
+                        <SelectItem value="APPROVED">Approved</SelectItem>
                         <SelectItem value="REJECTED">Rejected</SelectItem>
                       </SelectContent>
                     </Select>
@@ -200,8 +232,14 @@ export default function MaterialReceivingPage() {
                       </TableRow>
                     </TableHeader>
                     <TableBody>
-                      {receivingRecords.map((record: MaterialReceiving) => (
-                        <TableRow key={record.id} className="border-gray-200 hover:bg-gray-50">
+                      {receivingRecords.map((record: MaterialReceiving) => {
+                        // Calculate itemsCount and totalQuantity from items array if not provided
+                        const itemsCount = record.itemsCount ?? (record.items?.length || 0)
+                        const totalQuantity = record.totalQuantity ?? 
+                          (record.items?.reduce((sum: number, item: any) => sum + (Number(item.receivedQuantity) || 0), 0) || 0)
+                        
+                        return (
+                          <TableRow key={record.id} className="border-gray-200 hover:bg-gray-50">
                           <TableCell className="font-medium text-gray-900 font-mono text-sm">
                             {record.receivingNumber}
                           </TableCell>
@@ -218,21 +256,21 @@ export default function MaterialReceivingPage() {
                             )}
                           </TableCell>
                           <TableCell className="text-gray-900 font-semibold">
-                            {record.itemsCount} item{record.itemsCount !== 1 ? 's' : ''}
+                            {itemsCount} item{itemsCount !== 1 ? 's' : ''}
                           </TableCell>
                           <TableCell className="text-gray-900 font-semibold">
-                            {record.totalQuantity.toLocaleString()}
+                            {totalQuantity.toLocaleString()}
                           </TableCell>
                           <TableCell className="text-gray-600">
                             <div className="flex items-center gap-2">
                               <Calendar className="h-4 w-4 text-gray-400" />
-                              {format(new Date(record.receivedDate), 'MMM dd, yyyy')}
+                              {record.receivedDate ? format(new Date(record.receivedDate), 'MMM dd, yyyy') : 'N/A'}
                             </div>
                           </TableCell>
                           <TableCell>
                             <div className="flex items-center gap-2">
                               <User className="h-4 w-4 text-gray-400" />
-                              <span className="text-gray-900">{record.receivedBy.name}</span>
+                              <span className="text-gray-900">{record.receivedBy?.name || 'N/A'}</span>
                             </div>
                           </TableCell>
                           <TableCell>
@@ -253,8 +291,9 @@ export default function MaterialReceivingPage() {
                               </PermissionGuard>
                             </div>
                           </TableCell>
-                        </TableRow>
-                      ))}
+                          </TableRow>
+                        )
+                      })}
                     </TableBody>
                   </Table>
                 </div>

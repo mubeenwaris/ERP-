@@ -64,6 +64,7 @@ export interface InvoiceData {
   invoiceNumber: string;
   date: Date;
   customer: Customer | null;
+  broker?: any;
   customerBalanceDue?: number;
   projectedBalanceAfterInvoice?: number;
   biltyAddress?: string;

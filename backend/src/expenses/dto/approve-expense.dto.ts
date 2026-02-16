@@ -1,15 +1,14 @@
-import { ApiProperty } from '@nestjs/swagger';
-import { IsEnum, IsOptional, IsString } from 'class-validator';
-import { ExpenseStatus } from '@prisma/client';
+import { ApiProperty } from "@nestjs/swagger";
+import { IsEnum, IsOptional, IsString } from "class-validator";
+import { ExpenseStatus } from "@prisma/client";
 
 export class ApproveExpenseDto {
-  @ApiProperty({ enum: ExpenseStatus, example: 'APPROVED' })
+  @ApiProperty({ enum: ExpenseStatus, example: "APPROVED" })
   @IsEnum(ExpenseStatus)
   status: ExpenseStatus;
 
-  @ApiProperty({ example: 'Expense approved', required: false })
+  @ApiProperty({ example: "Expense approved", required: false })
   @IsOptional()
   @IsString()
   rejectionReason?: string;
 }
-

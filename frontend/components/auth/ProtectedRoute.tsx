@@ -1,12 +1,11 @@
 'use client'
 
-import { useEffect } from 'react'
 import { useRouter } from 'next/navigation'
-import { useSession } from 'next-auth/react'
 import { Loader2, ShieldX } from 'lucide-react'
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card'
 import { Button } from '@/components/ui/button'
 import { usePermissionCheck } from '@/hooks/usePermissionCheck'
+import { useAuth } from '@/contexts/auth-context'
 
 interface ProtectedRouteProps {
   children: React.ReactNode
@@ -37,15 +36,12 @@ export function ProtectedRoute({
   fallback,
   redirectTo = '/dashboard',
 }: ProtectedRouteProps) {
-  const { data: session, status: sessionStatus } = useSession()
+  const { isAuthenticated, isLoading: authLoading } = useAuth()
   const router = useRouter()
-  const { hasPermission, hasAnyPermission, hasAllPermissions, isLoading } = usePermissionCheck()
+  const { hasPermission, hasAnyPermission, hasAllPermissions, isLoading: permissionLoading } = usePermissionCheck()
 
-  // TEMPORARY: Check for auth bypass flag
-  const authBypass = typeof window !== 'undefined' && localStorage.getItem('authBypass') === 'true'
-
-  // Wait for session to load (only if not bypassing)
-  if (!authBypass && (sessionStatus === 'loading' || isLoading)) {
+  // Wait for auth and permissions to load
+  if (authLoading || permissionLoading) {
     return (
       <div className="flex items-center justify-center min-h-[400px]">
         <div className="text-center">
@@ -56,15 +52,10 @@ export function ProtectedRoute({
     )
   }
 
-  // Check if user is authenticated (skip if bypassing)
-  if (!authBypass && !session) {
+  // Check if user is authenticated
+  if (!isAuthenticated) {
     router.push('/auth/login')
     return null
-  }
-
-  // If bypassing, skip permission checks and allow access
-  if (authBypass) {
-    return <>{children}</>
   }
 
   // Check permissions

@@ -1,688 +1,203 @@
 'use client'
 
-import { useMemo, useState } from 'react'
-import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query'
-import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card'
+import { useState } from 'react'
+import {
+  Plus,
+  Search,
+  Trash2,
+  Tag,
+  MoreVertical
+} from 'lucide-react'
 import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
+import {
+  Table,
+  TableBody,
+  TableCell,
+  TableHead,
+  TableHeader,
+  TableRow,
+} from '@/components/ui/table'
+import {
+  DropdownMenu,
+  DropdownMenuContent,
+  DropdownMenuItem,
+  DropdownMenuTrigger,
+} from '@/components/ui/dropdown-menu'
+import {
+  Dialog,
+  DialogContent,
+  DialogDescription,
+  DialogFooter,
+  DialogHeader,
+  DialogTitle,
+  DialogTrigger,
+} from '@/components/ui/dialog'
 import { Label } from '@/components/ui/label'
-import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle, DialogTrigger } from '@/components/ui/dialog'
-import { Alert, AlertDescription } from '@/components/ui/alert'
-import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@/components/ui/table'
-import { Badge } from '@/components/ui/badge'
-import { apiClient } from '@/lib/api-client'
-import { Plus, Search, Edit, Trash2, Tag, RefreshCw, X, CheckCircle, Grid3X3, List, Eye } from 'lucide-react'
+import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card'
+import { useCategories, useCreateCategory, useDeleteCategory } from '@/hooks/useMasterData'
 import { useForm } from 'react-hook-form'
-import { useSession } from 'next-auth/react'
-import { useRouter } from 'next/navigation'
+import { Loader2 } from 'lucide-react'
 
-interface Category {
-  id: string
+interface CreateCategoryForm {
   name: string
-  description?: string
-  imageUrl?: string
-  isActive: boolean
-  createdAt: string
-  updatedAt: string
-  _count?: {
-    products: number
-  }
-  productCount?: number
-}
-
-interface CategoryFormData {
-  name: string
+  code: string
 }
 
 export default function CategoriesPage() {
   const [search, setSearch] = useState('')
   const [isCreateOpen, setIsCreateOpen] = useState(false)
-  const [isEditOpen, setIsEditOpen] = useState(false)
-  const [editingCategory, setEditingCategory] = useState<Category | null>(null)
-  const [deleteCategoryName, setDeleteCategoryName] = useState<string | null>(null)
-  const [isRefreshing, setIsRefreshing] = useState(false)
-  const [successMessage, setSuccessMessage] = useState<string | null>(null)
-  const [viewMode, setViewMode] = useState<'grid' | 'table'>('grid')
-  const [selectedCategories, setSelectedCategories] = useState<string[]>([])
-  const [isBulkDeleteOpen, setIsBulkDeleteOpen] = useState(false)
-  
-  const queryClient = useQueryClient()
-  const { data: session, status } = useSession()
-  const router = useRouter()
+  const { data: categories, isLoading } = useCategories()
+  const createMutation = useCreateCategory()
+  const deleteMutation = useDeleteCategory()
 
-  // Fetch categories with product counts
-  const { data: categoriesResponse, isLoading, isFetching, error } = useQuery<Category[]>({
-    queryKey: ['categories'],
-    queryFn: async () => {
-      console.log('🏷️ Fetching categories')
-      try {
-        const response = await apiClient.get('/products/categories')
-        const categoriesData = response.data?.data || response.data || []
-        console.log('✅ Categories fetched successfully:', categoriesData)
-        return categoriesData
-      } catch (error) {
-        console.error('❌ Error fetching categories:', error)
-        throw error
-      }
-    },
-    staleTime: 5 * 60 * 1000,
-  })
-  
-  const categories = categoriesResponse || []
-  const filteredCategories = useMemo(() => {
-    if (!search.trim()) {
-      return categories
-    }
-    const query = search.toLowerCase()
-    return categories.filter((category: Category) =>
-      category.name.toLowerCase().includes(query)
-    )
-  }, [categories, search])
+  const { register, handleSubmit, reset, formState: { errors } } = useForm<CreateCategoryForm>()
 
-  const displayedCategories = Array.isArray(filteredCategories) ? filteredCategories : []
+  const filteredCategories = (categories as any[])?.filter((cat: any) =>
+    cat.name.toLowerCase().includes(search.toLowerCase()) ||
+    cat.code.toLowerCase().includes(search.toLowerCase())
+  ) || []
 
-  // Create category mutation
-  const createMutation = useMutation({
-    mutationFn: async (data: CategoryFormData) => {
-      console.log('➕ Creating category:', data)
-      try {
-        const response = await apiClient.post('/products/categories', {
-          name: data.name
-        })
-        console.log('✅ Category created successfully:', response.data)
-        return response.data
-      } catch (error) {
-        console.error('❌ Error creating category:', error)
-        throw error
-      }
-    },
-    onSuccess: (data) => {
-      console.log('🔄 Invalidating queries after category creation')
-      queryClient.invalidateQueries({ queryKey: ['categories'] })
-      setIsCreateOpen(false)
-      setSuccessMessage(`Category "${data.name}" created successfully!`)
-      setTimeout(() => setSuccessMessage(null), 3000)
-      reset()
-    },
-  })
-
-  // Update category mutation
-  const updateMutation = useMutation({
-    mutationFn: async ({ id, newName }: { id: string; newName: string }) => {
-      console.log('✏️ Updating category:', id, 'to', newName)
-      try {
-        const response = await apiClient.patch(`/products/categories/${id}`, {
-          name: newName
-        })
-        console.log('✅ Category updated successfully:', response.data)
-        return response.data
-      } catch (error) {
-        console.error('❌ Error updating category:', error)
-        throw error
-      }
-    },
-    onSuccess: (data) => {
-      console.log('🔄 Invalidating queries after category update')
-      queryClient.invalidateQueries({ queryKey: ['categories'] })
-      queryClient.invalidateQueries({ queryKey: ['products'] })
-      setIsEditOpen(false)
-      setEditingCategory(null)
-      setSuccessMessage(`Category updated to "${data.name}" successfully!`)
-      setTimeout(() => setSuccessMessage(null), 3000)
-      reset()
-    },
-  })
-
-  // Delete category mutation
-  const deleteMutation = useMutation({
-    mutationFn: async (categoryId: string) => {
-      console.log('🗑️ Deleting category:', categoryId)
-      try {
-        const response = await apiClient.delete(`/products/categories/${categoryId}`)
-        console.log('✅ Category deleted successfully:', response.data)
-        return response.data
-      } catch (error) {
-        console.error('❌ Error deleting category:', error)
-        throw error
-      }
-    },
-    onSuccess: (data) => {
-      console.log('🔄 Invalidating queries after category deletion')
-      queryClient.invalidateQueries({ queryKey: ['categories'] })
-      queryClient.invalidateQueries({ queryKey: ['products'] })
-      setDeleteCategoryName(null)
-      setSuccessMessage(`Category deleted successfully!`)
-      setTimeout(() => setSuccessMessage(null), 3000)
-    },
-  })
-
-  // Bulk delete categories mutation
-  const bulkDeleteMutation = useMutation({
-    mutationFn: async (ids: string[]) => {
-      console.log('🗑️ Bulk deleting categories:', ids)
-      try {
-        const response = await apiClient.delete('/categories/bulk', {
-          data: { ids }
-        })
-        console.log('✅ Categories bulk deleted successfully')
-        return response.data
-      } catch (error) {
-        console.error('❌ Error bulk deleting categories:', error)
-        throw error
-      }
-    },
-    onSuccess: (data) => {
-      console.log('🔄 Invalidating queries after bulk category deletion')
-      queryClient.invalidateQueries({ queryKey: ['categories'] })
-      queryClient.invalidateQueries({ queryKey: ['products'] })
-      setSelectedCategories([])
-      setIsBulkDeleteOpen(false)
-      setSuccessMessage(`${data.count} categories deleted successfully!`)
-      setTimeout(() => setSuccessMessage(null), 3000)
-    },
-    onError: (error: any) => {
-      setSuccessMessage(`❌ Error deleting categories: ${error.response?.data?.message || error.message || 'Unknown error'}`)
-      setTimeout(() => setSuccessMessage(null), 5000)
-    },
-  })
-
-  // Form handling
-  const { register, handleSubmit, reset, formState: { errors } } = useForm<CategoryFormData>({
-    defaultValues: {
-      name: '',
-    }
-  })
-
-  const onSubmit = (data: CategoryFormData) => {
-    if (editingCategory) {
-      updateMutation.mutate({ 
-        id: editingCategory.id, 
-        newName: data.name 
-      })
-    } else {
-      createMutation.mutate(data)
-    }
-  }
-
-  const handleEdit = (category: Category) => {
-    setEditingCategory(category)
-    reset({ name: category.name })
-    setIsEditOpen(true)
-  }
-
-  const handleDelete = (categoryId: string, categoryName: string) => {
-    if (confirm(`Are you sure you want to delete the category "${categoryName}"? This will remove the category from all products that use it.`)) {
-      deleteMutation.mutate(categoryId)
-    }
-  }
-
-  const handleRefresh = async () => {
-    setIsRefreshing(true)
-    console.log('🔄 Refreshing categories...')
+  const onSubmit = async (data: CreateCategoryForm) => {
     try {
-      await queryClient.invalidateQueries({ queryKey: ['categories'] })
-      console.log('✅ Categories refreshed successfully')
+      await createMutation.mutateAsync(data)
+      setIsCreateOpen(false)
+      reset()
     } catch (error) {
-      console.error('❌ Error refreshing categories:', error)
-    } finally {
-      setIsRefreshing(false)
+      console.error('Failed to create category', error)
     }
   }
 
-  const clearSearch = () => {
-    setSearch('')
-  }
-
-  // Bulk delete handlers
-  const handleSelectCategory = (categoryId: string) => {
-    setSelectedCategories(prev => 
-      prev.includes(categoryId) 
-        ? prev.filter(id => id !== categoryId)
-        : [...prev, categoryId]
-    )
-  }
-
-  const allDisplayedSelected =
-    displayedCategories.length > 0 && displayedCategories.every((category) => selectedCategories.includes(category.id))
-
-  const handleSelectAll = () => {
-    if (allDisplayedSelected) {
-      const displayIds = new Set(displayedCategories.map((category) => category.id))
-      setSelectedCategories(prev => prev.filter(id => !displayIds.has(id)))
-    } else {
-      const idsToAdd = displayedCategories.map((category) => category.id)
-      setSelectedCategories(prev => Array.from(new Set([...prev, ...idsToAdd])))
+  const handleDelete = async (id: string) => {
+    if (confirm('Are you sure you want to delete this category?')) {
+      await deleteMutation.mutateAsync(id)
     }
-  }
-
-  const handleBulkDelete = () => {
-    if (selectedCategories.length > 0) {
-      setIsBulkDeleteOpen(true)
-    }
-  }
-
-  const handleViewProducts = (categoryId: string, categoryName: string) => {
-    // Navigate to products page with category filter
-    router.push(`/dashboard/products?category=${categoryId}&categoryName=${encodeURIComponent(categoryName)}`)
-  }
-
-  const confirmBulkDelete = () => {
-    if (selectedCategories.length > 0) {
-      bulkDeleteMutation.mutate(selectedCategories)
-    }
-  }
-
-  // Show loading while checking authentication
-  if (status === 'loading') {
-    return (
-      <div className="flex items-center justify-center h-64">
-        <div className="animate-spin rounded-full h-32 w-32 border-b-2 border-primary"></div>
-      </div>
-    )
-  }
-
-  // Redirect to login if not authenticated
-  if (status === 'unauthenticated') {
-    if (typeof window !== 'undefined') {
-      window.location.href = '/auth/login'
-    }
-    return null
-  }
-
-  if (isLoading) {
-    return (
-      <div className="flex items-center justify-center h-64">
-        <div className="animate-spin rounded-full h-32 w-32 border-b-2 border-primary"></div>
-      </div>
-    )
-  }
-
-  if (error) {
-    return (
-      <Alert>
-        <AlertDescription>
-          Error loading categories. Please check your connection and try again.
-        </AlertDescription>
-      </Alert>
-    )
   }
 
   return (
-    <div>
-      {/* Header */}
-      <div className="mb-8">
-        <div className="flex items-center justify-between">
-          <div>
-            <h1 className="text-3xl font-bold text-white">Product Categories</h1>
-            <p className="mt-1 text-lg text-gray-300">
-              Manage product categories ({categories?.length || 0} total)
-            </p>
-          </div>
-          <div className="flex gap-2">
-            <Button
-              variant="outline"
-              onClick={handleRefresh}
-              disabled={isRefreshing}
-              className="flex items-center gap-2"
-            >
-              <RefreshCw className={`h-4 w-4 ${isRefreshing ? 'animate-spin' : ''}`} />
-              {isRefreshing ? 'Refreshing...' : 'Refresh'}
-            </Button>
-            {selectedCategories.length > 0 && (
-              <Button
-                variant="destructive"
-                onClick={handleBulkDelete}
-                className="flex items-center gap-2"
-              >
-                <Trash2 className="h-4 w-4" />
-                Delete Selected ({selectedCategories.length})
-              </Button>
-            )}
-            <Button onClick={() => setIsCreateOpen(true)}>
-              <Plus className="h-4 w-4 mr-2" />
-              Add Category
-            </Button>
-          </div>
+    <div className="flex-1 space-y-4 p-4 md:p-8 pt-6">
+      <div className="flex items-center justify-between">
+        <div>
+          <h2 className="text-3xl font-bold tracking-tight text-gray-900">Categories</h2>
+          <p className="text-gray-500">Manage product categories for classification.</p>
         </div>
+        <Dialog open={isCreateOpen} onOpenChange={setIsCreateOpen}>
+          <DialogTrigger asChild>
+            <Button className="bg-green-600 hover:bg-green-700 text-white">
+              <Plus className="mr-2 h-4 w-4" /> Add Category
+            </Button>
+          </DialogTrigger>
+          <DialogContent className="sm:max-w-[425px]">
+            <DialogHeader>
+              <DialogTitle>Add Category</DialogTitle>
+              <DialogDescription>
+                Create a new category for products.
+              </DialogDescription>
+            </DialogHeader>
+            <form onSubmit={handleSubmit(onSubmit)} className="space-y-4">
+              <div className="space-y-2">
+                <Label htmlFor="name">Name</Label>
+                <Input
+                  id="name"
+                  {...register('name', { required: 'Name is required' })}
+                  placeholder="e.g. Raw Materials"
+                />
+                {errors.name && <span className="text-sm text-red-500">{errors.name.message}</span>}
+              </div>
+              <div className="space-y-2">
+                <Label htmlFor="code">Code</Label>
+                <Input
+                  id="code"
+                  {...register('code', { required: 'Code is required' })}
+                  placeholder="e.g. RAW"
+                />
+                {errors.code && <span className="text-sm text-red-500">{errors.code.message}</span>}
+              </div>
+              <DialogFooter>
+                <Button type="submit" disabled={createMutation.isPending} className="bg-green-600 hover:bg-green-700 text-white">
+                  {createMutation.isPending && <Loader2 className="mr-2 h-4 w-4 animate-spin" />}
+                  Create
+                </Button>
+              </DialogFooter>
+            </form>
+          </DialogContent>
+        </Dialog>
       </div>
 
-      {/* Search and View Toggle */}
-      <div className="mb-6">
-        <div className="flex gap-2 items-center">
-          <div className="relative flex-1">
-            <Search className="absolute left-3 top-1/2 transform -translate-y-1/2 h-4 w-4 text-gray-400" />
-            <Input
-              placeholder="Search categories..."
-              value={search}
-              onChange={(e) => setSearch(e.target.value)}
-              className="pl-10"
-            />
+      <Card className="bg-white border-gray-200 shadow-sm">
+        <CardHeader className="pb-3">
+          <div className="flex items-center gap-2 max-w-sm">
+            <div className="relative flex-1">
+              <Search className="absolute left-2.5 top-2.5 h-4 w-4 text-gray-500" />
+              <Input
+                placeholder="Search categories..."
+                className="pl-8 bg-gray-50 border-gray-200"
+                value={search}
+                onChange={(e) => setSearch(e.target.value)}
+              />
+            </div>
           </div>
-          {search && (
-            <Button
-              variant="outline"
-              onClick={clearSearch}
-              className="flex items-center gap-2"
-            >
-              <X className="h-4 w-4" />
-              Clear
-            </Button>
-          )}
-          <div className="flex border rounded-lg">
-            <Button
-              variant={viewMode === 'grid' ? 'default' : 'ghost'}
-              size="sm"
-              onClick={() => setViewMode('grid')}
-              className="rounded-r-none"
-            >
-              <Grid3X3 className="h-4 w-4" />
-            </Button>
-            <Button
-              variant={viewMode === 'table' ? 'default' : 'ghost'}
-              size="sm"
-              onClick={() => setViewMode('table')}
-              className="rounded-l-none"
-            >
-              <List className="h-4 w-4" />
-            </Button>
-          </div>
-        </div>
-      </div>
-
-      {/* Success Message */}
-      {successMessage && (
-        <Alert className="mb-4 border-green-200 bg-green-50">
-          <CheckCircle className="h-4 w-4 text-green-600" />
-          <AlertDescription className="text-green-800">
-            {successMessage}
-          </AlertDescription>
-        </Alert>
-      )}
-
-      {/* Error Messages */}
-      {createMutation.error && (
-        <Alert className="mb-4">
-          <AlertDescription>
-            Error creating category: {createMutation.error.message}
-          </AlertDescription>
-        </Alert>
-      )}
-
-      {updateMutation.error && (
-        <Alert className="mb-4">
-          <AlertDescription>
-            Error updating category: {updateMutation.error.message}
-          </AlertDescription>
-        </Alert>
-      )}
-
-      {deleteMutation.error && (
-        <Alert className="mb-4">
-          <AlertDescription>
-            Error deleting category: {deleteMutation.error.message}
-          </AlertDescription>
-        </Alert>
-      )}
-
-      {/* Categories Display */}
-      {viewMode === 'grid' ? (
-        <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-3">
-          {displayedCategories.map((category: Category) => (
-            <Card key={category.id}>
-              <CardHeader>
-                <CardTitle className="flex items-center gap-2">
-                  <input
-                    type="checkbox"
-                    checked={selectedCategories.includes(category.id)}
-                    onChange={() => handleSelectCategory(category.id)}
-                    className="rounded border-gray-300"
-                  />
-                  <Tag className="h-5 w-5" />
-                  {category.name}
-                </CardTitle>
-                <CardDescription className="flex items-center gap-2">
-                  <Badge variant="secondary" className="text-xs">
-                    {category._count?.products || 0} product{(category._count?.products || 0) !== 1 ? 's' : ''}
-                  </Badge>
-                  <Badge variant={category.isActive ? 'default' : 'outline'} className="text-xs">
-                    {category.isActive ? 'Active' : 'Inactive'}
-                  </Badge>
-                </CardDescription>
-              </CardHeader>
-              <CardContent>
-                {category.description && (
-                  <p className="text-sm text-gray-600 mb-3">{category.description}</p>
-                )}
-                <div className="flex gap-2">
-                  <Button
-                    variant="default"
-                    size="sm"
-                    className="flex-1"
-                    onClick={() => handleViewProducts(category.id, category.name)}
-                  >
-                    <Eye className="h-4 w-4 mr-1" />
-                    View Products
-                  </Button>
-                </div>
-                <div className="flex gap-2 mt-2">
-                  <Button
-                    variant="outline"
-                    size="sm"
-                    className="flex-1"
-                    onClick={() => handleEdit(category)}
-                  >
-                    <Edit className="h-4 w-4 mr-1" />
-                    Edit
-                  </Button>
-                  <Button
-                    variant="outline"
-                    size="sm"
-                    className="flex-1"
-                    onClick={() => handleDelete(category.id, category.name)}
-                    disabled={deleteMutation.isPending}
-                  >
-                    <Trash2 className="h-4 w-4 mr-1" />
-                    Delete
-                  </Button>
-                </div>
-              </CardContent>
-            </Card>
-          ))}
-        </div>
-      ) : (
-        <Card>
-          <CardContent className="p-0">
+        </CardHeader>
+        <CardContent>
+          <div className="rounded-md border border-gray-200 overflow-hidden">
             <Table>
-              <TableHeader>
+              <TableHeader className="bg-gray-50">
                 <TableRow>
-                  <TableHead className="w-12">
-                    <input
-                      type="checkbox"
-                      checked={allDisplayedSelected}
-                      onChange={handleSelectAll}
-                      className="rounded border-gray-300"
-                    />
-                  </TableHead>
-                  <TableHead>Category Name</TableHead>
-                  <TableHead>Description</TableHead>
-                  <TableHead>Products</TableHead>
-                  <TableHead>Status</TableHead>
-                  <TableHead>Created</TableHead>
-                  <TableHead>Actions</TableHead>
+                  <TableHead className="font-semibold text-gray-900">Code</TableHead>
+                  <TableHead className="font-semibold text-gray-900">Name</TableHead>
+                  <TableHead className="text-right font-semibold text-gray-900">Actions</TableHead>
                 </TableRow>
               </TableHeader>
               <TableBody>
-                {displayedCategories.map((category: Category) => (
-                  <TableRow key={category.id}>
-                    <TableCell>
-                      <input
-                        type="checkbox"
-                        checked={selectedCategories.includes(category.id)}
-                        onChange={() => handleSelectCategory(category.id)}
-                        className="rounded border-gray-300"
-                      />
-                    </TableCell>
-                    <TableCell className="font-medium">
-                      <div className="flex items-center gap-2">
-                        <Tag className="h-4 w-4 text-gray-400" />
-                        {category.name}
-                      </div>
-                    </TableCell>
-                    <TableCell>
-                      <span className="text-sm text-gray-600">
-                        {category.description || 'No description'}
-                      </span>
-                    </TableCell>
-                    <TableCell>
-                      <Badge variant="secondary">
-                        {category._count?.products || 0} product{(category._count?.products || 0) !== 1 ? 's' : ''}
-                      </Badge>
-                    </TableCell>
-                    <TableCell>
-                      <Badge variant={category.isActive ? 'default' : 'outline'}>
-                        {category.isActive ? 'Active' : 'Inactive'}
-                      </Badge>
-                    </TableCell>
-                    <TableCell>
-                      <span className="text-sm text-gray-600">
-                        {new Date(category.createdAt).toLocaleDateString()}
-                      </span>
-                    </TableCell>
-                    <TableCell>
-                      <div className="flex gap-2">
-                        <Button
-                          variant="default"
-                          size="sm"
-                          onClick={() => handleViewProducts(category.id, category.name)}
-                          title="View Products"
-                        >
-                          <Eye className="h-4 w-4" />
-                        </Button>
-                        <Button
-                          variant="outline"
-                          size="sm"
-                          onClick={() => handleEdit(category)}
-                          title="Edit Category"
-                        >
-                          <Edit className="h-4 w-4" />
-                        </Button>
-                        <Button
-                          variant="outline"
-                          size="sm"
-                          onClick={() => handleDelete(category.id, category.name)}
-                          disabled={deleteMutation.isPending}
-                          title="Delete Category"
-                        >
-                          <Trash2 className="h-4 w-4" />
-                        </Button>
+                {isLoading ? (
+                  <TableRow>
+                    <TableCell colSpan={3} className="h-24 text-center">
+                      <div className="flex items-center justify-center gap-2">
+                        <div className="h-4 w-4 animate-spin rounded-full border-2 border-green-600 border-t-transparent"></div>
+                        <span>Loading categories...</span>
                       </div>
                     </TableCell>
                   </TableRow>
-                ))}
+                ) : filteredCategories.length === 0 ? (
+                  <TableRow>
+                    <TableCell colSpan={3} className="h-24 text-center text-gray-500">
+                      No categories found.
+                    </TableCell>
+                  </TableRow>
+                ) : (
+                  filteredCategories.map((category: any) => (
+                    <TableRow key={category.id} className="hover:bg-gray-50 transition-colors">
+                      <TableCell className="font-medium text-gray-700">
+                        {category.code}
+                      </TableCell>
+                      <TableCell className="font-medium text-gray-900">
+                        {category.name}
+                      </TableCell>
+                      <TableCell className="text-right">
+                        <DropdownMenu>
+                          <DropdownMenuTrigger asChild>
+                            <Button variant="ghost" className="h-8 w-8 p-0">
+                              <MoreVertical className="h-4 w-4 text-gray-500" />
+                            </Button>
+                          </DropdownMenuTrigger>
+                          <DropdownMenuContent align="end" className="bg-white border-gray-200">
+                            <DropdownMenuItem
+                              onClick={() => handleDelete(category.id)}
+                              className="cursor-pointer text-red-600 focus:text-red-700 focus:bg-red-50"
+                            >
+                              <Trash2 className="mr-2 h-4 w-4" /> Delete
+                            </DropdownMenuItem>
+                          </DropdownMenuContent>
+                        </DropdownMenu>
+                      </TableCell>
+                    </TableRow>
+                  ))
+                )}
               </TableBody>
             </Table>
-          </CardContent>
-        </Card>
-      )}
-
-      {displayedCategories.length === 0 && (
-        <div className="text-center py-12">
-          <p className="text-gray-300">
-            {search ? 'No categories found matching your search' : 'No categories found'}
-          </p>
-        </div>
-      )}
-
-      {/* Create Category Dialog */}
-      <Dialog open={isCreateOpen} onOpenChange={setIsCreateOpen}>
-        <DialogContent>
-          <DialogHeader>
-            <DialogTitle>Add New Category</DialogTitle>
-            <DialogDescription>
-              Create a new product category.
-            </DialogDescription>
-          </DialogHeader>
-          <form onSubmit={handleSubmit(onSubmit)} className="space-y-4">
-            <div>
-              <Label htmlFor="name">Category Name *</Label>
-              <Input
-                id="name"
-                {...register('name', { required: 'Category name is required' })}
-                placeholder="Enter category name"
-              />
-              {errors.name && (
-                <p className="text-sm text-red-500 mt-1">{errors.name.message}</p>
-              )}
-            </div>
-            <DialogFooter>
-              <Button type="button" variant="outline" onClick={() => setIsCreateOpen(false)}>
-                Cancel
-              </Button>
-              <Button type="submit" disabled={createMutation.isPending}>
-                {createMutation.isPending ? 'Creating...' : 'Create Category'}
-              </Button>
-            </DialogFooter>
-          </form>
-        </DialogContent>
-      </Dialog>
-
-      {/* Edit Category Dialog */}
-      <Dialog open={isEditOpen} onOpenChange={setIsEditOpen}>
-        <DialogContent>
-          <DialogHeader>
-            <DialogTitle>Edit Category</DialogTitle>
-            <DialogDescription>
-              Update the category information.
-            </DialogDescription>
-          </DialogHeader>
-          <form onSubmit={handleSubmit(onSubmit)} className="space-y-4">
-            <div>
-              <Label htmlFor="edit-name">Category Name *</Label>
-              <Input
-                id="edit-name"
-                {...register('name', { required: 'Category name is required' })}
-                placeholder="Enter category name"
-              />
-              {errors.name && (
-                <p className="text-sm text-red-500 mt-1">{errors.name.message}</p>
-              )}
-            </div>
-            <DialogFooter>
-              <Button type="button" variant="outline" onClick={() => setIsEditOpen(false)}>
-                Cancel
-              </Button>
-              <Button type="submit" disabled={updateMutation.isPending}>
-                {updateMutation.isPending ? 'Updating...' : 'Update Category'}
-              </Button>
-            </DialogFooter>
-          </form>
-        </DialogContent>
-      </Dialog>
-
-      {/* Bulk Delete Confirmation Dialog */}
-      <Dialog open={isBulkDeleteOpen} onOpenChange={setIsBulkDeleteOpen}>
-        <DialogContent>
-          <DialogHeader>
-            <DialogTitle>Delete Selected Categories</DialogTitle>
-            <DialogDescription>
-              Are you sure you want to delete {selectedCategories.length} selected category(ies)? This action cannot be undone.
-            </DialogDescription>
-          </DialogHeader>
-          <DialogFooter>
-            <Button type="button" variant="outline" onClick={() => setIsBulkDeleteOpen(false)}>
-              Cancel
-            </Button>
-            <Button 
-              onClick={confirmBulkDelete} 
-              disabled={bulkDeleteMutation.isPending}
-              variant="destructive"
-            >
-              <Trash2 className="h-4 w-4 mr-2" />
-              {bulkDeleteMutation.isPending ? 'Deleting...' : `Delete ${selectedCategories.length} Categories`}
-            </Button>
-          </DialogFooter>
-        </DialogContent>
-      </Dialog>
+          </div>
+        </CardContent>
+      </Card>
     </div>
   )
 }

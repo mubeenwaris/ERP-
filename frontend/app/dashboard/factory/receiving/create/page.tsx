@@ -14,17 +14,9 @@ import { Textarea } from '@/components/ui/textarea'
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@/components/ui/table'
 import { ProtectedRoute } from '@/components/auth/ProtectedRoute'
 import { useCreateMaterialReceiving, type CreateMaterialReceivingDto } from '@/hooks/useMaterialReceiving'
+import { useProducts, Product } from '@/hooks/useProducts'
 import { apiClient } from '@/lib/api-client'
 import { ArrowLeft, Plus, Trash2, Loader2, Package } from 'lucide-react'
-
-// Dummy products for selection
-const dummyProducts = [
-  { id: 'prod-1', name: 'Steel Sheets', code: 'STL-001', unit: 'KG' },
-  { id: 'prod-2', name: 'Aluminum Rods', code: 'ALM-002', unit: 'KG' },
-  { id: 'prod-3', name: 'Plastic Pellets', code: 'PLA-003', unit: 'KG' },
-  { id: 'prod-4', name: 'Copper Wire', code: 'COP-004', unit: 'M' },
-  { id: 'prod-5', name: 'Rubber Gaskets', code: 'RUB-005', unit: 'UNIT' },
-]
 
 interface MaterialReceivingFormData {
   supplierId: string
@@ -68,11 +60,11 @@ export default function CreateMaterialReceivingPage() {
     name: 'items',
   })
 
-  // Use dummy data for suppliers
+  // Fetch suppliers
   const { data: suppliersData } = useQuery({
     queryKey: ['suppliers'],
     queryFn: async () => {
-      const USE_DUMMY_DATA = true
+      const USE_DUMMY_DATA = process.env.NEXT_PUBLIC_USE_DUMMY_DATA === 'true'
       if (USE_DUMMY_DATA) {
         await new Promise(resolve => setTimeout(resolve, 100))
         // Return dummy suppliers
@@ -82,48 +74,91 @@ export default function CreateMaterialReceivingPage() {
           { id: 'sup-3', name: 'Global Supply Co', code: 'SUP-003' },
         ]
       }
-      const response = await apiClient.get('/suppliers')
-      return response.data?.data || response.data || []
+      const { data: response } = await apiClient.get('/suppliers')
+      // Backend ResponseInterceptor wraps: { success: true, data: { data: [...], meta: {...} }, message: "..." }
+      // Extract the actual data from the wrapped response
+      const responseData = response?.data || response
+      // Ensure we return an array
+      if (Array.isArray(responseData)) {
+        return responseData
+      }
+      // If it's an object with a data property, extract it
+      if (responseData?.data && Array.isArray(responseData.data)) {
+        return responseData.data
+      }
+      return []
     },
   })
-  const suppliers = suppliersData || []
+  // Ensure suppliers is always an array
+  const suppliers = Array.isArray(suppliersData) ? suppliersData : []
 
-  // Use dummy data for warehouses
+  // Fetch warehouses
   const { data: warehousesData } = useQuery({
     queryKey: ['warehouses'],
     queryFn: async () => {
-      const USE_DUMMY_DATA = true
+      const USE_DUMMY_DATA = process.env.NEXT_PUBLIC_USE_DUMMY_DATA === 'true'
       if (USE_DUMMY_DATA) {
         await new Promise(resolve => setTimeout(resolve, 100))
         const { dummyWarehouses } = await import('@/data/dummy/factory/warehouses')
         return dummyWarehouses.map(w => ({ id: w.id, name: w.name, code: w.code }))
       }
-      const response = await apiClient.get('/warehouses')
-      return response.data?.data || response.data || []
+      const { data: response } = await apiClient.get('/warehouses')
+      // Backend ResponseInterceptor wraps: { success: true, data: { data: [...], meta: {...} }, message: "..." }
+      // Extract the actual data from the wrapped response
+      const responseData = response?.data || response
+      // Ensure we return an array
+      if (Array.isArray(responseData)) {
+        return responseData
+      }
+      // If it's an object with a data property, extract it
+      if (responseData?.data && Array.isArray(responseData.data)) {
+        return responseData.data
+      }
+      return []
     },
   })
-  const warehouses = warehousesData || []
+  // Ensure warehouses is always an array
+  const warehouses = Array.isArray(warehousesData) ? warehousesData : []
 
   const warehouseId = watch('warehouseId')
 
-  // Fetch zones for selected warehouse (using dummy data)
+  // Fetch zones for selected warehouse
   const { data: zonesData } = useQuery({
     queryKey: ['warehouse-zones', warehouseId],
     queryFn: async () => {
       if (!warehouseId) return []
-      const USE_DUMMY_DATA = true
+      const USE_DUMMY_DATA = process.env.NEXT_PUBLIC_USE_DUMMY_DATA === 'true'
       if (USE_DUMMY_DATA) {
         await new Promise(resolve => setTimeout(resolve, 100))
         const { getAllDummyZones } = await import('@/data/dummy/factory/warehouses')
         const allZones = getAllDummyZones()
         return allZones.filter(z => z.warehouseId === warehouseId).map(z => ({ id: z.id, name: z.name, code: z.code }))
       }
-      const response = await apiClient.get(`/warehouses/${warehouseId}/zones`)
-      return response.data?.data || response.data || []
+      const { data: response } = await apiClient.get(`/warehouses/${warehouseId}/zones`)
+      // Backend ResponseInterceptor wraps: { success: true, data: { data: [...], meta: {...} }, message: "..." }
+      // Extract the actual data from the wrapped response
+      const responseData = response?.data || response
+      // Ensure we return an array
+      if (Array.isArray(responseData)) {
+        return responseData
+      }
+      // If it's an object with a data property, extract it
+      if (responseData?.data && Array.isArray(responseData.data)) {
+        return responseData.data
+      }
+      return []
     },
     enabled: !!warehouseId,
   })
-  const zones = zonesData || []
+  // Ensure zones is always an array
+  const zones = Array.isArray(zonesData) ? zonesData : []
+
+  // Fetch products
+  const { data: productsData } = useProducts({ limit: 100 })
+  // Ensure products is always an array - handle paginated response
+  const products = Array.isArray(productsData)
+    ? productsData
+    : (productsData?.data || []) as Product[]
 
   const onSubmit = async (data: MaterialReceivingFormData) => {
     if (data.items.length === 0) {
@@ -354,9 +389,11 @@ export default function CreateMaterialReceivingPage() {
                                   value={watch(`items.${index}.productId`) || ''}
                                   onValueChange={(value) => {
                                     setValue(`items.${index}.productId`, value)
-                                    const product = dummyProducts.find(p => p.id === value)
+                                    const product = products.find((p: Product) => p.id === value)
                                     if (product) {
-                                      setValue(`items.${index}.unit`, product.unit)
+                                      // Use symbol if available, otherwise fallback to uom or 'UNIT'
+                                      const unit = product.symbol || product.uom || 'UNIT'
+                                      setValue(`items.${index}.unit`, unit)
                                     }
                                   }}
                                 >
@@ -364,9 +401,9 @@ export default function CreateMaterialReceivingPage() {
                                     <SelectValue placeholder="Select product" />
                                   </SelectTrigger>
                                   <SelectContent>
-                                    {dummyProducts.map((product) => (
+                                    {products.map((product: Product) => (
                                       <SelectItem key={product.id} value={product.id}>
-                                        {product.name} ({product.code})
+                                        {product.name} ({product.code || product.sku || 'N/A'})
                                       </SelectItem>
                                     ))}
                                   </SelectContent>

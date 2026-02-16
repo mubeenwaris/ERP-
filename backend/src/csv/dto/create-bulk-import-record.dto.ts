@@ -1,13 +1,20 @@
-import { ApiProperty } from '@nestjs/swagger';
-import { IsString, IsNumber, IsArray, IsOptional, IsEnum, IsObject } from 'class-validator';
-import { ImportStatus } from './bulk-import-record.dto';
+import { ApiProperty } from "@nestjs/swagger";
+import {
+  IsString,
+  IsNumber,
+  IsArray,
+  IsOptional,
+  IsEnum,
+  IsObject,
+} from "class-validator";
+import { ImportStatus } from "./bulk-import-record.dto";
 
 export class CreateBulkImportRecordDto {
-  @ApiProperty({ example: 'products-import-2024-01-15.xlsx' })
+  @ApiProperty({ example: "products-import-2024-01-15.xlsx" })
   @IsString()
   fileName: string;
 
-  @ApiProperty({ example: 'products-import-2024-01-15.xlsx' })
+  @ApiProperty({ example: "products-import-2024-01-15.xlsx" })
   @IsString()
   originalFileName: string;
 
@@ -33,18 +40,18 @@ export class CreateBulkImportRecordDto {
   @IsString({ each: true })
   errors?: string[];
 
-  @ApiProperty({ example: 'uuid' })
+  @ApiProperty({ example: "uuid" })
   @IsString()
   userId: string;
 
-  @ApiProperty({ 
+  @ApiProperty({
     example: {
       productsCreated: 0,
       productsUpdated: 0,
       categoriesCreated: 0,
-      uomsCreated: 0
+      uomsCreated: 0,
     },
-    required: false 
+    required: false,
   })
   @IsOptional()
   @IsObject()

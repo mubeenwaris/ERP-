@@ -191,7 +191,39 @@ export default function SalesHistoryPage() {
   const [cancelReason, setCancelReason] = useState('');
   const cancelSaleMutation = useCancelSale();
   const [isRecalculatingStatus, setIsRecalculatingStatus] = useState(false);
-  
+  const [showPaymentModal, setShowPaymentModal] = useState(false);
+  const [saleForPayment, setSaleForPayment] = useState<Sale | null>(null);
+  const [isProcessingPayment, setIsProcessingPayment] = useState(false);
+  const [paymentAmount, setPaymentAmount] = useState(0);
+  const [paymentMethod, setPaymentMethod] = useState('CASH');
+    // Handler to open payment modal
+    const handleOpenPaymentModal = (sale: Sale) => {
+      setSaleForPayment(sale);
+      setPaymentAmount(sale.totalAmount - sale.amountPaid);
+      setPaymentMethod('CASH');
+      setShowPaymentModal(true);
+    };
+
+    // Handler to process payment
+    const handleProcessPayment = async () => {
+      if (!saleForPayment) return;
+      setIsProcessingPayment(true);
+      try {
+        await apiClient.post(`/pos/sales/${saleForPayment.id}/payments`, {
+          amount: paymentAmount,
+          paymentMethod,
+        });
+        toast.success('Payment added successfully');
+        setShowPaymentModal(false);
+        setSaleForPayment(null);
+        await loadSales();
+      } catch (error: any) {
+        toast.error(error.response?.data?.message || 'Failed to add payment');
+      } finally {
+        setIsProcessingPayment(false);
+      }
+    };
+
   // Filters
   const [searchTerm, setSearchTerm] = useState('');
   const [dateRange, setDateRange] = useState<DateRange | undefined>();
@@ -1001,6 +1033,65 @@ export default function SalesHistoryPage() {
                                   );
                                 }
                               })()}
+                              {/* Add Payment - Show for DRAFT, COMPLETED, PARTIAL, CREDIT */}
+                              {(sale.status === 'DRAFT' || sale.status === 'COMPLETED' || sale.status === 'PARTIAL' || sale.status === 'CREDIT') &&
+                                (sale.paymentStatus === 'PENDING' || sale.paymentStatus === 'PARTIAL') && (
+                                  <>
+                                    <DropdownMenuSeparator />
+                                    <DropdownMenuItem
+                                      onClick={() => handleOpenPaymentModal(sale)}
+                                      className="cursor-pointer text-green-600"
+                                    >
+                                      <CreditCard className="h-4 w-4 mr-2" />
+                                      Add Payment
+                                    </DropdownMenuItem>
+                                  </>
+                                )}
+                                    {/* Payment Modal */}
+                                    {showPaymentModal && saleForPayment && (
+                                      <Dialog open={showPaymentModal} onOpenChange={setShowPaymentModal}>
+                                        <DialogContent>
+                                          <DialogHeader>
+                                            <DialogTitle>Add Payment</DialogTitle>
+                                          </DialogHeader>
+                                          <div className="space-y-4">
+                                            <div>
+                                              <Label>Amount</Label>
+                                              <Input
+                                                type="number"
+                                                min={1}
+                                                max={saleForPayment.totalAmount - saleForPayment.amountPaid}
+                                                value={paymentAmount}
+                                                onChange={e => setPaymentAmount(Number(e.target.value))}
+                                                className="w-full"
+                                              />
+                                            </div>
+                                            <div>
+                                              <Label>Method</Label>
+                                              <Select value={paymentMethod} onValueChange={setPaymentMethod}>
+                                                <SelectTrigger className="w-full">
+                                                  <SelectValue />
+                                                </SelectTrigger>
+                                                <SelectContent>
+                                                  <SelectItem value="CASH">Cash</SelectItem>
+                                                  <SelectItem value="CREDIT">Credit</SelectItem>
+                                                  <SelectItem value="CHEQUE">Cheque</SelectItem>
+                                                  <SelectItem value="ONLINE">Online</SelectItem>
+                                                </SelectContent>
+                                              </Select>
+                                            </div>
+                                          </div>
+                                          <DialogFooter>
+                                            <Button variant="outline" onClick={() => setShowPaymentModal(false)} disabled={isProcessingPayment}>
+                                              Cancel
+                                            </Button>
+                                            <Button onClick={handleProcessPayment} disabled={isProcessingPayment || paymentAmount <= 0}>
+                                              {isProcessingPayment ? 'Processing...' : 'Add Payment'}
+                                            </Button>
+                                          </DialogFooter>
+                                        </DialogContent>
+                                      </Dialog>
+                                    )}
                               {/* Cancel - Show for cancellable sales */}
                               {sale.status !== 'CANCELLED' && 
                                sale.status !== 'REFUNDED' && 

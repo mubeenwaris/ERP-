@@ -1,6 +1,16 @@
-import { ApiProperty } from '@nestjs/swagger';
-import { IsEnum, IsDateString, IsNumber, IsOptional, IsString, Min } from 'class-validator';
-import { PaymentMethod, PaymentStatus } from '../../../../prisma/generated/master-client';
+import { ApiProperty } from "@nestjs/swagger";
+import {
+  IsEnum,
+  IsDateString,
+  IsNumber,
+  IsOptional,
+  IsString,
+  Min,
+} from "class-validator";
+import {
+  PaymentMethod,
+  PaymentStatus,
+} from "../../../../prisma/generated/master-client";
 
 export class UpdatePaymentDto {
   @ApiProperty({ example: 99.99, required: false })
@@ -9,12 +19,12 @@ export class UpdatePaymentDto {
   @Min(0)
   amount?: number;
 
-  @ApiProperty({ example: 'USD', required: false })
+  @ApiProperty({ example: "USD", required: false })
   @IsOptional()
   @IsString()
   currency?: string;
 
-  @ApiProperty({ example: '2024-01-01T00:00:00Z', required: false })
+  @ApiProperty({ example: "2024-01-01T00:00:00Z", required: false })
   @IsOptional()
   @IsDateString()
   paymentDate?: string;
@@ -24,7 +34,7 @@ export class UpdatePaymentDto {
   @IsEnum(PaymentMethod)
   paymentMethod?: PaymentMethod;
 
-  @ApiProperty({ example: 'TXN123456', required: false })
+  @ApiProperty({ example: "TXN123456", required: false })
   @IsOptional()
   @IsString()
   referenceNumber?: string;
@@ -34,9 +44,8 @@ export class UpdatePaymentDto {
   @IsEnum(PaymentStatus)
   status?: PaymentStatus;
 
-  @ApiProperty({ example: 'Payment notes', required: false })
+  @ApiProperty({ example: "Payment notes", required: false })
   @IsOptional()
   @IsString()
   notes?: string;
 }
-

@@ -1,7 +1,7 @@
-import { Global, Module } from '@nestjs/common';
-import { MultiTenantPrismaService } from './multi-tenant-prisma.service';
-import { EncryptionService } from './encryption.service';
-import { MasterPrismaModule } from '../master-prisma/master-prisma.module';
+import { Global, Module } from "@nestjs/common";
+import { MultiTenantPrismaService } from "./multi-tenant-prisma.service";
+import { EncryptionService } from "./encryption.service";
+import { MasterPrismaModule } from "../master-prisma/master-prisma.module";
 
 /**
  * Global module that provides multi-tenant Prisma client management
@@ -14,4 +14,3 @@ import { MasterPrismaModule } from '../master-prisma/master-prisma.module';
   exports: [EncryptionService, MultiTenantPrismaService],
 })
 export class MultiTenantPrismaModule {}
-

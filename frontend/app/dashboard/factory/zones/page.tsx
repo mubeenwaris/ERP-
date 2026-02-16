@@ -80,13 +80,27 @@ export default function ZonesPage() {
   const { data: warehousesData, isLoading: warehousesLoading } = useWarehouses({ limit: 1000 })
   const warehouses = warehousesData?.data || []
 
+  // #region agent log
+  useEffect(() => {
+    if (typeof window !== 'undefined' && warehouses.length > 0) {
+      fetch('http://127.0.0.1:7242/ingest/56a9e1c9-01c1-40be-a4cd-798dd9e71b5f',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({location:'zones/page.tsx:81',message:'Warehouses loaded for zones page',data:{warehousesCount:warehouses.length,warehouses:warehouses.map((w:any)=>({id:w.id,name:w.name})),warehousesDataKeys:warehousesData?Object.keys(warehousesData):null},timestamp:Date.now(),sessionId:'debug-session',runId:'run1',hypothesisId:'V'})}).catch(()=>{});
+    }
+  }, [warehouses, warehousesData]);
+  // #endregion
+
   // Fetch all zones from all warehouses
   useEffect(() => {
     const fetchAllZones = async () => {
       setIsLoadingZones(true)
       try {
         // Check if we should use dummy data
-        const USE_DUMMY_DATA = true // This should match the flag in useWarehouses.ts
+        const USE_DUMMY_DATA = process.env.NEXT_PUBLIC_USE_DUMMY_DATA === 'true' // This should match the flag in useWarehouses.ts
+        
+        // #region agent log
+        if (typeof window !== 'undefined') {
+          fetch('http://127.0.0.1:7242/ingest/56a9e1c9-01c1-40be-a4cd-798dd9e71b5f',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({location:'zones/page.tsx:90',message:'Starting zones fetch',data:{USE_DUMMY_DATA,warehousesCount:warehouses.length,warehouseIds:warehouses.map((w:any)=>w.id)},timestamp:Date.now(),sessionId:'debug-session',runId:'run1',hypothesisId:'W'})}).catch(()=>{});
+        }
+        // #endregion
         
         if (USE_DUMMY_DATA) {
           // Use dummy data - get all zones at once
@@ -97,8 +111,20 @@ export default function ZonesPage() {
           
           // Get current state from dummyDataStore (includes dynamically created/modified zones)
           const store = getDummyDataStore()
+          // #region agent log
+          if (typeof window !== 'undefined') {
+            fetch('http://127.0.0.1:7242/ingest/56a9e1c9-01c1-40be-a4cd-798dd9e71b5f',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({location:'zones/page.tsx:100',message:'Dummy store retrieved',data:{storeZonesSize:store.zones.size,storeZonesKeys:Array.from(store.zones.keys()),warehousesCount:warehouses.length},timestamp:Date.now(),sessionId:'debug-session',runId:'run1',hypothesisId:'X'})}).catch(()=>{});
+          }
+          // #endregion
+          
           // Pass current warehouses list and zones map to include all zones
           const allZonesData = getAllDummyZones(warehouses, store.zones)
+          
+          // #region agent log
+          if (typeof window !== 'undefined') {
+            fetch('http://127.0.0.1:7242/ingest/56a9e1c9-01c1-40be-a4cd-798dd9e71b5f',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({location:'zones/page.tsx:105',message:'Dummy zones retrieved',data:{allZonesDataCount:allZonesData.length,allZonesData:allZonesData.map((z:any)=>({id:z.id,name:z.name,warehouseId:z.warehouse?.id}))},timestamp:Date.now(),sessionId:'debug-session',runId:'run1',hypothesisId:'Y'})}).catch(()=>{});
+          }
+          // #endregion
           
           setAllZones(allZonesData)
         } else {
@@ -106,7 +132,23 @@ export default function ZonesPage() {
           const zonesPromises = warehouses.map(async (warehouse: any) => {
             try {
               const response = await apiClient.get(`/warehouses/${warehouse.id}/zones`)
-              const zones = (response.data || []).map((zone: any) => ({
+              // #region agent log
+              if (typeof window !== 'undefined') {
+                fetch('http://127.0.0.1:7242/ingest/56a9e1c9-01c1-40be-a4cd-798dd9e71b5f',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({location:'zones/page.tsx:112',message:'API zones response for warehouse',data:{warehouseId:warehouse.id,responseData:response.data,responseDataType:typeof response.data,isArray:Array.isArray(response.data),hasData:'data' in (response.data||{}),responseDataKeys:response.data?Object.keys(response.data):null},timestamp:Date.now(),sessionId:'debug-session',runId:'run1',hypothesisId:'Z'})}).catch(()=>{});
+              }
+              // #endregion
+              
+              // Handle wrapped response
+              let zones = []
+              if (Array.isArray(response.data)) {
+                zones = response.data
+              } else if (response.data?.data && Array.isArray(response.data.data)) {
+                zones = response.data.data
+              } else if (response.data?.data?.data && Array.isArray(response.data.data.data)) {
+                zones = response.data.data.data
+              }
+              
+              const zonesWithWarehouse = zones.map((zone: any) => ({
                 ...zone,
                 warehouse: {
                   id: warehouse.id,
@@ -114,17 +156,41 @@ export default function ZonesPage() {
                   code: warehouse.code,
                 },
               }))
-              return zones
+              
+              // #region agent log
+              if (typeof window !== 'undefined') {
+                fetch('http://127.0.0.1:7242/ingest/56a9e1c9-01c1-40be-a4cd-798dd9e71b5f',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({location:'zones/page.tsx:130',message:'Zones processed for warehouse',data:{warehouseId:warehouse.id,zonesCount:zonesWithWarehouse.length,zones:zonesWithWarehouse.map((z:any)=>({id:z.id,name:z.name}))},timestamp:Date.now(),sessionId:'debug-session',runId:'run1',hypothesisId:'AA'})}).catch(()=>{});
+              }
+              // #endregion
+              
+              return zonesWithWarehouse
             } catch (error) {
+              // #region agent log
+              if (typeof window !== 'undefined') {
+                fetch('http://127.0.0.1:7242/ingest/56a9e1c9-01c1-40be-a4cd-798dd9e71b5f',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({location:'zones/page.tsx:137',message:'Error fetching zones for warehouse',data:{warehouseId:warehouse.id,error:error instanceof Error?error.message:String(error)},timestamp:Date.now(),sessionId:'debug-session',runId:'run1',hypothesisId:'AB'})}).catch(()=>{});
+              }
+              // #endregion
               return []
             }
           })
           const zonesArrays = await Promise.all(zonesPromises)
           const flatZones = zonesArrays.flat()
+          
+          // #region agent log
+          if (typeof window !== 'undefined') {
+            fetch('http://127.0.0.1:7242/ingest/56a9e1c9-01c1-40be-a4cd-798dd9e71b5f',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({location:'zones/page.tsx:145',message:'All API zones collected',data:{flatZonesCount:flatZones.length,flatZones:flatZones.map((z:any)=>({id:z.id,name:z.name,warehouseId:z.warehouse?.id}))},timestamp:Date.now(),sessionId:'debug-session',runId:'run1',hypothesisId:'AC'})}).catch(()=>{});
+          }
+          // #endregion
+          
           setAllZones(flatZones)
         }
       } catch (error) {
         console.error('Error fetching zones:', error)
+        // #region agent log
+        if (typeof window !== 'undefined') {
+          fetch('http://127.0.0.1:7242/ingest/56a9e1c9-01c1-40be-a4cd-798dd9e71b5f',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({location:'zones/page.tsx:152',message:'Error in fetchAllZones',data:{error:error instanceof Error?error.message:String(error)},timestamp:Date.now(),sessionId:'debug-session',runId:'run1',hypothesisId:'AD'})}).catch(()=>{});
+        }
+        // #endregion
       } finally {
         setIsLoadingZones(false)
       }
@@ -134,6 +200,14 @@ export default function ZonesPage() {
       fetchAllZones()
     }
   }, [warehouses])
+
+  // #region agent log
+  useEffect(() => {
+    if (typeof window !== 'undefined') {
+      fetch('http://127.0.0.1:7242/ingest/56a9e1c9-01c1-40be-a4cd-798dd9e71b5f',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({location:'zones/page.tsx:195',message:'allZones state updated',data:{allZonesCount:allZones.length,allZones:allZones.map((z:any)=>({id:z.id,name:z.name,warehouseId:z.warehouse?.id})),isLoadingZones},timestamp:Date.now(),sessionId:'debug-session',runId:'run1',hypothesisId:'AE'})}).catch(()=>{});
+    }
+  }, [allZones, isLoadingZones]);
+  // #endregion
 
   // Filter zones
   const filteredZones = allZones.filter((zone) => {
@@ -151,9 +225,20 @@ export default function ZonesPage() {
     return matchesSearch && matchesType && matchesWarehouse && matchesStatus
   })
 
+  // #region agent log
+  useEffect(() => {
+    if (typeof window !== 'undefined') {
+      fetch('http://127.0.0.1:7242/ingest/56a9e1c9-01c1-40be-a4cd-798dd9e71b5f',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({location:'zones/page.tsx:200',message:'Filtered zones calculated',data:{filteredZonesCount:filteredZones.length,allZonesCount:allZones.length,search:debouncedSearch,zoneTypeFilter,warehouseFilter,statusFilter,filteredZones:filteredZones.map((z:any)=>({id:z.id,name:z.name}))},timestamp:Date.now(),sessionId:'debug-session',runId:'run1',hypothesisId:'AF'})}).catch(()=>{});
+    }
+  }, [filteredZones, allZones, debouncedSearch, zoneTypeFilter, warehouseFilter, statusFilter]);
+  // #endregion
+
   const handleRefresh = async () => {
     setIsRefreshing(true)
     await queryClient.invalidateQueries({ queryKey: ['warehouses'] })
+    // Trigger zones refetch by updating warehouses dependency
+    // The useEffect will automatically refetch zones when warehouses change
+    await queryClient.refetchQueries({ queryKey: ['warehouses'] })
     setTimeout(() => setIsRefreshing(false), 1000)
   }
 

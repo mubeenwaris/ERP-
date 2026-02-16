@@ -1,19 +1,19 @@
-import { BadRequestException } from '@nestjs/common';
-import * as path from 'path';
+import { BadRequestException } from "@nestjs/common";
+import * as path from "path";
 
 export const ALLOWED_MIME_TYPES = {
-  csv: ['text/csv', 'application/csv'],
+  csv: ["text/csv", "application/csv"],
   excel: [
-    'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet',
-    'application/vnd.ms-excel',
+    "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
+    "application/vnd.ms-excel",
   ],
-  image: ['image/jpeg', 'image/png', 'image/gif', 'image/webp'],
+  image: ["image/jpeg", "image/png", "image/gif", "image/webp"],
 };
 
 export const ALLOWED_EXTENSIONS = {
-  csv: ['.csv'],
-  excel: ['.xlsx', '.xls'],
-  image: ['.jpg', '.jpeg', '.png', '.gif', '.webp'],
+  csv: [".csv"],
+  excel: [".xlsx", ".xls"],
+  image: [".jpg", ".jpeg", ".png", ".gif", ".webp"],
 };
 
 export const MAX_FILE_SIZE = {
@@ -28,23 +28,23 @@ export function validateFile(
   maxSize: number,
 ): void {
   if (!file) {
-    throw new BadRequestException('No file uploaded');
+    throw new BadRequestException("No file uploaded");
   }
 
   // Validate MIME type
   if (!allowedTypes.includes(file.mimetype)) {
     throw new BadRequestException(
-      `Invalid file type. Allowed types: ${allowedTypes.join(', ')}`,
+      `Invalid file type. Allowed types: ${allowedTypes.join(", ")}`,
     );
   }
 
   // Validate file extension
   const ext = path.extname(file.originalname).toLowerCase();
   const allowedExts = getAllowedExtensions(allowedTypes);
-  
+
   if (!allowedExts.includes(ext)) {
     throw new BadRequestException(
-      `Invalid file extension. Allowed extensions: ${allowedExts.join(', ')}`,
+      `Invalid file extension. Allowed extensions: ${allowedExts.join(", ")}`,
     );
   }
 
@@ -56,20 +56,24 @@ export function validateFile(
   }
 
   // Validate filename (prevent path traversal)
-  if (file.originalname.includes('..') || file.originalname.includes('/') || file.originalname.includes('\\')) {
-    throw new BadRequestException('Invalid filename');
+  if (
+    file.originalname.includes("..") ||
+    file.originalname.includes("/") ||
+    file.originalname.includes("\\")
+  ) {
+    throw new BadRequestException("Invalid filename");
   }
 }
 
 function getAllowedExtensions(mimeTypes: string[]): string[] {
   const extensions = [];
-  if (mimeTypes.some(mt => ALLOWED_MIME_TYPES.csv.includes(mt))) {
+  if (mimeTypes.some((mt) => ALLOWED_MIME_TYPES.csv.includes(mt))) {
     extensions.push(...ALLOWED_EXTENSIONS.csv);
   }
-  if (mimeTypes.some(mt => ALLOWED_MIME_TYPES.excel.includes(mt))) {
+  if (mimeTypes.some((mt) => ALLOWED_MIME_TYPES.excel.includes(mt))) {
     extensions.push(...ALLOWED_EXTENSIONS.excel);
   }
-  if (mimeTypes.some(mt => ALLOWED_MIME_TYPES.image.includes(mt))) {
+  if (mimeTypes.some((mt) => ALLOWED_MIME_TYPES.image.includes(mt))) {
     extensions.push(...ALLOWED_EXTENSIONS.image);
   }
   return extensions;
@@ -77,7 +81,7 @@ function getAllowedExtensions(mimeTypes: string[]): string[] {
 
 export function sanitizeFilename(filename: string): string {
   return filename
-    .replace(/[^a-zA-Z0-9.-]/g, '_')
-    .replace(/\.{2,}/g, '.')
+    .replace(/[^a-zA-Z0-9.-]/g, "_")
+    .replace(/\.{2,}/g, ".")
     .toLowerCase();
 }

@@ -60,7 +60,12 @@ export default function StockByWarehousePage() {
     limit: 50,
   })
 
-  const stockBalances = stockData?.data || []
+  // Safely extract stockBalances array from potentially nested response
+  const stockBalances = Array.isArray(stockData?.data) 
+    ? stockData.data 
+    : Array.isArray(stockData) 
+    ? stockData 
+    : []
   const stockMeta = stockData?.meta
 
   const handleRefresh = async () => {
@@ -77,7 +82,9 @@ export default function StockByWarehousePage() {
 
   // Calculate warehouse-wise summary
   const warehouseSummary = warehouses.map((warehouse: Warehouse) => {
-    const warehouseStock = stockBalances.filter((b: any) => b.warehouseId === warehouse.id)
+    const warehouseStock = Array.isArray(stockBalances) 
+      ? stockBalances.filter((b: any) => b.warehouseId === warehouse.id)
+      : []
     const totalQuantity = warehouseStock.reduce((sum: number, b: any) => sum + b.quantity, 0)
     const totalValue = warehouseStock.reduce((sum: number, b: any) => sum + (b.quantity * (b.product?.price || 0)), 0)
     const productCount = new Set(warehouseStock.map((b: any) => b.productId)).size

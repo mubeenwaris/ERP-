@@ -1,6 +1,6 @@
 'use client'
 
-import { useState } from 'react'
+import { useState, useMemo } from 'react'
 import { useQueryClient } from '@tanstack/react-query'
 import { useRouter } from 'next/navigation'
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card'
@@ -18,7 +18,7 @@ import { format } from 'date-fns'
 export default function MachinesPage() {
   const router = useRouter()
   const queryClient = useQueryClient()
-  
+
   const [search, setSearch] = useState('')
   const [plantFilter, setPlantFilter] = useState<string>('all')
   const [statusFilter, setStatusFilter] = useState<string>('all')
@@ -29,8 +29,17 @@ export default function MachinesPage() {
   const debouncedSearch = useDebounce(search, 300)
 
   // Fetch plants for filter
-  const { data: plantsData } = usePlants({ limit: 100 })
-  const plants = plantsData?.data || []
+  const { data: plantsResponse } = usePlants({ limit: 100 })
+  const plants = useMemo(() => {
+    if (!plantsResponse) return []
+    // Deep probe for data array
+    const rawData = (plantsResponse as any).data ?? plantsResponse
+    if (!Array.isArray(rawData) && typeof rawData === 'object' && rawData !== null) {
+      const arrayKey = Object.keys(rawData).find(key => Array.isArray((rawData as any)[key]))
+      if (arrayKey) return (rawData as any)[arrayKey]
+    }
+    return Array.isArray(rawData) ? rawData : []
+  }, [plantsResponse])
 
   // Build filters
   const filters: MachineFilters = {
@@ -43,12 +52,32 @@ export default function MachinesPage() {
   }
 
   // Fetch machines
-  const { data: machinesData, isLoading } = useMachines(filters)
-  const machines = machinesData?.data || []
-  const totalPages = machinesData?.meta?.totalPages || 1
+  const { data: machinesResponse, isLoading } = useMachines(filters)
+  const machines = useMemo(() => {
+    if (!machinesResponse) return []
+    // Deep probe for data array
+    const rawData = (machinesResponse as any).data ?? machinesResponse
+    if (!Array.isArray(rawData) && typeof rawData === 'object' && rawData !== null) {
+      const arrayKey = Object.keys(rawData).find(key => Array.isArray((rawData as any)[key]))
+      if (arrayKey) return (rawData as any)[arrayKey]
+    }
+    return Array.isArray(rawData) ? rawData : []
+  }, [machinesResponse])
+
+  const totalPages = useMemo(() => {
+    if (!machinesResponse || Array.isArray(machinesResponse)) return 1
+    return (machinesResponse as any).meta?.totalPages || 1
+  }, [machinesResponse])
 
   // Get unique machine types for filter
-  const machineTypes = Array.from(new Set(machines.map((m: { type: string }) => m.type))) as string[]
+  const machineTypes = useMemo(() => {
+    if (!Array.isArray(machines)) return []
+    // Extract types, filter out invalid values, and ensure uniqueness
+    const types = machines
+      .map((m: Machine) => m.type || (m as any).machineType)
+      .filter((type): type is string => typeof type === 'string' && type.trim() !== '')
+    return Array.from(new Set(types)) as string[]
+  }, [machines])
 
   const handleRefresh = async () => {
     setIsRefreshing(true)
@@ -125,7 +154,7 @@ export default function MachinesPage() {
                     </SelectTrigger>
                     <SelectContent>
                       <SelectItem value="all">All Plants</SelectItem>
-                      {plants.map((plant: Plant) => (
+                      {Array.isArray(plants) && plants.map((plant: Plant) => (
                         <SelectItem key={plant.id} value={plant.id}>
                           {plant.name}
                         </SelectItem>
@@ -150,11 +179,13 @@ export default function MachinesPage() {
                     </SelectTrigger>
                     <SelectContent>
                       <SelectItem value="all">All Types</SelectItem>
-                      {machineTypes.map((type: string) => (
-                        <SelectItem key={type} value={type}>
-                          {type}
-                        </SelectItem>
-                      ))}
+                      {Array.isArray(machineTypes) && machineTypes
+                        .filter((type: string) => type && type.trim() !== '')
+                        .map((type: string) => (
+                          <SelectItem key={`machine-type-${type}`} value={type}>
+                            {type}
+                          </SelectItem>
+                        ))}
                     </SelectContent>
                   </Select>
                   <div className="flex gap-2">
@@ -168,9 +199,9 @@ export default function MachinesPage() {
                       Refresh
                     </Button>
                     {(search || plantFilter !== 'all' || statusFilter !== 'all' || typeFilter !== 'all') && (
-                      <Button 
-                        variant="outline" 
-                        onClick={clearFilters} 
+                      <Button
+                        variant="outline"
+                        onClick={clearFilters}
                         className="h-11 border-gray-300 text-gray-700 hover:bg-gray-50"
                       >
                         <X className="h-4 w-4 mr-2" />
@@ -205,9 +236,9 @@ export default function MachinesPage() {
                       </TableRow>
                     </TableHeader>
                     <TableBody>
-                      {machines.map((machine: Machine) => (
-                        <TableRow 
-                          key={machine.id} 
+                      {Array.isArray(machines) && machines.map((machine: Machine) => (
+                        <TableRow
+                          key={machine.id}
                           className="border-gray-200 hover:bg-gray-50 cursor-pointer"
                           onClick={() => router.push(`/dashboard/factory/plants/${machine.plantId}`)}
                         >

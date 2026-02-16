@@ -111,20 +111,45 @@ export default function WarehousesPage() {
     queryKey: ['locations'],
     queryFn: async () => {
       const response = await apiClient.get('/locations')
-      return response.data?.data || response.data || []
+      const responseData = response.data
+      // Handle wrapped response from ResponseInterceptor
+      if (responseData && typeof responseData === 'object' && 'data' in responseData && !Array.isArray(responseData.data)) {
+        return responseData.data
+      }
+      return responseData
     },
   })
-  const locations = (locationsData || []) as Location[]
+  // Handle wrapped response for locations
+  const locations: Location[] = Array.isArray(locationsData?.data) 
+    ? locationsData.data 
+    : Array.isArray(locationsData?.data?.data)
+    ? locationsData.data.data
+    : Array.isArray(locationsData)
+    ? locationsData
+    : []
 
   // Fetch users for manager dropdown
   const { data: usersData } = useQuery({
     queryKey: ['users'],
     queryFn: async () => {
       const response = await apiClient.get('/users?limit=100')
-      return response.data?.data || response.data || []
+      const responseData = response.data
+      // Handle wrapped response from ResponseInterceptor
+      if (responseData && typeof responseData === 'object' && 'data' in responseData && !Array.isArray(responseData.data)) {
+        return responseData.data
+      }
+      return responseData
     },
   })
-  const users = (usersData || []) as User[]
+  // Handle wrapped response: { success, message, data: { data: [...], meta: {...} } }
+  // Or direct response: { data: [...], meta: {...} }
+  const users: User[] = Array.isArray(usersData?.data) 
+    ? usersData.data 
+    : Array.isArray(usersData?.data?.data)
+    ? usersData.data.data
+    : Array.isArray(usersData)
+    ? usersData
+    : []
 
   const handleEdit = (warehouse: Warehouse) => {
     setEditingWarehouse(warehouse)

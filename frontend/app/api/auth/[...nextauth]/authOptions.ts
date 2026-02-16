@@ -2,7 +2,8 @@ import { NextAuthOptions } from 'next-auth'
 import CredentialsProvider from 'next-auth/providers/credentials'
 import axios from 'axios'
 
-const API_BASE_URL = process.env.NEXT_PUBLIC_API_URL || 'http://localhost:5000/api'
+// Use internal URL for server-to-server calls if in Docker environment
+const API_BASE_URL = process.env.NEXTAUTH_BACKEND_URL || process.env.NEXT_PUBLIC_API_URL || 'http://localhost:5000/api'
 
 export const authOptions: NextAuthOptions = {
   providers: [
@@ -25,7 +26,7 @@ export const authOptions: NextAuthOptions = {
 
         try {
           console.log('Attempting login with:', credentials.email, 'tenantId:', credentials.tenantId)
-          
+
           const response = await axios.post(`${API_BASE_URL}/auth/login`, {
             email: credentials.email,
             password: credentials.password,
@@ -53,7 +54,7 @@ export const authOptions: NextAuthOptions = {
           }
         } catch (error) {
           console.error('Auth error:', error)
-          
+
           // Type guard to check if error is an AxiosError
           if (error && typeof error === 'object' && 'response' in error) {
             const axiosError = error as any
@@ -88,7 +89,7 @@ export const authOptions: NextAuthOptions = {
         // Set token expiration to match session maxAge (1 year)
         token.exp = Math.floor(Date.now() / 1000) + (365 * 24 * 60 * 60)
       }
-      
+
       // Always return token - no automatic expiration checks
       // This ensures the session persists until manual sign-out
       return token

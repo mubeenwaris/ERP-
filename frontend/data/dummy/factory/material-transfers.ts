@@ -1,16 +1,16 @@
 // Dummy data generator for Material Transfers
 // This file provides realistic dummy data for testing and development
 
-export type MaterialTransferStatus = 'PENDING' | 'IN_TRANSIT' | 'RECEIVED' | 'COMPLETED' | 'CANCELLED'
+export type MaterialTransferStatus = 'PENDING' | 'APPROVED' | 'IN_TRANSIT' | 'RECEIVED' | 'COMPLETED' | 'CANCELLED'
 
 export interface MaterialTransferItem {
   id: string
-  productId: string
+  productId?: string
   product: {
-    id: string
+    id?: string
     name: string
     code: string
-    unit: string
+    unit?: string
   }
   batchId?: string
   batch?: {
@@ -19,7 +19,7 @@ export interface MaterialTransferItem {
     expiryDate?: string
   }
   quantity: number
-  unit: string
+  unit?: string
   receivedQuantity?: number
   notes?: string
 }
@@ -117,7 +117,7 @@ const statuses: MaterialTransferStatus[] = ['PENDING', 'IN_TRANSIT', 'RECEIVED',
 
 export function generateDummyMaterialTransfers(count: number = 25): MaterialTransfer[] {
   const transfers: MaterialTransfer[] = []
-  
+
   for (let i = 1; i <= count; i++) {
     const status = statuses[Math.floor(Math.random() * statuses.length)]
     const fromWarehouse = dummyWarehouses[Math.floor(Math.random() * dummyWarehouses.length)]
@@ -126,27 +126,27 @@ export function generateDummyMaterialTransfers(count: number = 25): MaterialTran
     while (toWarehouse.id === fromWarehouse.id) {
       toWarehouse = dummyWarehouses[Math.floor(Math.random() * dummyWarehouses.length)]
     }
-    
+
     const fromZone = Math.random() > 0.5 ? dummyZones[Math.floor(Math.random() * dummyZones.length)] : undefined
     const toZone = Math.random() > 0.5 ? dummyZones[Math.floor(Math.random() * dummyZones.length)] : undefined
-    
+
     // Generate items (3-10 items per transfer)
     const itemsCount = Math.floor(Math.random() * 8) + 3
     const items: MaterialTransferItem[] = []
     let totalQuantity = 0
-    
+
     for (let j = 0; j < itemsCount; j++) {
       const product = dummyProducts[Math.floor(Math.random() * dummyProducts.length)]
       const quantity = Math.floor(Math.random() * 500) + 10
       totalQuantity += quantity
-      
+
       const hasBatch = Math.random() > 0.3
       const batch = hasBatch ? {
         id: `batch-${i}-${j}`,
         batchNumber: `BATCH-${Math.random().toString(36).substring(2, 10).toUpperCase()}`,
         expiryDate: Math.random() > 0.5 ? new Date(Date.now() + Math.random() * 2 * 365 * 24 * 60 * 60 * 1000).toISOString() : undefined,
       } : undefined
-      
+
       items.push({
         id: `item-${i}-${j}`,
         productId: product.id,
@@ -166,18 +166,18 @@ export function generateDummyMaterialTransfers(count: number = 25): MaterialTran
         notes: Math.random() > 0.7 ? 'Special handling required' : undefined,
       })
     }
-    
+
     const transferDate = new Date(Date.now() - Math.random() * 30 * 24 * 60 * 60 * 1000)
     const expectedDeliveryDate = new Date(transferDate.getTime() + Math.random() * 7 * 24 * 60 * 60 * 1000)
     const receivedDate = status === 'RECEIVED' || status === 'COMPLETED'
       ? new Date(transferDate.getTime() + Math.random() * (expectedDeliveryDate.getTime() - transferDate.getTime()))
       : undefined
-    
+
     const createdBy = dummyUsers[Math.floor(Math.random() * dummyUsers.length)]
     const receivedBy = status === 'RECEIVED' || status === 'COMPLETED'
       ? dummyUsers[Math.floor(Math.random() * dummyUsers.length)]
       : undefined
-    
+
     const transfer: MaterialTransfer = {
       id: `mt-${i.toString().padStart(4, '0')}`,
       transferNumber: `MT-${new Date().getFullYear()}-${i.toString().padStart(5, '0')}`,
@@ -202,10 +202,10 @@ export function generateDummyMaterialTransfers(count: number = 25): MaterialTran
       createdAt: transferDate.toISOString(),
       updatedAt: new Date().toISOString(),
     }
-    
+
     transfers.push(transfer)
   }
-  
+
   return transfers.sort((a, b) => new Date(b.createdAt).getTime() - new Date(a.createdAt).getTime())
 }
 
@@ -244,42 +244,42 @@ export function getDummyMaterialTransfers(filters?: {
 }): { data: MaterialTransfer[]; meta: { total: number; page: number; limit: number; totalPages: number } } {
   const store = initializeTransfersStore()
   let transfers = [...store]
-  
+
   // Apply filters
   if (filters?.search) {
     const searchLower = filters.search.toLowerCase()
-    transfers = transfers.filter(t => 
+    transfers = transfers.filter(t =>
       t.transferNumber.toLowerCase().includes(searchLower) ||
       t.fromWarehouse.name.toLowerCase().includes(searchLower) ||
       t.toWarehouse.name.toLowerCase().includes(searchLower) ||
       t.items.some(item => item.product.name.toLowerCase().includes(searchLower))
     )
   }
-  
+
   if (filters?.status) {
     transfers = transfers.filter(t => t.status === filters.status)
   }
-  
+
   if (filters?.fromWarehouseId) {
     transfers = transfers.filter(t => t.fromWarehouseId === filters.fromWarehouseId)
   }
-  
+
   if (filters?.toWarehouseId) {
     transfers = transfers.filter(t => t.toWarehouseId === filters.toWarehouseId)
   }
-  
+
   if (filters?.productId) {
     transfers = transfers.filter(t => t.items.some(item => item.productId === filters.productId))
   }
-  
+
   if (filters?.dateFrom) {
     transfers = transfers.filter(t => new Date(t.transferDate) >= new Date(filters.dateFrom!))
   }
-  
+
   if (filters?.dateTo) {
     transfers = transfers.filter(t => new Date(t.transferDate) <= new Date(filters.dateTo!))
   }
-  
+
   // Pagination
   const page = filters?.page || 1
   const limit = filters?.limit || 20
@@ -288,7 +288,7 @@ export function getDummyMaterialTransfers(filters?: {
   const startIndex = (page - 1) * limit
   const endIndex = startIndex + limit
   const paginatedTransfers = transfers.slice(startIndex, endIndex)
-  
+
   return {
     data: paginatedTransfers,
     meta: {
@@ -311,7 +311,7 @@ export function createDummyMaterialTransfer(data: Omit<MaterialTransfer, 'id' | 
     createdAt: new Date().toISOString(),
     updatedAt: new Date().toISOString(),
   }
-  
+
   store.push(newTransfer)
   return newTransfer
 }
@@ -324,14 +324,14 @@ export function updateDummyMaterialTransferStatus(
   const store = initializeTransfersStore()
   const index = store.findIndex(t => t.id === id)
   if (index === -1) return null
-  
+
   const updated: MaterialTransfer = {
     ...store[index],
     status,
     updatedAt: new Date().toISOString(),
     receivedDate: status === 'RECEIVED' || status === 'COMPLETED' ? new Date().toISOString() : store[index].receivedDate,
   }
-  
+
   store[index] = updated
   return updated
 }

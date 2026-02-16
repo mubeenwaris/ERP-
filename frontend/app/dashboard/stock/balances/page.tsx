@@ -23,6 +23,8 @@ interface StockBalance {
   productId: string
   locationId: string
   quantity: number
+  availableQuantity?: number
+  reservedQuantity?: number
   lastUpdated: string
   product: {
     id: string
@@ -734,7 +736,9 @@ export default function BalancesPage() {
                 </TableHead>
                 <TableHead>Product</TableHead>
                 <TableHead>Location</TableHead>
-                <TableHead>Quantity</TableHead>
+                <TableHead>Available</TableHead>
+                <TableHead>Reserved</TableHead>
+                <TableHead>Total</TableHead>
                 <TableHead>Unit</TableHead>
                 <TableHead>Reorder Level</TableHead>
                 <TableHead>Last Updated</TableHead>
@@ -783,14 +787,30 @@ export default function BalancesPage() {
                     </TableCell>
                     <TableCell>
                       <span className={`px-2 py-1 rounded-full text-xs font-medium ${
-                        balance.quantity <= balance.product.reorderLevel 
+                        (balance.availableQuantity ?? balance.quantity) <= balance.product.reorderLevel 
                           ? 'bg-red-100 text-red-800' 
-                          : balance.quantity > balance.product.reorderLevel * 2
+                          : (balance.availableQuantity ?? balance.quantity) > balance.product.reorderLevel * 2
                           ? 'bg-green-100 text-green-800'
                           : 'bg-yellow-100 text-yellow-800'
                       }`}>
-                        {balance.quantity}
+                        {balance.availableQuantity !== undefined ? balance.availableQuantity : balance.quantity}
                       </span>
+                    </TableCell>
+                    <TableCell>
+                      {balance.reservedQuantity !== undefined ? (
+                        <span className={`px-2 py-1 rounded-full text-xs font-medium ${
+                          balance.reservedQuantity > 0 
+                            ? 'bg-blue-100 text-blue-800' 
+                            : 'bg-gray-100 text-gray-800'
+                        }`}>
+                          {balance.reservedQuantity}
+                        </span>
+                      ) : (
+                        <span className="text-gray-400">—</span>
+                      )}
+                    </TableCell>
+                    <TableCell>
+                      <span className="font-semibold">{balance.quantity}</span>
                     </TableCell>
                     <TableCell>{balance.product.uom.symbol}</TableCell>
                     <TableCell>{balance.product.reorderLevel}</TableCell>

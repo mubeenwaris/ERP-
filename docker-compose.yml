@@ -1,4 +1,4 @@
-version: '3.8'
+# version: '3.8'
 
 services:
   # PostgreSQL Database
@@ -11,25 +11,11 @@ services:
       POSTGRES_USER: postgres
       POSTGRES_PASSWORD: password
     ports:
-      - "5432:5432"
+      - "5434:5432" # host port 5434 -> container 5432
     volumes:
       - postgres_data:/var/lib/postgresql/data
-      - ./backend/prisma/init.sql:/docker-entrypoint-initdb.d/init.sql
-    networks:
-      - inventory_network
-
-  # pgAdmin (Optional - Database Management UI)
-  pgadmin:
-    image: dpage/pgadmin4:latest
-    container_name: inventory_pgadmin
-    restart: unless-stopped
-    environment:
-      PGADMIN_DEFAULT_EMAIL: admin@inventory.com
-      PGADMIN_DEFAULT_PASSWORD: admin123
-    ports:
-      - "5050:80"
-    depends_on:
-      - db
+      - ./backend/prisma/init_db.sql:/docker-entrypoint-initdb.d/init.sql
+      - ./backend/prisma/init_master.sql:/docker-entrypoint-initdb.d/init_master.sql
     networks:
       - inventory_network
 
@@ -38,10 +24,14 @@ services:
     build:
       context: ./backend
       dockerfile: Dockerfile
+      args:
+        DATABASE_URL: postgresql://postgres:password@inventory_db:5432/inventory?schema=public
+        MASTER_DATABASE_URL: postgresql://postgres:password@inventory_db:5432/inventory_master?schema=public
     container_name: inventory_backend
     restart: unless-stopped
     environment:
-      DATABASE_URL: postgresql://postgres:password@db:5432/inventory?schema=public
+      DATABASE_URL: postgresql://postgres:password@inventory_db:5432/inventory?schema=public
+      MASTER_DATABASE_URL: postgresql://postgres:password@inventory_db:5432/inventory_master?schema=public
       JWT_SECRET: your-super-secret-jwt-key-change-this-in-production
       JWT_EXPIRES_IN: 30m
       JWT_REFRESH_SECRET: your-super-secret-refresh-key-change-this-in-production
@@ -49,32 +39,13 @@ services:
       PORT: 5000
       NODE_ENV: production
       CORS_ORIGIN: http://localhost:3000
+      ENCRYPTION_KEY: 1.2345678901234568e+30
     ports:
       - "5000:5000"
     depends_on:
       - db
     networks:
       - inventory_network
-
-  # Frontend
-  frontend:
-    build:
-      context: ./frontend
-      dockerfile: Dockerfile
-    container_name: inventory_frontend
-    restart: unless-stopped
-    environment:
-      NEXT_PUBLIC_API_URL: http://localhost:5000/api
-    ports:
-      - "3000:3000"
-    depends_on:
-      - backend
-    networks:
-      - inventory_network
-    volumes:
-      - ./frontend:/app
-      - /app/node_modules
-      - /app/.next
 
 volumes:
   postgres_data:

@@ -1,8 +1,14 @@
-import { BadRequestException, ConflictException, Injectable, Logger, NotFoundException } from '@nestjs/common';
-import { PrismaClient } from '@prisma/client';
-import { CreateExpenseCategoryDto } from './dto/create-expense-category.dto';
-import { UpdateExpenseCategoryDto } from './dto/update-expense-category.dto';
-import { AuditService } from '../../audit/audit.service';
+﻿import {
+  BadRequestException,
+  ConflictException,
+  Injectable,
+  Logger,
+  NotFoundException,
+} from "@nestjs/common";
+import { PrismaClient } from "@prisma/client";
+import { CreateExpenseCategoryDto } from "./dto/create-expense-category.dto";
+import { UpdateExpenseCategoryDto } from "./dto/update-expense-category.dto";
+import { AuditService } from "../../audit/audit.service";
 
 @Injectable()
 export class ExpenseCategoriesService {
@@ -12,12 +18,18 @@ export class ExpenseCategoriesService {
 
   private getPrisma(tenantClient?: PrismaClient): PrismaClient {
     if (!tenantClient) {
-      throw new BadRequestException('Tenant context is required for expense categories');
+      throw new BadRequestException(
+        "Tenant context is required for expense categories",
+      );
     }
     return tenantClient;
   }
 
-  async create(tenantClient: PrismaClient, createDto: CreateExpenseCategoryDto, userId: string) {
+  async create(
+    tenantClient: PrismaClient,
+    createDto: CreateExpenseCategoryDto,
+    userId: string,
+  ) {
     const prisma = this.getPrisma(tenantClient);
     this.logger.log(`Creating expense category: ${createDto.name}`);
 
@@ -27,7 +39,9 @@ export class ExpenseCategoriesService {
     });
 
     if (existing) {
-      throw new ConflictException('Expense category with this name already exists');
+      throw new ConflictException(
+        "Expense category with this name already exists",
+      );
     }
 
     const category = await prisma.expenseCategory.create({
@@ -43,9 +57,10 @@ export class ExpenseCategoriesService {
     await this.auditService.log(
       tenantClient,
       userId,
-      'ExpenseCategory',
+      "USER",
+      "ExpenseCategory",
       category.id,
-      'CREATE',
+      "CREATE",
       undefined,
       category,
     );
@@ -56,7 +71,7 @@ export class ExpenseCategoriesService {
 
   async findAll(tenantClient: PrismaClient, includeInactive = false) {
     const prisma = this.getPrisma(tenantClient);
-    
+
     const where: any = {};
     if (!includeInactive) {
       where.isActive = true;
@@ -64,7 +79,7 @@ export class ExpenseCategoriesService {
 
     return prisma.expenseCategory.findMany({
       where,
-      orderBy: { name: 'asc' },
+      orderBy: { name: "asc" },
       include: {
         _count: {
           select: { expenses: true },
@@ -75,7 +90,7 @@ export class ExpenseCategoriesService {
 
   async findOne(tenantClient: PrismaClient, id: string) {
     const prisma = this.getPrisma(tenantClient);
-    
+
     const category = await prisma.expenseCategory.findUnique({
       where: { id },
       include: {
@@ -86,15 +101,20 @@ export class ExpenseCategoriesService {
     });
 
     if (!category) {
-      throw new NotFoundException('Expense category not found');
+      throw new NotFoundException("Expense category not found");
     }
 
     return category;
   }
 
-  async update(tenantClient: PrismaClient, id: string, updateDto: UpdateExpenseCategoryDto, userId: string) {
+  async update(
+    tenantClient: PrismaClient,
+    id: string,
+    updateDto: UpdateExpenseCategoryDto,
+    userId: string,
+  ) {
     const prisma = this.getPrisma(tenantClient);
-    
+
     const existing = await this.findOne(prisma, id);
 
     // Check if name is being changed and if new name already exists
@@ -104,7 +124,9 @@ export class ExpenseCategoriesService {
       });
 
       if (nameExists) {
-        throw new ConflictException('Expense category with this name already exists');
+        throw new ConflictException(
+          "Expense category with this name already exists",
+        );
       }
     }
 
@@ -117,9 +139,10 @@ export class ExpenseCategoriesService {
     await this.auditService.log(
       tenantClient,
       userId,
-      'ExpenseCategory',
+      "USER",
+      "ExpenseCategory",
       category.id,
-      'UPDATE',
+      "UPDATE",
       oldData,
       category,
     );
@@ -130,7 +153,7 @@ export class ExpenseCategoriesService {
 
   async remove(tenantClient: PrismaClient, id: string, userId: string) {
     const prisma = this.getPrisma(tenantClient);
-    
+
     const category = await this.findOne(prisma, id);
 
     // Check if category has expenses
@@ -139,7 +162,9 @@ export class ExpenseCategoriesService {
     });
 
     if (expenseCount > 0) {
-      throw new BadRequestException('Cannot delete category with associated expenses');
+      throw new BadRequestException(
+        "Cannot delete category with associated expenses",
+      );
     }
 
     await prisma.expenseCategory.delete({
@@ -149,15 +174,15 @@ export class ExpenseCategoriesService {
     await this.auditService.log(
       tenantClient,
       userId,
-      'ExpenseCategory',
+      "USER",
+      "ExpenseCategory",
       category.id,
-      'DELETE',
+      "DELETE",
       category,
       undefined,
     );
 
     this.logger.log(`Expense category deleted: ${category.id}`);
-    return { message: 'Expense category deleted successfully' };
+    return { message: "Expense category deleted successfully" };
   }
 }
-

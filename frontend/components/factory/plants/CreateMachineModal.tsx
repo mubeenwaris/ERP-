@@ -34,7 +34,10 @@ export function CreateMachineModal({
 
   // Get production lines for this plant
   const { data: productionLinesData } = useProductionLines({ plantId, limit: 100 })
-  const productionLines = productionLinesData?.data || []
+  // Ensure productionLines is always an array
+  const productionLines = Array.isArray(productionLinesData?.data) 
+    ? productionLinesData.data 
+    : (Array.isArray(productionLinesData) ? productionLinesData : [])
 
   const {
     register,
@@ -43,18 +46,17 @@ export function CreateMachineModal({
     setValue,
     watch,
     formState: { errors },
-  } = useForm<CreateMachineDto & { maintenanceInterval?: number }>({
+  } = useForm<CreateMachineDto>({
     defaultValues: {
       plantId: plantId,
       productionLineId: undefined,
       name: '',
       code: '',
-      type: '',
+      machineType: 'PRODUCTION',
       manufacturer: '',
       model: '',
       serialNumber: '',
       status: 'OPERATIONAL',
-      maintenanceInterval: undefined,
       description: '',
     },
   })
@@ -66,14 +68,11 @@ export function CreateMachineModal({
         productionLineId: machine.productionLineId || undefined,
         name: machine.name,
         code: machine.code,
-        type: machine.type,
+        machineType: (machine as any).machineType || 'PRODUCTION',
         manufacturer: machine.manufacturer || '',
         model: machine.model || '',
         serialNumber: machine.serialNumber || '',
         status: machine.status,
-        lastMaintenanceDate: machine.lastMaintenanceDate || undefined,
-        nextMaintenanceDate: machine.nextMaintenanceDate || undefined,
-        maintenanceInterval: machine.maintenanceInterval || undefined,
         description: machine.description || '',
       })
     } else {
@@ -82,33 +81,154 @@ export function CreateMachineModal({
         productionLineId: undefined,
         name: '',
         code: '',
-        type: '',
+        machineType: 'PRODUCTION',
         manufacturer: '',
         model: '',
         serialNumber: '',
         status: 'OPERATIONAL',
-        maintenanceInterval: undefined,
         description: '',
       })
     }
   }, [machine, plantId, reset])
 
-  const onSubmit = async (data: CreateMachineDto & { maintenanceInterval?: number }) => {
+  const onSubmit = async (data: CreateMachineDto) => {
     try {
-      const cleanedData: CreateMachineDto = {
-        ...data,
-        productionLineId: data.productionLineId || undefined,
-        manufacturer: data.manufacturer?.trim() || undefined,
-        model: data.model?.trim() || undefined,
-        serialNumber: data.serialNumber?.trim() || undefined,
-        description: data.description?.trim() || undefined,
-        lastMaintenanceDate: data.lastMaintenanceDate || undefined,
-        nextMaintenanceDate: data.nextMaintenanceDate || undefined,
-        maintenanceInterval: data.maintenanceInterval || undefined,
+      // Build payload with required fields only
+      const cleanedData: any = {
+        name: String(data.name).trim(),
+        code: String(data.code).trim(),
+        machineType: data.machineType,
+        plantId: data.plantId,
+      }
+
+      // Add optional fields only if they have valid values
+      const addString = (key: string, value: unknown) => {
+        if (typeof value === 'string' && value.trim() !== '') {
+          cleanedData[key] = value.trim()
+        }
+      }
+
+      const addNumber = (key: string, value: unknown) => {
+        const num = typeof value === 'string' ? Number(value) : value
+        if (typeof num === 'number' && !isNaN(num) && num >= 0) {
+          cleanedData[key] = num
+        }
+      }
+
+      if (data.productionLineId && data.productionLineId !== 'none' && data.productionLineId.trim() !== '') {
+        cleanedData.productionLineId = data.productionLineId.trim()
+      }
+
+      if (data.supervisorId && data.supervisorId !== 'none' && data.supervisorId.trim() !== '') {
+        cleanedData.supervisorId = data.supervisorId.trim()
+      }
+
+      addString('description', data.description)
+      addString('location', data.location)
+      addString('operatingHours', data.operatingHours)
+      addString('notes', data.notes)
+      addString('manufacturer', data.manufacturer)
+      addString('model', data.model)
+      addString('serialNumber', data.serialNumber)
+
+      addNumber('capacity', data.capacity)
+      addNumber('efficiency', data.efficiency)
+
+      if (data.purchaseDate && data.purchaseDate.trim() !== '') {
+        cleanedData.purchaseDate = data.purchaseDate.trim()
+      }
+
+      if (data.installationDate && data.installationDate.trim() !== '') {
+        cleanedData.installationDate = data.installationDate.trim()
+      }
+
+      if (data.warrantyExpiryDate && data.warrantyExpiryDate.trim() !== '') {
+        cleanedData.warrantyExpiryDate = data.warrantyExpiryDate.trim()
+      }
+
+      if (data.departments && Array.isArray(data.departments) && data.departments.length > 0) {
+        const validDepts = data.departments.filter(d => d && String(d).trim() !== '').map(d => String(d).trim())
+        if (validDepts.length > 0) {
+          cleanedData.departments = validDepts
+        }
+      }
+
+      if (data.certifications && Array.isArray(data.certifications) && data.certifications.length > 0) {
+        const validCerts = data.certifications.filter(c => c && String(c).trim() !== '').map(c => String(c).trim())
+        if (validCerts.length > 0) {
+          cleanedData.certifications = validCerts
+        }
+      }
+
+      if (data.components && Array.isArray(data.components) && data.components.length > 0) {
+        const validComps = data.components.filter(c => c && String(c).trim() !== '').map(c => String(c).trim())
+        if (validComps.length > 0) {
+          cleanedData.components = validComps
+        }
       }
 
       if (isEdit && machine) {
-        await updateMutation.mutateAsync({ id: machine.id, data: cleanedData })
+        // For updates, only include fields that are different or have values
+        const updateData: any = {}
+        
+        const addIfChanged = (key: string, newValue: any, oldValue: any) => {
+          if (newValue !== undefined && newValue !== null && newValue !== '') {
+            if (typeof newValue === 'string' && newValue.trim() !== '') {
+              const trimmed = newValue.trim()
+              if (trimmed !== (oldValue || '')) {
+                updateData[key] = trimmed
+              }
+            } else if (typeof newValue === 'number' && !isNaN(newValue)) {
+              if (newValue !== oldValue) {
+                updateData[key] = newValue
+              }
+            } else if (newValue !== oldValue) {
+              updateData[key] = newValue
+            }
+          }
+        }
+        
+        addIfChanged('name', cleanedData.name, machine.name)
+        addIfChanged('code', cleanedData.code, machine.code)
+        addIfChanged('machineType', cleanedData.machineType, (machine as any).machineType)
+        addIfChanged('description', cleanedData.description, machine.description)
+        addIfChanged('location', cleanedData.location, (machine as any).location)
+        addIfChanged('operatingHours', cleanedData.operatingHours, (machine as any).operatingHours)
+        addIfChanged('notes', cleanedData.notes, (machine as any).notes)
+        addIfChanged('manufacturer', cleanedData.manufacturer, (machine as any).manufacturer)
+        addIfChanged('model', cleanedData.model, (machine as any).model)
+        addIfChanged('serialNumber', cleanedData.serialNumber, (machine as any).serialNumber)
+        addIfChanged('capacity', cleanedData.capacity, (machine as any).capacity)
+        addIfChanged('efficiency', cleanedData.efficiency, (machine as any).efficiency)
+        
+        if (cleanedData.productionLineId && cleanedData.productionLineId !== machine.productionLineId) {
+          updateData.productionLineId = cleanedData.productionLineId
+        }
+        if (cleanedData.supervisorId && cleanedData.supervisorId !== (machine as any).supervisorId) {
+          updateData.supervisorId = cleanedData.supervisorId
+        }
+        
+        if (cleanedData.purchaseDate && cleanedData.purchaseDate !== (machine as any).purchaseDate) {
+          updateData.purchaseDate = cleanedData.purchaseDate
+        }
+        if (cleanedData.installationDate && cleanedData.installationDate !== (machine as any).installationDate) {
+          updateData.installationDate = cleanedData.installationDate
+        }
+        if (cleanedData.warrantyExpiryDate && cleanedData.warrantyExpiryDate !== (machine as any).warrantyExpiryDate) {
+          updateData.warrantyExpiryDate = cleanedData.warrantyExpiryDate
+        }
+        
+        if (cleanedData.departments && cleanedData.departments.length > 0) {
+          updateData.departments = cleanedData.departments
+        }
+        if (cleanedData.certifications && cleanedData.certifications.length > 0) {
+          updateData.certifications = cleanedData.certifications
+        }
+        if (cleanedData.components && cleanedData.components.length > 0) {
+          updateData.components = cleanedData.components
+        }
+        
+        await updateMutation.mutateAsync({ id: machine.id, data: updateData })
         toast.success('Machine updated successfully')
       } else {
         await createMutation.mutateAsync(cleanedData)
@@ -126,17 +246,18 @@ export function CreateMachineModal({
 
   const isLoading = createMutation.isPending || updateMutation.isPending
 
-  const machineTypes = [
-    'CNC Machine',
-    'Assembly Machine',
-    'Packaging Machine',
-    'Quality Control',
-    'Testing Equipment',
-    'Cutting Machine',
-    'Welding Machine',
-    'Painting Machine',
-    'Inspection Equipment',
-    'Other',
+  const machineTypes: Array<{ value: CreateMachineDto['machineType']; label: string }> = [
+    { value: 'PRODUCTION', label: 'Production' },
+    { value: 'ASSEMBLY', label: 'Assembly' },
+    { value: 'PACKAGING', label: 'Packaging' },
+    { value: 'TESTING', label: 'Testing' },
+    { value: 'QUALITY_CONTROL', label: 'Quality Control' },
+    { value: 'MATERIAL_HANDLING', label: 'Material Handling' },
+    { value: 'UTILITY', label: 'Utility' },
+    { value: 'CONVEYOR', label: 'Conveyor' },
+    { value: 'CNC', label: 'CNC' },
+    { value: 'ROBOTIC', label: 'Robotic' },
+    { value: 'OTHER', label: 'Other' },
   ]
 
   return (
@@ -184,26 +305,26 @@ export function CreateMachineModal({
 
           <div className="grid grid-cols-2 gap-4">
             <div>
-              <Label htmlFor="type" className="text-gray-700 font-medium">
-                Type <span className="text-red-500">*</span>
+              <Label htmlFor="machineType" className="text-gray-700 font-medium">
+                Machine Type <span className="text-red-500">*</span>
               </Label>
               <Select
-                value={watch('type') || ''}
-                onValueChange={(value) => setValue('type', value, { shouldValidate: true })}
+                value={watch('machineType') || 'PRODUCTION'}
+                onValueChange={(value) => setValue('machineType', value as CreateMachineDto['machineType'], { shouldValidate: true })}
               >
                 <SelectTrigger className="mt-1.5 h-11 border-gray-300 focus:ring-2 focus:ring-green-500 focus:border-green-500">
                   <SelectValue placeholder="Select machine type" />
                 </SelectTrigger>
                 <SelectContent>
                   {machineTypes.map((type) => (
-                    <SelectItem key={type} value={type}>
-                      {type}
+                    <SelectItem key={type.value} value={type.value}>
+                      {type.label}
                     </SelectItem>
                   ))}
                 </SelectContent>
               </Select>
-              {errors.type && (
-                <p className="text-sm text-red-600 mt-1">{errors.type.message}</p>
+              {errors.machineType && (
+                <p className="text-sm text-red-600 mt-1">{errors.machineType.message}</p>
               )}
             </div>
             <div>

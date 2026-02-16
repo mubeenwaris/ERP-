@@ -1,9 +1,18 @@
-import { Injectable, NotFoundException, Logger, ConflictException } from '@nestjs/common';
-import { PrismaClient, UserRole } from '@prisma/client';
-import { PERMISSIONS, getAllPermissionNames, getPermissionsByModule } from './permission.definitions';
-import { DEFAULT_ROLE_PERMISSIONS } from './role-permissions.default';
-import { CreateCustomRoleDto } from '../dto/create-custom-role.dto';
-import { UpdateCustomRoleDto } from '../dto/update-custom-role.dto';
+import {
+  Injectable,
+  NotFoundException,
+  Logger,
+  ConflictException,
+} from "@nestjs/common";
+import { PrismaClient, UserRole } from "@prisma/client";
+import {
+  PERMISSIONS,
+  getAllPermissionNames,
+  getPermissionsByModule,
+} from "./permission.definitions";
+import { DEFAULT_ROLE_PERMISSIONS } from "./role-permissions.default";
+import { CreateCustomRoleDto } from "../dto/create-custom-role.dto";
+import { UpdateCustomRoleDto } from "../dto/update-custom-role.dto";
 
 /**
  * Service for managing permissions and role-permission mappings
@@ -17,10 +26,7 @@ export class PermissionsService {
    */
   async getAllPermissions(tenantClient: PrismaClient) {
     const permissions = await tenantClient.permission.findMany({
-      orderBy: [
-        { module: 'asc' },
-        { name: 'asc' },
-      ],
+      orderBy: [{ module: "asc" }, { name: "asc" }],
     });
 
     // Group by module
@@ -84,7 +90,7 @@ export class PermissionsService {
     });
 
     if (permissions.length !== permissionIds.length) {
-      throw new NotFoundException('One or more permission IDs not found');
+      throw new NotFoundException("One or more permission IDs not found");
     }
 
     // Get current role permissions
@@ -92,7 +98,9 @@ export class PermissionsService {
       where: { role },
     });
 
-    const currentPermissionIds = currentRolePermissions.map((rp) => rp.permissionId);
+    const currentPermissionIds = currentRolePermissions.map(
+      (rp) => rp.permissionId,
+    );
     const newPermissionIds = permissionIds.filter(
       (id) => !currentPermissionIds.includes(id),
     );
@@ -110,7 +118,9 @@ export class PermissionsService {
           },
         },
       });
-      this.logger.log(`Removed ${removedPermissionIds.length} permissions from role ${role}`);
+      this.logger.log(
+        `Removed ${removedPermissionIds.length} permissions from role ${role}`,
+      );
     }
 
     // Add new permissions
@@ -122,7 +132,9 @@ export class PermissionsService {
         })),
         skipDuplicates: true,
       });
-      this.logger.log(`Added ${newPermissionIds.length} permissions to role ${role}`);
+      this.logger.log(
+        `Added ${newPermissionIds.length} permissions to role ${role}`,
+      );
     }
 
     this.logger.log(`✅ Updated permissions for role: ${role}`);
@@ -142,7 +154,7 @@ export class PermissionsService {
     });
 
     if (!user) {
-      throw new NotFoundException('User not found');
+      throw new NotFoundException("User not found");
     }
 
     // Get role permissions
@@ -163,7 +175,7 @@ export class PermissionsService {
 
     // Combine and deduplicate
     const allPermissions = new Set<string>();
-    
+
     rolePermissions.forEach((rp) => {
       allPermissions.add(rp.permission.name);
     });
@@ -183,7 +195,10 @@ export class PermissionsService {
     userId: string,
     permissionName: string,
   ): Promise<boolean> {
-    const userPermissions = await this.getUserEffectivePermissions(tenantClient, userId);
+    const userPermissions = await this.getUserEffectivePermissions(
+      tenantClient,
+      userId,
+    );
     return userPermissions.includes(permissionName);
   }
 
@@ -195,9 +210,9 @@ export class PermissionsService {
       select: {
         module: true,
       },
-      distinct: ['module'],
+      distinct: ["module"],
       orderBy: {
-        module: 'asc',
+        module: "asc",
       },
     });
 
@@ -218,7 +233,9 @@ export class PermissionsService {
     });
 
     if (existing) {
-      throw new ConflictException(`Custom role with name "${createDto.name}" already exists`);
+      throw new ConflictException(
+        `Custom role with name "${createDto.name}" already exists`,
+      );
     }
 
     // Verify all permission IDs exist
@@ -231,7 +248,7 @@ export class PermissionsService {
     });
 
     if (permissions.length !== createDto.permissionIds.length) {
-      throw new NotFoundException('One or more permission IDs not found');
+      throw new NotFoundException("One or more permission IDs not found");
     }
 
     // Create custom role with permissions
@@ -255,7 +272,9 @@ export class PermissionsService {
       },
     });
 
-    this.logger.log(`Created custom role: ${customRole.name} with ${createDto.permissionIds.length} permissions`);
+    this.logger.log(
+      `Created custom role: ${customRole.name} with ${createDto.permissionIds.length} permissions`,
+    );
     return customRole;
   }
 
@@ -282,7 +301,7 @@ export class PermissionsService {
         },
       },
       orderBy: {
-        createdAt: 'desc',
+        createdAt: "desc",
       },
     });
   }
@@ -310,7 +329,7 @@ export class PermissionsService {
     });
 
     if (!customRole) {
-      throw new NotFoundException('Custom role not found');
+      throw new NotFoundException("Custom role not found");
     }
 
     return customRole;
@@ -330,7 +349,7 @@ export class PermissionsService {
     });
 
     if (!customRole) {
-      throw new NotFoundException('Custom role not found');
+      throw new NotFoundException("Custom role not found");
     }
 
     // Check if name is being changed and if new name already exists
@@ -340,7 +359,9 @@ export class PermissionsService {
       });
 
       if (existing) {
-        throw new ConflictException(`Custom role with name "${updateDto.name}" already exists`);
+        throw new ConflictException(
+          `Custom role with name "${updateDto.name}" already exists`,
+        );
       }
     }
 
@@ -356,7 +377,7 @@ export class PermissionsService {
       });
 
       if (permissions.length !== updateDto.permissionIds.length) {
-        throw new NotFoundException('One or more permission IDs not found');
+        throw new NotFoundException("One or more permission IDs not found");
       }
 
       // Delete existing permissions
@@ -403,7 +424,7 @@ export class PermissionsService {
     });
 
     if (!customRole) {
-      throw new NotFoundException('Custom role not found');
+      throw new NotFoundException("Custom role not found");
     }
 
     // Soft delete
@@ -413,7 +434,7 @@ export class PermissionsService {
     });
 
     this.logger.log(`Deleted custom role: ${customRole.name}`);
-    return { message: 'Custom role deleted successfully' };
+    return { message: "Custom role deleted successfully" };
   }
 
   /**
@@ -435,7 +456,7 @@ export class PermissionsService {
     });
 
     if (!customRole) {
-      throw new NotFoundException('Custom role not found');
+      throw new NotFoundException("Custom role not found");
     }
 
     return customRole.rolePermissions.map((rp) => ({
@@ -445,4 +466,3 @@ export class PermissionsService {
     }));
   }
 }
-

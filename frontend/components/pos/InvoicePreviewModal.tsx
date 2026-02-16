@@ -95,10 +95,22 @@ export default function InvoicePreviewModal({
                   <p>Location: {invoiceData.location.name}</p>
                 </div>
                 <div>
-                  <p className="text-[11px] font-semibold uppercase tracking-wide text-gray-500">Buyer</p>
-                  <p>{invoiceData.customer?.name ?? 'Walk-in Customer'}</p>
-                  {invoiceData.customer?.phone && <p>{invoiceData.customer.phone}</p>}
-                  {invoiceData.customer?.email && <p>{invoiceData.customer.email}</p>}
+                  <p className="text-[11px] font-semibold uppercase tracking-wide text-gray-500">
+                    {invoiceData.broker ? 'Broker' : 'Buyer'}
+                  </p>
+                  {invoiceData.broker ? (
+                    <>
+                      <p>{invoiceData.broker.name}</p>
+                      <p>Code: {invoiceData.broker.brokerCode}</p>
+                      {invoiceData.broker.phone && <p>{invoiceData.broker.phone}</p>}
+                    </>
+                  ) : (
+                    <>
+                      <p>{invoiceData.customer?.name ?? 'Walk-in Customer'}</p>
+                      {invoiceData.customer?.phone && <p>{invoiceData.customer.phone}</p>}
+                      {invoiceData.customer?.email && <p>{invoiceData.customer.email}</p>}
+                    </>
+                  )}
                 </div>
               </div>
 
@@ -216,7 +228,7 @@ export default function InvoicePreviewModal({
                 </div>
               )}
 
-                <div className="text-center text-[10px] text-slate-500 border-t border-dashed border-slate-200 pt-2">
+              <div className="text-center text-[10px] text-slate-500 border-t border-dashed border-slate-200 pt-2">
                 <p>Thank you for your business</p>
                 <p className="uppercase tracking-wide mt-1">Developed by Malind Tech</p>
               </div>

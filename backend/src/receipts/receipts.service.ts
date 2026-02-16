@@ -1,17 +1,26 @@
-import { Injectable, NotFoundException, BadRequestException } from '@nestjs/common';
-import { Prisma, PrismaClient, ReceiptFormat, ReceiptType } from '@prisma/client';
-import { PDFReceiptTemplate } from './receipt-templates/pdf-template';
-import { ThermalReceiptTemplate } from './receipt-templates/thermal-template';
-import { EmailReceiptDto } from './dto/email-receipt.dto';
-import { writeFileSync, mkdirSync, existsSync } from 'fs';
-import { join } from 'path';
-import * as nodemailer from 'nodemailer';
-import { MasterPrismaService } from '../master-prisma/master-prisma.service';
-import { InvoiceSettingsService } from '../invoice-settings/invoice-settings.service';
+import {
+  Injectable,
+  NotFoundException,
+  BadRequestException,
+} from "@nestjs/common";
+import {
+  Prisma,
+  PrismaClient,
+  ReceiptFormat,
+  ReceiptType,
+} from "@prisma/client";
+import { PDFReceiptTemplate } from "./receipt-templates/pdf-template";
+import { ThermalReceiptTemplate } from "./receipt-templates/thermal-template";
+import { EmailReceiptDto } from "./dto/email-receipt.dto";
+import { writeFileSync, mkdirSync, existsSync } from "fs";
+import { join } from "path";
+import * as nodemailer from "nodemailer";
+import { MasterPrismaService } from "../master-prisma/master-prisma.service";
+import { InvoiceSettingsService } from "../invoice-settings/invoice-settings.service";
 
 @Injectable()
 export class ReceiptsService {
-  private readonly receiptsDir = join(process.cwd(), 'temp', 'receipts');
+  private readonly receiptsDir = join(process.cwd(), "temp", "receipts");
 
   constructor(
     private readonly masterPrisma: MasterPrismaService,
@@ -29,15 +38,17 @@ export class ReceiptsService {
         where: { id: tenantId },
         select: { brandingName: true, name: true },
       });
-      return tenant?.brandingName?.trim() || tenant?.name || 'Malind Tech';
+      return tenant?.brandingName?.trim() || tenant?.name || "Malind Tech";
     } catch (error) {
-      return 'Malind Tech';
+      return "Malind Tech";
     }
   }
 
   private getPrisma(tenantClient?: PrismaClient | Prisma.TransactionClient) {
     if (!tenantClient) {
-      throw new BadRequestException('Tenant context is required for receipt operations');
+      throw new BadRequestException(
+        "Tenant context is required for receipt operations",
+      );
     }
 
     return tenantClient;
@@ -52,7 +63,8 @@ export class ReceiptsService {
     const prisma = this.getPrisma(tenantClient);
     const sale = await this.getSaleWithRelations(prisma, saleId);
     const brandingName = await this.getBrandingName(tenantId);
-    const invoiceSettings = await this.invoiceSettingsService.getSettings(tenantClient);
+    const invoiceSettings =
+      await this.invoiceSettingsService.getSettings(tenantClient);
 
     // Check if a PDF receipt already exists for this sale
     const existingReceipt = await prisma.receipt.findFirst({
@@ -61,7 +73,7 @@ export class ReceiptsService {
         format: ReceiptFormat.PDF,
       },
       orderBy: {
-        createdAt: 'desc',
+        createdAt: "desc",
       },
     });
 
@@ -72,10 +84,14 @@ export class ReceiptsService {
 
       // Update the PDF file with latest data
       const chunks: Buffer[] = [];
-      doc.on('data', (chunk) => chunks.push(chunk));
-      
-      return new Promise<{ receipt: any; filePath: string | null; fileName: string }>((resolve, reject) => {
-        doc.on('end', async () => {
+      doc.on("data", (chunk) => chunks.push(chunk));
+
+      return new Promise<{
+        receipt: any;
+        filePath: string | null;
+        fileName: string;
+      }>((resolve, reject) => {
+        doc.on("end", async () => {
           try {
             const pdfBuffer = Buffer.concat(chunks);
             if (existingReceipt.filePath) {
@@ -92,7 +108,7 @@ export class ReceiptsService {
           }
         });
 
-        doc.on('error', reject);
+        doc.on("error", reject);
         doc.end();
       });
     }
@@ -110,42 +126,49 @@ export class ReceiptsService {
 
     // Write PDF to file
     const chunks: Buffer[] = [];
-    doc.on('data', (chunk) => chunks.push(chunk));
-    
-    return new Promise<{ receipt: any; filePath: string; fileName: string }>((resolve, reject) => {
-      doc.on('end', async () => {
-        try {
-          const pdfBuffer = Buffer.concat(chunks);
-          writeFileSync(filePath, pdfBuffer);
+    doc.on("data", (chunk) => chunks.push(chunk));
 
-          // Create receipt record
-          const receipt = await prisma.receipt.create({
-            data: {
-              saleId,
-              receiptNumber,
-              receiptType: ReceiptType.ORIGINAL,
-              format: ReceiptFormat.PDF,
+    return new Promise<{ receipt: any; filePath: string; fileName: string }>(
+      (resolve, reject) => {
+        doc.on("end", async () => {
+          try {
+            const pdfBuffer = Buffer.concat(chunks);
+            writeFileSync(filePath, pdfBuffer);
+
+            // Create receipt record
+            const receipt = await prisma.receipt.create({
+              data: {
+                saleId,
+                receiptNumber,
+                receiptType: ReceiptType.ORIGINAL,
+                format: ReceiptFormat.PDF,
+                filePath,
+                generatedBy: userId,
+              },
+            });
+
+            resolve({
+              receipt,
               filePath,
-              generatedBy: userId,
-            },
-          });
+              fileName,
+            });
+          } catch (error) {
+            reject(error);
+          }
+        });
 
-          resolve({
-            receipt,
-            filePath,
-            fileName,
-          });
-        } catch (error) {
-          reject(error);
-        }
-      });
-
-      doc.on('error', reject);
-      doc.end();
-    });
+        doc.on("error", reject);
+        doc.end();
+      },
+    );
   }
 
-  async generateThermal(tenantClient: PrismaClient, tenantId: string, saleId: string, userId: string) {
+  async generateThermal(
+    tenantClient: PrismaClient,
+    tenantId: string,
+    saleId: string,
+    userId: string,
+  ) {
     const prisma = this.getPrisma(tenantClient);
     const sale = await this.getSaleWithRelations(prisma, saleId);
     const brandingName = await this.getBrandingName(tenantId);
@@ -157,7 +180,7 @@ export class ReceiptsService {
         format: ReceiptFormat.THERMAL,
       },
       orderBy: {
-        createdAt: 'desc',
+        createdAt: "desc",
       },
     });
 
@@ -194,23 +217,34 @@ export class ReceiptsService {
     };
   }
 
-  async emailReceipt(tenantClient: PrismaClient, tenantId: string, saleId: string, emailReceiptDto: EmailReceiptDto, userId: string) {
+  async emailReceipt(
+    tenantClient: PrismaClient,
+    tenantId: string,
+    saleId: string,
+    emailReceiptDto: EmailReceiptDto,
+    userId: string,
+  ) {
     const prisma = this.getPrisma(tenantClient);
     const sale = await this.getSaleWithRelations(prisma, saleId);
 
     if (!sale.customer?.email && !emailReceiptDto.emailAddress) {
-      throw new BadRequestException('No email address available for customer');
+      throw new BadRequestException("No email address available for customer");
     }
 
     const emailAddress = emailReceiptDto.emailAddress || sale.customer!.email!;
 
     // Generate PDF receipt
-    const { receipt, filePath, fileName } = await this.generatePDF(tenantClient, tenantId, saleId, userId);
+    const { receipt, filePath, fileName } = await this.generatePDF(
+      tenantClient,
+      tenantId,
+      saleId,
+      userId,
+    );
 
     // Create email transporter (configure with your SMTP settings)
     const transporter = nodemailer.createTransport({
-      host: process.env.SMTP_HOST || 'smtp.gmail.com',
-      port: parseInt(process.env.SMTP_PORT || '587'),
+      host: process.env.SMTP_HOST || "smtp.gmail.com",
+      port: parseInt(process.env.SMTP_PORT || "587"),
       secure: false,
       auth: {
         user: process.env.SMTP_USER,
@@ -220,7 +254,7 @@ export class ReceiptsService {
 
     // Email content
     const mailOptions = {
-      from: process.env.SMTP_FROM || 'noreply@malindtech.com',
+      from: process.env.SMTP_FROM || "noreply@malindtech.com",
       to: emailAddress,
       subject: `Receipt for Sale ${sale.saleNumber}`,
       html: `
@@ -276,7 +310,7 @@ export class ReceiptsService {
           select: { id: true, name: true, email: true },
         },
       },
-      orderBy: { createdAt: 'desc' },
+      orderBy: { createdAt: "desc" },
     });
   }
 
@@ -287,15 +321,15 @@ export class ReceiptsService {
     });
 
     if (!receipt) {
-      throw new NotFoundException('Receipt not found');
+      throw new NotFoundException("Receipt not found");
     }
 
     if (receipt.format !== ReceiptFormat.PDF) {
-      throw new BadRequestException('Only PDF receipts can be downloaded');
+      throw new BadRequestException("Only PDF receipts can be downloaded");
     }
 
     if (!receipt.filePath) {
-      throw new BadRequestException('Receipt file not found');
+      throw new BadRequestException("Receipt file not found");
     }
 
     // Increment print count
@@ -313,18 +347,24 @@ export class ReceiptsService {
     };
   }
 
-  async getThermalReceipt(tenantClient: PrismaClient, tenantId: string, receiptId: string) {
+  async getThermalReceipt(
+    tenantClient: PrismaClient,
+    tenantId: string,
+    receiptId: string,
+  ) {
     const prisma = this.getPrisma(tenantClient);
     const receipt = await prisma.receipt.findUnique({
       where: { id: receiptId },
     });
 
     if (!receipt) {
-      throw new NotFoundException('Receipt not found');
+      throw new NotFoundException("Receipt not found");
     }
 
     if (receipt.format !== ReceiptFormat.THERMAL) {
-      throw new BadRequestException('Only thermal receipts can be retrieved as text');
+      throw new BadRequestException(
+        "Only thermal receipts can be retrieved as text",
+      );
     }
 
     // Get sale data and generate thermal text
@@ -348,7 +388,10 @@ export class ReceiptsService {
     };
   }
 
-  private async getSaleWithRelations(prisma: PrismaClient | Prisma.TransactionClient, saleId: string) {
+  private async getSaleWithRelations(
+    prisma: PrismaClient | Prisma.TransactionClient,
+    saleId: string,
+  ) {
     const sale = await prisma.sale.findUnique({
       where: { id: saleId },
       include: {
@@ -362,31 +405,33 @@ export class ReceiptsService {
     });
 
     if (!sale) {
-      throw new NotFoundException('Sale not found');
+      throw new NotFoundException("Sale not found");
     }
 
     return sale;
   }
 
-  private async generateReceiptNumber(prisma: PrismaClient | Prisma.TransactionClient): Promise<string> {
+  private async generateReceiptNumber(
+    prisma: PrismaClient | Prisma.TransactionClient,
+  ): Promise<string> {
     const today = new Date();
-    const dateStr = today.toISOString().slice(0, 10).replace(/-/g, '');
-    
+    const dateStr = today.toISOString().slice(0, 10).replace(/-/g, "");
+
     const lastReceipt = await prisma.receipt.findFirst({
       where: {
         receiptNumber: {
           startsWith: `RCP-${dateStr}`,
         },
       },
-      orderBy: { receiptNumber: 'desc' },
+      orderBy: { receiptNumber: "desc" },
     });
 
     let sequence = 1;
     if (lastReceipt) {
-      const lastSequence = parseInt(lastReceipt.receiptNumber.split('-')[2]);
+      const lastSequence = parseInt(lastReceipt.receiptNumber.split("-")[2]);
       sequence = lastSequence + 1;
     }
 
-    return `RCP-${dateStr}-${sequence.toString().padStart(4, '0')}`;
+    return `RCP-${dateStr}-${sequence.toString().padStart(4, "0")}`;
   }
 }

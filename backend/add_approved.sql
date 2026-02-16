@@ -1,0 +1,1 @@
+ALTER TYPE "ProductionOrderStatus" ADD VALUE 'APPROVED' BEFORE 'PLANNED';

@@ -1,8 +1,13 @@
-import { Injectable, NotFoundException, BadRequestException, Logger } from '@nestjs/common';
-import { MasterPrismaService } from '../../master-prisma/master-prisma.service';
-import { CreateSubscriptionDto } from './dto/create-subscription.dto';
-import { UpdateSubscriptionDto } from './dto/update-subscription.dto';
-import { Decimal } from '@prisma/client/runtime/library';
+import {
+  Injectable,
+  NotFoundException,
+  BadRequestException,
+  Logger,
+} from "@nestjs/common";
+import { MasterPrismaService } from "../../master-prisma/master-prisma.service";
+import { CreateSubscriptionDto } from "./dto/create-subscription.dto";
+import { UpdateSubscriptionDto } from "./dto/update-subscription.dto";
+import { Decimal } from "@prisma/client/runtime/library";
 
 @Injectable()
 export class SubscriptionsService {
@@ -17,7 +22,7 @@ export class SubscriptionsService {
     });
 
     if (!tenant) {
-      throw new NotFoundException('Tenant not found');
+      throw new NotFoundException("Tenant not found");
     }
 
     try {
@@ -26,10 +31,12 @@ export class SubscriptionsService {
           tenantId: createSubscriptionDto.tenantId,
           type: createSubscriptionDto.type,
           startDate: new Date(createSubscriptionDto.startDate),
-          endDate: createSubscriptionDto.endDate ? new Date(createSubscriptionDto.endDate) : null,
+          endDate: createSubscriptionDto.endDate
+            ? new Date(createSubscriptionDto.endDate)
+            : null,
           amount: new Decimal(createSubscriptionDto.amount),
-          currency: createSubscriptionDto.currency || 'USD',
-          status: 'ACTIVE',
+          currency: createSubscriptionDto.currency || "USD",
+          status: "ACTIVE",
           notes: createSubscriptionDto.notes,
         },
         include: {
@@ -41,27 +48,37 @@ export class SubscriptionsService {
             },
           },
           payments: {
-            orderBy: { paymentDate: 'desc' },
+            orderBy: { paymentDate: "desc" },
             take: 5,
           },
         },
       });
 
-      this.logger.log(`Subscription created: ${subscription.id} for tenant ${tenant.name}`);
+      this.logger.log(
+        `Subscription created: ${subscription.id} for tenant ${tenant.name}`,
+      );
       return subscription;
     } catch (error) {
       this.logger.error(`Failed to create subscription: ${error.message}`);
-      throw new BadRequestException('Failed to create subscription');
+      throw new BadRequestException("Failed to create subscription");
     }
   }
 
-  async findAll(params: { page?: number; limit?: number; tenantId?: string; status?: string }) {
+  async findAll(params: {
+    page?: number;
+    limit?: number;
+    tenantId?: string;
+    status?: string;
+  }) {
     const { page, limit, tenantId, status } = params;
-    
+
     const shouldPaginate = page !== undefined || limit !== undefined;
     const finalPage = shouldPaginate ? (page ?? 1) : undefined;
     const finalLimit = shouldPaginate ? (limit ?? 100) : undefined;
-    const skip = finalLimit !== undefined && finalPage !== undefined ? (finalPage - 1) * finalLimit : undefined;
+    const skip =
+      finalLimit !== undefined && finalPage !== undefined
+        ? (finalPage - 1) * finalLimit
+        : undefined;
 
     const where: any = {};
 
@@ -76,7 +93,7 @@ export class SubscriptionsService {
     const [subscriptions, total] = await Promise.all([
       this.masterPrisma.subscription.findMany({
         where,
-        orderBy: { createdAt: 'desc' },
+        orderBy: { createdAt: "desc" },
         skip: skip ?? undefined,
         take: finalLimit ?? undefined,
         include: {
@@ -88,7 +105,7 @@ export class SubscriptionsService {
             },
           },
           payments: {
-            orderBy: { paymentDate: 'desc' },
+            orderBy: { paymentDate: "desc" },
             take: 5,
           },
           _count: {
@@ -126,13 +143,13 @@ export class SubscriptionsService {
           },
         },
         payments: {
-          orderBy: { paymentDate: 'desc' },
+          orderBy: { paymentDate: "desc" },
         },
       },
     });
 
     if (!subscription) {
-      throw new NotFoundException('Subscription not found');
+      throw new NotFoundException("Subscription not found");
     }
 
     return subscription;
@@ -143,21 +160,25 @@ export class SubscriptionsService {
 
     const updateData: any = {};
 
-    if (updateSubscriptionDto.type !== undefined) updateData.type = updateSubscriptionDto.type;
+    if (updateSubscriptionDto.type !== undefined)
+      updateData.type = updateSubscriptionDto.type;
     if (updateSubscriptionDto.startDate !== undefined) {
       updateData.startDate = new Date(updateSubscriptionDto.startDate);
     }
     if (updateSubscriptionDto.endDate !== undefined) {
-      updateData.endDate = updateSubscriptionDto.endDate 
-        ? new Date(updateSubscriptionDto.endDate) 
+      updateData.endDate = updateSubscriptionDto.endDate
+        ? new Date(updateSubscriptionDto.endDate)
         : null;
     }
     if (updateSubscriptionDto.amount !== undefined) {
       updateData.amount = new Decimal(updateSubscriptionDto.amount);
     }
-    if (updateSubscriptionDto.currency !== undefined) updateData.currency = updateSubscriptionDto.currency;
-    if (updateSubscriptionDto.status !== undefined) updateData.status = updateSubscriptionDto.status;
-    if (updateSubscriptionDto.notes !== undefined) updateData.notes = updateSubscriptionDto.notes;
+    if (updateSubscriptionDto.currency !== undefined)
+      updateData.currency = updateSubscriptionDto.currency;
+    if (updateSubscriptionDto.status !== undefined)
+      updateData.status = updateSubscriptionDto.status;
+    if (updateSubscriptionDto.notes !== undefined)
+      updateData.notes = updateSubscriptionDto.notes;
 
     return this.masterPrisma.subscription.update({
       where: { id },
@@ -183,7 +204,9 @@ export class SubscriptionsService {
     });
 
     if (paymentsCount > 0) {
-      throw new BadRequestException('Cannot delete subscription with existing payments');
+      throw new BadRequestException(
+        "Cannot delete subscription with existing payments",
+      );
     }
 
     return this.masterPrisma.subscription.delete({
@@ -193,13 +216,12 @@ export class SubscriptionsService {
 
   async cancel(id: string) {
     const subscription = await this.findOne(id);
-    
+
     return this.masterPrisma.subscription.update({
       where: { id },
       data: {
-        status: 'CANCELLED',
+        status: "CANCELLED",
       },
     });
   }
 }
-

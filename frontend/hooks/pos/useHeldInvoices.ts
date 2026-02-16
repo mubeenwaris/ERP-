@@ -7,6 +7,7 @@ export interface HeldInvoice {
   id: string;
   referenceNumber: string;
   customerId?: string;
+  brokerId?: string;
   locationId: string;
   name?: string;
   items: CartItem[];
@@ -31,6 +32,14 @@ export interface HeldInvoice {
     email?: string;
     phone?: string;
   };
+  broker?: {
+    id: string;
+    name: string;
+    brokerCode: string;
+    commissionRate: number;
+    phone?: string;
+    zone?: any;
+  };
   location?: {
     id: string;
     name: string;
@@ -50,6 +59,7 @@ export interface HeldInvoice {
 export interface HoldInvoiceData {
   locationId: string;
   customerId?: string;
+  brokerId?: string;
   name?: string;
   items: CartItem[];
   subtotal: number;
@@ -80,10 +90,10 @@ export const useHeldInvoices = () => {
       return response.data;
     } catch (error: any) {
       console.error('Hold invoice error:', error);
-      const errorMessage = error.response?.data?.message || 
-                          error.response?.data?.error || 
-                          JSON.stringify(error.response?.data) || 
-                          'Failed to hold invoice';
+      const errorMessage = error.response?.data?.message ||
+        error.response?.data?.error ||
+        JSON.stringify(error.response?.data) ||
+        'Failed to hold invoice';
       toast.error(errorMessage);
       throw error;
     } finally {

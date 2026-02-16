@@ -11,17 +11,23 @@ import { Label } from '@/components/ui/label'
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select'
 import { Textarea } from '@/components/ui/textarea'
 import { ProtectedRoute } from '@/components/auth/ProtectedRoute'
-import { useCreatePlant, type CreatePlantDto, type PlantStatus } from '@/hooks/usePlants'
+import { useCreatePlant, type CreatePlantDto } from '@/hooks/usePlants'
 import { ArrowLeft, Loader2, Factory, Save } from 'lucide-react'
-import { dummyLocations, dummyUsers } from '@/data/dummy/factory/warehouses'
+import { apiClient } from '@/lib/api-client'
 
 interface PlantFormData {
   name: string
   code: string
   locationId: string
+  plantType: 'MANUFACTURING' | 'ASSEMBLY' | 'PACKAGING' | 'WAREHOUSE' | 'QUALITY_CONTROL' | 'RESEARCH_DEVELOPMENT' | 'ADMINISTRATION' | 'MIXED'
+  capacity: 'SMALL' | 'MEDIUM' | 'LARGE' | 'EXTRA_LARGE'
+  address: string
   managerId?: string
-  status: PlantStatus
   description?: string
+  contactPhone?: string
+  contactEmail?: string
+  contactPerson?: string
+  operatingHours?: string
 }
 
 export default function CreatePlantPage() {
@@ -39,25 +45,104 @@ export default function CreatePlantPage() {
       name: '',
       code: '',
       locationId: '',
+      plantType: 'MANUFACTURING',
+      capacity: 'MEDIUM',
+      address: '',
       managerId: undefined,
-      status: 'ACTIVE',
       description: '',
+      contactPhone: '',
+      contactEmail: '',
+      contactPerson: '',
+      operatingHours: '',
     },
   })
 
-  // Use dummy data for locations and users
-  const locations = dummyLocations
-  const users = dummyUsers
+  // Fetch locations from API
+  const { data: locationsData } = useQuery({
+    queryKey: ['locations'],
+    queryFn: async () => {
+      const response = await apiClient.get('/locations')
+      const responseData = response.data
+      // Handle wrapped response from ResponseInterceptor
+      if (responseData && typeof responseData === 'object' && 'data' in responseData && !Array.isArray(responseData.data)) {
+        return responseData.data
+      }
+      return responseData
+    },
+  })
+  // Handle wrapped response: { success, message, data: { data: [...], meta: {...} } }
+  // Or direct response: { data: [...], meta: {...} }
+  const locations: Array<{ id: string; name: string; address?: string }> = Array.isArray(locationsData?.data) 
+    ? locationsData.data 
+    : Array.isArray(locationsData?.data?.data)
+    ? locationsData.data.data
+    : Array.isArray(locationsData)
+    ? locationsData
+    : []
+
+  // Fetch users from API
+  const { data: usersData } = useQuery({
+    queryKey: ['users'],
+    queryFn: async () => {
+      const response = await apiClient.get('/users?limit=100')
+      const responseData = response.data
+      // Handle wrapped response from ResponseInterceptor
+      if (responseData && typeof responseData === 'object' && 'data' in responseData && !Array.isArray(responseData.data)) {
+        return responseData.data
+      }
+      return responseData
+    },
+  })
+  // Handle wrapped response: { success, message, data: { data: [...], meta: {...} } }
+  // Or direct response: { data: [...], meta: {...} }
+  const users: Array<{ id: string; name: string; email: string }> = Array.isArray(usersData?.data) 
+    ? usersData.data 
+    : Array.isArray(usersData?.data?.data)
+    ? usersData.data.data
+    : Array.isArray(usersData)
+    ? usersData
+    : []
 
   const onSubmit = async (data: PlantFormData) => {
     try {
+      // Build plant data object, only including fields with actual values
       const plantData: CreatePlantDto = {
         name: data.name.trim(),
         code: data.code.trim(),
         locationId: data.locationId,
-        managerId: data.managerId === 'none' ? undefined : data.managerId,
-        status: data.status,
-        description: data.description?.trim() || undefined,
+        plantType: data.plantType,
+        capacity: data.capacity,
+        address: data.address.trim(),
+      }
+
+      // Only add optional fields if they have values
+      if (data.managerId && data.managerId !== 'none') {
+        plantData.managerId = data.managerId
+      }
+
+      const description = data.description?.trim()
+      if (description) {
+        plantData.description = description
+      }
+
+      const contactPhone = data.contactPhone?.trim()
+      if (contactPhone) {
+        plantData.contactPhone = contactPhone
+      }
+
+      const contactEmail = data.contactEmail?.trim()
+      if (contactEmail) {
+        plantData.contactEmail = contactEmail
+      }
+
+      const contactPerson = data.contactPerson?.trim()
+      if (contactPerson) {
+        plantData.contactPerson = contactPerson
+      }
+
+      const operatingHours = data.operatingHours?.trim()
+      if (operatingHours) {
+        plantData.operatingHours = operatingHours
       }
 
       await createMutation.mutateAsync(plantData)
@@ -161,7 +246,7 @@ export default function CreatePlantPage() {
                             <SelectValue placeholder="Select location" />
                           </SelectTrigger>
                           <SelectContent>
-                            {locations.map((location) => (
+                            {locations.map((location: { id: string; name: string; address?: string }) => (
                               <SelectItem key={location.id} value={location.id}>
                                 {location.name}
                               </SelectItem>
@@ -174,24 +259,77 @@ export default function CreatePlantPage() {
                       </div>
 
                       <div>
-                        <Label htmlFor="status" className="text-gray-700 font-medium">
-                          Status <span className="text-red-500">*</span>
+                        <Label htmlFor="plantType" className="text-gray-700 font-medium">
+                          Plant Type <span className="text-red-500">*</span>
                         </Label>
                         <Select
-                          value={watch('status') || 'ACTIVE'}
-                          onValueChange={(value) => setValue('status', value as PlantStatus, { shouldValidate: true })}
+                          value={watch('plantType') || 'MANUFACTURING'}
+                          onValueChange={(value) => {
+                            setValue('plantType', value as PlantFormData['plantType'], { shouldValidate: true })
+                          }}
                         >
                           <SelectTrigger className="mt-1.5 h-11 border-gray-300 focus:ring-2 focus:ring-green-500 focus:border-green-500">
-                            <SelectValue placeholder="Select status" />
+                            <SelectValue placeholder="Select plant type" />
                           </SelectTrigger>
                           <SelectContent>
-                            <SelectItem value="ACTIVE">Active</SelectItem>
-                            <SelectItem value="INACTIVE">Inactive</SelectItem>
-                            <SelectItem value="MAINTENANCE">Maintenance</SelectItem>
+                            <SelectItem value="MANUFACTURING">Manufacturing</SelectItem>
+                            <SelectItem value="ASSEMBLY">Assembly</SelectItem>
+                            <SelectItem value="PACKAGING">Packaging</SelectItem>
+                            <SelectItem value="WAREHOUSE">Warehouse</SelectItem>
+                            <SelectItem value="QUALITY_CONTROL">Quality Control</SelectItem>
+                            <SelectItem value="RESEARCH_DEVELOPMENT">Research & Development</SelectItem>
+                            <SelectItem value="ADMINISTRATION">Administration</SelectItem>
+                            <SelectItem value="MIXED">Mixed</SelectItem>
                           </SelectContent>
                         </Select>
-                        {errors.status && (
-                          <p className="text-sm text-red-600 mt-1">{errors.status.message}</p>
+                        {errors.plantType && (
+                          <p className="text-sm text-red-600 mt-1">{errors.plantType.message}</p>
+                        )}
+                      </div>
+
+                      <div>
+                        <Label htmlFor="capacity" className="text-gray-700 font-medium">
+                          Capacity <span className="text-red-500">*</span>
+                        </Label>
+                        <Select
+                          value={watch('capacity') || 'MEDIUM'}
+                          onValueChange={(value) => {
+                            setValue('capacity', value as PlantFormData['capacity'], { shouldValidate: true })
+                          }}
+                        >
+                          <SelectTrigger className="mt-1.5 h-11 border-gray-300 focus:ring-2 focus:ring-green-500 focus:border-green-500">
+                            <SelectValue placeholder="Select capacity" />
+                          </SelectTrigger>
+                          <SelectContent>
+                            <SelectItem value="SMALL">Small</SelectItem>
+                            <SelectItem value="MEDIUM">Medium</SelectItem>
+                            <SelectItem value="LARGE">Large</SelectItem>
+                            <SelectItem value="EXTRA_LARGE">Extra Large</SelectItem>
+                          </SelectContent>
+                        </Select>
+                        {errors.capacity && (
+                          <p className="text-sm text-red-600 mt-1">{errors.capacity.message}</p>
+                        )}
+                      </div>
+
+                      <div>
+                        <Label htmlFor="address" className="text-gray-700 font-medium">
+                          Address <span className="text-red-500">*</span>
+                        </Label>
+                        <Input
+                          id="address"
+                          {...register('address', { 
+                            required: 'Address is required',
+                            minLength: {
+                              value: 5,
+                              message: 'Address must be at least 5 characters',
+                            },
+                          })}
+                          placeholder="e.g., 123 Factory Street, City, State"
+                          className="mt-1.5 h-11 border-gray-300 focus:ring-2 focus:ring-green-500 focus:border-green-500"
+                        />
+                        {errors.address && (
+                          <p className="text-sm text-red-600 mt-1">{errors.address.message}</p>
                         )}
                       </div>
                     </CardContent>
@@ -217,7 +355,7 @@ export default function CreatePlantPage() {
                           </SelectTrigger>
                           <SelectContent>
                             <SelectItem value="none">No Manager</SelectItem>
-                            {users.map((user) => (
+                            {Array.isArray(users) && users.map((user: { id: string; name: string; email: string }) => (
                               <SelectItem key={user.id} value={user.id}>
                                 {user.name} ({user.email})
                               </SelectItem>
@@ -231,13 +369,13 @@ export default function CreatePlantPage() {
 
                 {/* Right Column */}
                 <div className="space-y-6">
-                  {/* Description */}
+                  {/* Additional Information */}
                   <Card className="bg-white border border-gray-200 shadow-sm">
                     <CardHeader>
                       <CardTitle className="text-gray-900">Additional Information</CardTitle>
                       <CardDescription>Provide additional details about the plant</CardDescription>
                     </CardHeader>
-                    <CardContent>
+                    <CardContent className="space-y-4">
                       <div>
                         <Label htmlFor="description" className="text-gray-700 font-medium">
                           Description
@@ -246,8 +384,57 @@ export default function CreatePlantPage() {
                           id="description"
                           {...register('description')}
                           placeholder="Enter plant description, facilities, or any additional notes..."
-                          rows={8}
+                          rows={4}
                           className="mt-1.5 border-gray-300 focus:ring-2 focus:ring-green-500 focus:border-green-500"
+                        />
+                      </div>
+
+                      <div>
+                        <Label htmlFor="contactPerson" className="text-gray-700 font-medium">
+                          Contact Person
+                        </Label>
+                        <Input
+                          id="contactPerson"
+                          {...register('contactPerson')}
+                          placeholder="e.g., John Doe"
+                          className="mt-1.5 h-11 border-gray-300 focus:ring-2 focus:ring-green-500 focus:border-green-500"
+                        />
+                      </div>
+
+                      <div>
+                        <Label htmlFor="contactPhone" className="text-gray-700 font-medium">
+                          Contact Phone
+                        </Label>
+                        <Input
+                          id="contactPhone"
+                          {...register('contactPhone')}
+                          placeholder="e.g., 555-123-4567"
+                          className="mt-1.5 h-11 border-gray-300 focus:ring-2 focus:ring-green-500 focus:border-green-500"
+                        />
+                      </div>
+
+                      <div>
+                        <Label htmlFor="contactEmail" className="text-gray-700 font-medium">
+                          Contact Email
+                        </Label>
+                        <Input
+                          id="contactEmail"
+                          type="email"
+                          {...register('contactEmail')}
+                          placeholder="e.g., plant.manager@company.com"
+                          className="mt-1.5 h-11 border-gray-300 focus:ring-2 focus:ring-green-500 focus:border-green-500"
+                        />
+                      </div>
+
+                      <div>
+                        <Label htmlFor="operatingHours" className="text-gray-700 font-medium">
+                          Operating Hours
+                        </Label>
+                        <Input
+                          id="operatingHours"
+                          {...register('operatingHours')}
+                          placeholder="e.g., 9:00 AM - 5:00 PM"
+                          className="mt-1.5 h-11 border-gray-300 focus:ring-2 focus:ring-green-500 focus:border-green-500"
                         />
                       </div>
                     </CardContent>
@@ -271,12 +458,20 @@ export default function CreatePlantPage() {
                       <div className="flex justify-between text-sm">
                         <span className="text-gray-600">Location:</span>
                         <span className="font-medium text-gray-900">
-                          {locations.find(l => l.id === watch('locationId'))?.name || 'Not selected'}
+                          {locations.find((l: { id: string; name: string; address?: string }) => l.id === watch('locationId'))?.name || 'Not selected'}
                         </span>
                       </div>
                       <div className="flex justify-between text-sm">
-                        <span className="text-gray-600">Status:</span>
-                        <span className="font-medium text-gray-900">{watch('status') || 'Not set'}</span>
+                        <span className="text-gray-600">Plant Type:</span>
+                        <span className="font-medium text-gray-900">{watch('plantType') || 'Not set'}</span>
+                      </div>
+                      <div className="flex justify-between text-sm">
+                        <span className="text-gray-600">Capacity:</span>
+                        <span className="font-medium text-gray-900">{watch('capacity') || 'Not set'}</span>
+                      </div>
+                      <div className="flex justify-between text-sm">
+                        <span className="text-gray-600">Address:</span>
+                        <span className="font-medium text-gray-900">{watch('address') || 'Not set'}</span>
                       </div>
                       <div className="flex justify-between text-sm">
                         <span className="text-gray-600">Manager:</span>

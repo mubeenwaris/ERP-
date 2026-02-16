@@ -1,650 +1,301 @@
 'use client'
 
-import { useState, useEffect } from 'react'
-import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query'
-import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card'
+import { useState } from 'react'
+import {
+  Plus,
+  Search,
+  MapPin,
+  MoreVertical,
+  Trash2,
+  Edit
+} from 'lucide-react'
 import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
+import {
+  Table,
+  TableBody,
+  TableCell,
+  TableHead,
+  TableHeader,
+  TableRow,
+} from '@/components/ui/table'
+import {
+  DropdownMenu,
+  DropdownMenuContent,
+  DropdownMenuItem,
+  DropdownMenuTrigger,
+} from '@/components/ui/dropdown-menu'
+import {
+  Dialog,
+  DialogContent,
+  DialogDescription,
+  DialogFooter,
+  DialogHeader,
+  DialogTitle,
+  DialogTrigger,
+} from '@/components/ui/dialog'
 import { Label } from '@/components/ui/label'
-import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select'
-import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from '@/components/ui/dialog'
-import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@/components/ui/table'
-import { Alert, AlertDescription } from '@/components/ui/alert'
-import { Toast } from '@/components/ui/toast'
+import { Card, CardContent, CardHeader } from '@/components/ui/card'
+import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query'
 import { apiClient } from '@/lib/api-client'
-import { Plus, Search, MapPin, Warehouse, Edit, Trash2, Eye, Filter, X, RefreshCw, Settings, Package } from 'lucide-react'
+import { toast } from 'react-hot-toast'
 import { useForm } from 'react-hook-form'
+import { Loader2 } from 'lucide-react'
 
-// Types
-interface Location {
-  id: string
-  name: string
-  address?: string
-  createdAt: string
-  updatedAt: string
-}
+// Locations Hook (Inline for simplicity as it's single usage here)
+const USE_DUMMY_DATA = process.env.NEXT_PUBLIC_USE_DUMMY_DATA === 'true'
 
-interface LocationFormData {
-  name: string
-  address?: string
-}
-
-// Custom hook for debounced search
-function useDebounce(value: string, delay: number) {
-  const [debouncedValue, setDebouncedValue] = useState(value)
-
-  useEffect(() => {
-    const handler = setTimeout(() => {
-      setDebouncedValue(value)
-    }, delay)
-
-    return () => {
-      clearTimeout(handler)
+function useLocations() {
+  return useQuery({
+    queryKey: ['master-locations'],
+    queryFn: async () => {
+      if (USE_DUMMY_DATA) {
+        return [
+          { id: 'loc-1', name: 'Main Warehouse', address: '123 Main St' },
+          { id: 'loc-2', name: 'Production Floor A', address: '456 Production Ave' },
+          { id: 'loc-3', name: 'Dispatch Dock', address: '789 Dispatch Rd' },
+        ]
+      }
+      const { data: response } = await apiClient.get('/locations')
+      // Backend ResponseInterceptor wraps: { success: true, data: { data: [...], meta: {...} }, message: "..." }
+      // Extract the actual data from the wrapped response
+      const responseData = response?.data || response
+      // Backend returns paginated response, extract data array
+      if (responseData && Array.isArray(responseData)) {
+        return responseData
+      } else if (responseData?.data && Array.isArray(responseData.data)) {
+        return responseData.data
+      }
+      return []
     }
-  }, [value, delay])
+  })
+}
 
-  return debouncedValue
+function useCreateLocation() {
+  const queryClient = useQueryClient()
+  return useMutation({
+    mutationFn: async (data: any) => {
+      if (USE_DUMMY_DATA) return { ...data, id: `loc-${Date.now()}` }
+      // Backend only expects name and address (optional)
+      const backendPayload = {
+        name: data.name,
+        address: data.address || undefined
+      }
+      const { data: response } = await apiClient.post('/locations', backendPayload)
+      // Extract data from wrapped response: { success: true, data: {...}, message: "..." }
+      return response?.data || response
+    },
+    onSuccess: async (newLocation) => {
+      // Optimistically update all location queries with the new location
+      queryClient.setQueriesData({ queryKey: ['master-locations'] }, (oldData: any) => {
+        if (!oldData) return oldData
+        
+        // Handle different response structures
+        const dataArray = Array.isArray(oldData) ? oldData : []
+        
+        // Check if location already exists (avoid duplicates)
+        if (dataArray.some((l: any) => l.id === newLocation?.id)) {
+          return oldData
+        }
+        
+        // Add new location to the beginning of the array
+        return [newLocation, ...dataArray]
+      })
+      
+      // Invalidate and refetch all location queries
+      await queryClient.invalidateQueries({ queryKey: ['master-locations'] })
+      // Explicitly refetch to ensure UI updates
+      await queryClient.refetchQueries({ queryKey: ['master-locations'] })
+      toast.success('Location created')
+    },
+    onError: (error: any) => {
+      const message = error?.response?.data?.message || error?.message || 'Failed to create location'
+      toast.error(Array.isArray(message) ? message[0] : message)
+    }
+  })
+}
+
+function useDeleteLocation() {
+  const queryClient = useQueryClient()
+  return useMutation({
+    mutationFn: async (id: string) => {
+      if (USE_DUMMY_DATA) return true
+      await apiClient.delete(`/locations/${id}`)
+    },
+    onSuccess: async () => {
+      // Invalidate and refetch all location queries
+      await queryClient.invalidateQueries({ queryKey: ['master-locations'] })
+      // Explicitly refetch to ensure UI updates
+      await queryClient.refetchQueries({ queryKey: ['master-locations'] })
+      toast.success('Location deleted')
+    },
+    onError: (error: any) => {
+      const message = error?.response?.data?.message || error?.message || 'Failed to delete location'
+      toast.error(Array.isArray(message) ? message[0] : message)
+    }
+  })
+}
+
+interface CreateLocationForm {
+  name: string
+  address?: string
 }
 
 export default function LocationsPage() {
-  const queryClient = useQueryClient()
   const [search, setSearch] = useState('')
-  const [typeFilter, setTypeFilter] = useState<string>('all')
-  const [viewMode, setViewMode] = useState<'grid' | 'table'>('grid')
   const [isCreateOpen, setIsCreateOpen] = useState(false)
-  const [isEditOpen, setIsEditOpen] = useState(false)
-  const [isDeleteOpen, setIsDeleteOpen] = useState(false)
-  const [isStockOpen, setIsStockOpen] = useState(false)
-  const [editingLocation, setEditingLocation] = useState<Location | null>(null)
-  const [locationToDelete, setLocationToDelete] = useState<Location | null>(null)
-  const [selectedLocation, setSelectedLocation] = useState<Location | null>(null)
-  const [isRefreshing, setIsRefreshing] = useState(false)
-  const [toast, setToast] = useState<{ message: string; type: 'success' | 'error' | 'info'; isVisible: boolean }>({
-    message: '',
-    type: 'success',
-    isVisible: false
-  })
+  const { data: locations, isLoading } = useLocations()
+  const createMutation = useCreateLocation()
+  const deleteMutation = useDeleteLocation()
 
-  const debouncedSearch = useDebounce(search, 300)
+  const { register, handleSubmit, reset, formState: { errors } } = useForm<CreateLocationForm>()
 
-  // Form setup
-  const { register, handleSubmit, reset, setValue, formState: { errors } } = useForm<LocationFormData>()
+  const filteredLocations = locations?.filter((l: any) =>
+    l.name.toLowerCase().includes(search.toLowerCase()) ||
+    (l.address && l.address.toLowerCase().includes(search.toLowerCase()))
+  ) || []
 
-  // Fetch locations
-  const { data: locations, isLoading } = useQuery({
-    queryKey: ['locations', debouncedSearch, typeFilter],
-    queryFn: () => {
-      const params = new URLSearchParams()
-      if (debouncedSearch) params.append('search', debouncedSearch)
-      if (typeFilter !== 'all') params.append('type', typeFilter)
-      return apiClient.get(`/locations?${params.toString()}`).then(res => res.data)
-    },
-  })
-
-  // Fetch stock balances for selected location
-  const { data: stockBalances, isLoading: isStockLoading } = useQuery({
-    queryKey: ['location-stock', selectedLocation?.id],
-    queryFn: () => {
-      if (!selectedLocation) return []
-      console.log(`🔍 Fetching stock for location: ${selectedLocation.name} (${selectedLocation.id})`)
-      return apiClient.get(`/stock/balances/location/${selectedLocation.id}`).then(res => {
-        console.log(`📊 Stock data received for ${selectedLocation.name}:`, res.data)
-        return res.data
-      })
-    },
-    enabled: !!selectedLocation,
-  })
-
-  // Create location mutation
-  const createMutation = useMutation({
-    mutationFn: async (data: LocationFormData) => {
-      const response = await apiClient.post('/locations', data)
-      return response.data
-    },
-    onSuccess: () => {
-      queryClient.invalidateQueries({ queryKey: ['locations'] })
+  const onSubmit = async (data: CreateLocationForm) => {
+    try {
+      await createMutation.mutateAsync(data)
       setIsCreateOpen(false)
       reset()
-      setToast({
-        message: '✅ Location created successfully!',
-        type: 'success',
-        isVisible: true
-      })
-    },
-    onError: (error: any) => {
-      setToast({
-        message: `❌ Error creating location: ${error.response?.data?.message || 'Unknown error'}`,
-        type: 'error',
-        isVisible: true
-      })
-    }
-  })
-
-  // Update location mutation
-  const updateMutation = useMutation({
-    mutationFn: async ({ id, data }: { id: string; data: LocationFormData }) => {
-      const response = await apiClient.patch(`/locations/${id}`, data)
-      return response.data
-    },
-    onSuccess: () => {
-      queryClient.invalidateQueries({ queryKey: ['locations'] })
-      setIsEditOpen(false)
-      setEditingLocation(null)
-      reset()
-      setToast({
-        message: '✅ Location updated successfully!',
-        type: 'success',
-        isVisible: true
-      })
-    },
-    onError: (error: any) => {
-      setToast({
-        message: `❌ Error updating location: ${error.response?.data?.message || 'Unknown error'}`,
-        type: 'error',
-        isVisible: true
-      })
-    }
-  })
-
-  // Delete location mutation
-  const deleteMutation = useMutation({
-    mutationFn: async (id: string) => {
-      const response = await apiClient.delete(`/locations/${id}`)
-      return response.data
-    },
-    onSuccess: () => {
-      queryClient.invalidateQueries({ queryKey: ['locations'] })
-      setIsDeleteOpen(false)
-      setLocationToDelete(null)
-      setToast({
-        message: '✅ Location deleted successfully!',
-        type: 'success',
-        isVisible: true
-      })
-    },
-    onError: (error: any) => {
-      setToast({
-        message: `❌ Error deleting location: ${error.response?.data?.message || 'Unknown error'}`,
-        type: 'error',
-        isVisible: true
-      })
-    }
-  })
-
-  // Handlers
-  const handleCreate = (data: LocationFormData) => {
-    createMutation.mutate(data)
-  }
-
-  const handleEdit = (location: Location) => {
-    setEditingLocation(location)
-    setValue('name', location.name)
-    setValue('address', location.address || '')
-    setIsEditOpen(true)
-  }
-
-  const handleUpdate = (data: LocationFormData) => {
-    if (editingLocation) {
-      updateMutation.mutate({ id: editingLocation.id, data })
+    } catch (error) {
+      console.error('Failed to create location', error)
     }
   }
 
-  const handleDelete = (location: Location) => {
-    setLocationToDelete(location)
-    setIsDeleteOpen(true)
-  }
-
-  const handleViewStock = (location: Location) => {
-    console.log(`🔍 Opening stock view for: ${location.name} (${location.id})`)
-    setSelectedLocation(location)
-    setIsStockOpen(true)
-    
-    // Clear any cached data for this location
-    queryClient.invalidateQueries({ queryKey: ['location-stock', location.id] })
-  }
-
-  const confirmDelete = () => {
-    if (locationToDelete) {
-      deleteMutation.mutate(locationToDelete.id)
+  const handleDelete = async (id: string) => {
+    if (confirm('Are you sure you want to delete this location?')) {
+      await deleteMutation.mutateAsync(id)
     }
-  }
-
-  const handleRefresh = async () => {
-    setIsRefreshing(true)
-    await queryClient.invalidateQueries({ queryKey: ['locations'] })
-    setTimeout(() => setIsRefreshing(false), 1000)
-  }
-
-  const clearFilters = () => {
-    setSearch('')
-    setTypeFilter('all')
-  }
-
-  if (isLoading) {
-    return (
-      <div className="flex items-center justify-center h-64">
-        <div className="animate-spin rounded-full h-32 w-32 border-b-2 border-primary"></div>
-      </div>
-    )
   }
 
   return (
-    <div className="space-y-6 pr-1 overflow-x-hidden">
-      {/* Header */}
-      <div className="flex justify-between items-center">
+    <div className="flex-1 space-y-4 p-4 md:p-8 pt-6">
+      <div className="flex items-center justify-between">
         <div>
-          <h1 className="text-3xl font-bold text-gray-900">Locations</h1>
-          <p className="text-lg text-gray-600">Manage your warehouse and store locations</p>
+          <h2 className="text-3xl font-bold tracking-tight text-gray-900">Locations</h2>
+          <p className="text-gray-500">Master list of physical facility zones.</p>
         </div>
-        <Button onClick={() => setIsCreateOpen(true)}>
-          <Plus className="h-4 w-4 mr-2" />
-          Add Location
-        </Button>
+        <Dialog open={isCreateOpen} onOpenChange={setIsCreateOpen}>
+          <DialogTrigger asChild>
+            <Button className="bg-green-600 hover:bg-green-700 text-white">
+              <Plus className="mr-2 h-4 w-4" /> Add Location
+            </Button>
+          </DialogTrigger>
+          <DialogContent className="sm:max-w-[425px]">
+            <DialogHeader>
+              <DialogTitle>Add Location</DialogTitle>
+              <DialogDescription>
+                Define a new physical area.
+              </DialogDescription>
+            </DialogHeader>
+            <form onSubmit={handleSubmit(onSubmit)} className="space-y-4">
+              <div className="space-y-2">
+                <Label htmlFor="name">Name <span className="text-red-500">*</span></Label>
+                <Input
+                  id="name"
+                  {...register('name', { required: 'Name is required' })}
+                  placeholder="e.g. Main Warehouse"
+                />
+                {errors.name && <span className="text-sm text-red-500">{errors.name.message}</span>}
+              </div>
+              <div className="space-y-2">
+                <Label htmlFor="address">Address</Label>
+                <Input
+                  id="address"
+                  {...register('address')}
+                  placeholder="e.g. 123 Main St, City, State"
+                />
+                {errors.address && <span className="text-sm text-red-500">{errors.address.message}</span>}
+              </div>
+              <DialogFooter>
+                <Button type="submit" disabled={createMutation.isPending} className="bg-green-600 hover:bg-green-700 text-white">
+                  {createMutation.isPending && <Loader2 className="mr-2 h-4 w-4 animate-spin" />}
+                  Create
+                </Button>
+              </DialogFooter>
+            </form>
+          </DialogContent>
+        </Dialog>
       </div>
 
-      {/* Filters and Search */}
-      <Card>
-        <CardContent className="pt-6">
-          <div className="flex flex-col sm:flex-row gap-4">
-            <div className="flex-1">
-              <div className="relative">
-                <Search className="absolute left-3 top-1/2 transform -translate-y-1/2 text-gray-500 h-4 w-4" />
-                <Input
-                  placeholder="Search locations..."
-                  value={search}
-                  onChange={(e) => setSearch(e.target.value)}
-                  className="pl-10"
-                />
-              </div>
+      <Card className="bg-white border-gray-200 shadow-sm">
+        <CardHeader className="pb-3">
+          <div className="flex items-center gap-2 max-w-sm">
+            <div className="relative flex-1">
+              <Search className="absolute left-2.5 top-2.5 h-4 w-4 text-gray-500" />
+              <Input
+                placeholder="Search locations..."
+                className="pl-8 bg-gray-50 border-gray-200"
+                value={search}
+                onChange={(e) => setSearch(e.target.value)}
+              />
             </div>
-            {/* Type filter removed: locations are now purely geographic without a WAREHOUSE/STORE type */}
-            <div className="flex gap-2">
-              <Button
-                variant="outline"
-                onClick={() => setViewMode(viewMode === 'grid' ? 'table' : 'grid')}
-                className="flex items-center gap-2"
-              >
-                <Settings className="h-4 w-4" />
-                {viewMode === 'grid' ? 'Table View' : 'Grid View'}
-              </Button>
-              <Button
-                variant="outline"
-                onClick={handleRefresh}
-                disabled={isRefreshing}
-                className="flex items-center gap-2"
-              >
-                <RefreshCw className={`h-4 w-4 ${isRefreshing ? 'animate-spin' : ''}`} />
-                Refresh
-              </Button>
-              {(search || typeFilter !== 'all') && (
-                <Button variant="outline" onClick={clearFilters} className="flex items-center gap-2">
-                  <X className="h-4 w-4" />
-                  Clear
-                </Button>
-              )}
-            </div>
+          </div>
+        </CardHeader>
+        <CardContent>
+          <div className="rounded-md border border-gray-200 overflow-hidden">
+            <Table>
+              <TableHeader className="bg-gray-50">
+                <TableRow>
+                  <TableHead className="font-semibold text-gray-900">Name</TableHead>
+                  <TableHead className="font-semibold text-gray-900">Address</TableHead>
+                  <TableHead className="text-right font-semibold text-gray-900">Actions</TableHead>
+                </TableRow>
+              </TableHeader>
+              <TableBody>
+                {isLoading ? (
+                  <TableRow>
+                    <TableCell colSpan={3} className="h-24 text-center">
+                      <div className="flex items-center justify-center gap-2">
+                        <div className="h-4 w-4 animate-spin rounded-full border-2 border-green-600 border-t-transparent"></div>
+                        <span>Loading locations...</span>
+                      </div>
+                    </TableCell>
+                  </TableRow>
+                ) : filteredLocations.length === 0 ? (
+                  <TableRow>
+                    <TableCell colSpan={3} className="h-24 text-center text-gray-500">
+                      No locations found.
+                    </TableCell>
+                  </TableRow>
+                ) : (
+                  filteredLocations.map((loc: any) => (
+                    <TableRow key={loc.id} className="hover:bg-gray-50 transition-colors">
+                      <TableCell className="font-medium text-gray-900 flex items-center gap-2">
+                        <MapPin className="h-4 w-4 text-gray-400" />
+                        {loc.name}
+                      </TableCell>
+                      <TableCell className="text-gray-600">
+                        {loc.address || '-'}
+                      </TableCell>
+                      <TableCell className="text-right">
+                        <DropdownMenu>
+                          <DropdownMenuTrigger asChild>
+                            <Button variant="ghost" className="h-8 w-8 p-0">
+                              <MoreVertical className="h-4 w-4 text-gray-500" />
+                            </Button>
+                          </DropdownMenuTrigger>
+                          <DropdownMenuContent align="end" className="bg-white border-gray-200">
+                            <DropdownMenuItem
+                              onClick={() => handleDelete(loc.id)}
+                              className="cursor-pointer text-red-600 focus:text-red-700 focus:bg-red-50"
+                            >
+                              <Trash2 className="mr-2 h-4 w-4" /> Delete
+                            </DropdownMenuItem>
+                          </DropdownMenuContent>
+                        </DropdownMenu>
+                      </TableCell>
+                    </TableRow>
+                  ))
+                )}
+              </TableBody>
+            </Table>
           </div>
         </CardContent>
       </Card>
-
-      {/* Locations Display */}
-      {viewMode === 'grid' ? (
-        <div className="grid grid-cols-1 gap-6 sm:grid-cols-2 lg:grid-cols-3 pr-4 mr-2">
-          {(locations?.data || locations || [])?.map((location: Location) => (
-            <Card key={location.id}>
-              <CardHeader>
-                <div className="flex items-center gap-2">
-                  <MapPin className="h-5 w-5 text-green-600" />
-                  <CardTitle className="text-lg">{location.name}</CardTitle>
-                </div>
-                {location.address && (
-                  <CardDescription className="text-sm text-gray-600">
-                    {location.address}
-                  </CardDescription>
-                )}
-              </CardHeader>
-              <CardContent>
-                <div className="space-y-2">
-                  {location.address && (
-                    <div className="flex justify-between">
-                      <span className="text-sm text-gray-600">Address:</span>
-                      <span className="text-sm font-medium">{location.address}</span>
-                    </div>
-                  )}
-                </div>
-                <div className="mt-4 flex gap-2">
-                  <Button 
-                    variant="outline" 
-                    size="sm" 
-                    className="flex-1 min-w-0"
-                    onClick={() => handleViewStock(location)}
-                  >
-                    <Eye className="h-4 w-4 mr-1 flex-shrink-0" />
-                    <span className="truncate">View Stock</span>
-                  </Button>
-                  <Button 
-                    variant="outline" 
-                    size="sm" 
-                    className="flex-1 min-w-0"
-                    onClick={() => handleEdit(location)}
-                  >
-                    <Edit className="h-4 w-4 mr-1 flex-shrink-0" />
-                    <span className="truncate">Edit</span>
-                  </Button>
-                  <Button 
-                    variant="outline" 
-                    size="sm" 
-                    className="flex-1 min-w-0"
-                    onClick={() => handleDelete(location)}
-                  >
-                    <Trash2 className="h-4 w-4 mr-1 flex-shrink-0" />
-                    <span className="truncate">Delete</span>
-                  </Button>
-                </div>
-              </CardContent>
-            </Card>
-          ))}
-        </div>
-      ) : (
-        <Card className="pr-4 mr-2">
-          <Table>
-            <TableHeader>
-              <TableRow>
-                <TableHead>Name</TableHead>
-                <TableHead>Address</TableHead>
-                <TableHead>Created</TableHead>
-                <TableHead className="text-right">Actions</TableHead>
-              </TableRow>
-            </TableHeader>
-            <TableBody>
-              {(locations?.data || locations || [])?.map((location: Location) => (
-                <TableRow key={location.id}>
-                  <TableCell className="font-medium">
-                    <div className="flex items-center gap-2">
-                      <MapPin className="h-4 w-4 text-green-600" />
-                      {location.name}
-                    </div>
-                  </TableCell>
-                  <TableCell>{location.address || 'N/A'}</TableCell>
-                  <TableCell>
-                    {new Date(location.createdAt).toLocaleDateString()}
-                  </TableCell>
-                  <TableCell className="text-right">
-                    <div className="flex justify-end gap-1">
-                      <Button
-                        variant="outline"
-                        size="sm"
-                        className="h-8 w-8 p-0"
-                        onClick={() => handleViewStock(location)}
-                        title="View Stock"
-                      >
-                        <Eye className="h-4 w-4" />
-                      </Button>
-                      <Button
-                        variant="outline"
-                        size="sm"
-                        className="h-8 w-8 p-0"
-                        onClick={() => handleEdit(location)}
-                        title="Edit Location"
-                      >
-                        <Edit className="h-4 w-4" />
-                      </Button>
-                      <Button
-                        variant="outline"
-                        size="sm"
-                        className="h-8 w-8 p-0"
-                        onClick={() => handleDelete(location)}
-                        title="Delete Location"
-                      >
-                        <Trash2 className="h-4 w-4" />
-                      </Button>
-                    </div>
-                  </TableCell>
-                </TableRow>
-              ))}
-            </TableBody>
-          </Table>
-        </Card>
-      )}
-
-      {(locations?.data || locations || [])?.length === 0 && (
-        <div className="text-center py-12">
-          <MapPin className="h-12 w-12 text-gray-500 mx-auto mb-4" />
-          <p className="text-gray-900">No locations found</p>
-          <p className="text-sm text-gray-600 mt-2">
-            {search || typeFilter !== 'all' 
-              ? 'Try adjusting your search or filters' 
-              : 'Get started by adding your first location'
-            }
-          </p>
-        </div>
-      )}
-
-      {/* Create Location Dialog */}
-      <Dialog open={isCreateOpen} onOpenChange={setIsCreateOpen}>
-        <DialogContent>
-          <DialogHeader>
-            <DialogTitle>Add New Location</DialogTitle>
-            <DialogDescription>
-              Create a new warehouse or store location
-            </DialogDescription>
-          </DialogHeader>
-          <form onSubmit={handleSubmit(handleCreate)} className="space-y-4">
-            <div>
-              <Label htmlFor="name">Name *</Label>
-              <Input
-                id="name"
-                {...register('name', { required: 'Location name is required' })}
-                placeholder="Enter location name"
-              />
-              {errors.name && (
-                <p className="text-sm text-red-600 mt-1">{errors.name.message}</p>
-              )}
-            </div>
-            {/* Type selection removed: locations are generic geographic places */}
-            <div>
-              <Label htmlFor="address">Address</Label>
-              <Input
-                id="address"
-                {...register('address')}
-                placeholder="Enter location address (optional)"
-              />
-            </div>
-            <DialogFooter>
-              <Button type="button" variant="outline" onClick={() => setIsCreateOpen(false)}>
-                Cancel
-              </Button>
-              <Button type="submit" disabled={createMutation.isPending}>
-                {createMutation.isPending ? 'Creating...' : 'Create Location'}
-              </Button>
-            </DialogFooter>
-          </form>
-        </DialogContent>
-      </Dialog>
-
-      {/* Edit Location Dialog */}
-      <Dialog open={isEditOpen} onOpenChange={setIsEditOpen}>
-        <DialogContent>
-          <DialogHeader>
-            <DialogTitle>Edit Location</DialogTitle>
-            <DialogDescription>
-              Update location information
-            </DialogDescription>
-          </DialogHeader>
-          <form onSubmit={handleSubmit(handleUpdate)} className="space-y-4">
-            <div>
-              <Label htmlFor="edit-name">Name *</Label>
-              <Input
-                id="edit-name"
-                {...register('name', { required: 'Location name is required' })}
-                placeholder="Enter location name"
-              />
-              {errors.name && (
-                <p className="text-sm text-red-600 mt-1">{errors.name.message}</p>
-              )}
-            </div>
-            {/* Type selection removed: locations are generic geographic places */}
-            <div>
-              <Label htmlFor="edit-address">Address</Label>
-              <Input
-                id="edit-address"
-                {...register('address')}
-                placeholder="Enter location address (optional)"
-              />
-            </div>
-            <DialogFooter>
-              <Button type="button" variant="outline" onClick={() => setIsEditOpen(false)}>
-                Cancel
-              </Button>
-              <Button type="submit" disabled={updateMutation.isPending}>
-                {updateMutation.isPending ? 'Updating...' : 'Update Location'}
-              </Button>
-            </DialogFooter>
-          </form>
-        </DialogContent>
-      </Dialog>
-
-      {/* Delete Confirmation Dialog */}
-      <Dialog open={isDeleteOpen} onOpenChange={setIsDeleteOpen}>
-        <DialogContent>
-          <DialogHeader>
-            <DialogTitle>Delete Location</DialogTitle>
-            <DialogDescription>
-              Are you sure you want to delete "{locationToDelete?.name}"? This action cannot be undone.
-              {locationToDelete && (
-                <Alert className="mt-4">
-                  <AlertDescription>
-                    Note: This location cannot be deleted if it has existing stock balances.
-                  </AlertDescription>
-                </Alert>
-              )}
-            </DialogDescription>
-          </DialogHeader>
-          <DialogFooter>
-            <Button type="button" variant="outline" onClick={() => setIsDeleteOpen(false)}>
-              Cancel
-            </Button>
-            <Button 
-              onClick={confirmDelete} 
-              disabled={deleteMutation.isPending}
-              variant="destructive"
-            >
-              <Trash2 className="h-4 w-4 mr-2" />
-              {deleteMutation.isPending ? 'Deleting...' : 'Delete Location'}
-            </Button>
-          </DialogFooter>
-        </DialogContent>
-      </Dialog>
-
-      {/* View Stock Dialog */}
-      <Dialog open={isStockOpen} onOpenChange={setIsStockOpen}>
-        <DialogContent className="max-w-[95vw] max-h-[90vh] overflow-hidden flex flex-col">
-          <DialogHeader>
-            <DialogTitle>
-              Stock at {selectedLocation?.name}
-            </DialogTitle>
-            <DialogDescription>
-              View all products and their quantities at this location
-            </DialogDescription>
-          </DialogHeader>
-          
-          {isStockLoading ? (
-            <div className="flex items-center justify-center h-32">
-              <div className="animate-spin rounded-full h-8 w-8 border-b-2 border-primary"></div>
-            </div>
-          ) : stockBalances && stockBalances.length > 0 ? (
-            <div className="space-y-4 flex-1 overflow-hidden flex flex-col">
-              <div className="flex items-center justify-between flex-shrink-0">
-                <p className="text-sm text-gray-600">
-                  {stockBalances.length} product{stockBalances.length !== 1 ? 's' : ''} in stock
-                </p>
-                <div className="flex items-center gap-2">
-                  <MapPin className="h-4 w-4 text-green-600" />
-                  <span className="text-sm font-medium">
-                    {selectedLocation?.name}
-                  </span>
-                </div>
-              </div>
-              
-              <div className="flex-1 overflow-auto border rounded-lg">
-                <Table>
-                <TableHeader>
-                  <TableRow>
-                    <TableHead>Product Name</TableHead>
-                    <TableHead>SKU</TableHead>
-                    <TableHead>Category</TableHead>
-                    <TableHead>Quantity</TableHead>
-                    <TableHead>Unit</TableHead>
-                    <TableHead>Last Updated</TableHead>
-                  </TableRow>
-                </TableHeader>
-                <TableBody>
-                  {stockBalances.map((balance: any, index: number) => {
-                    console.log(`📊 Rendering stock item ${index}:`, {
-                      productName: balance.product?.name,
-                      productSku: balance.product?.sku,
-                      quantity: balance.quantity,
-                      locationId: balance.locationId,
-                      balanceId: balance.id
-                    })
-                    return (
-                      <TableRow key={balance.id}>
-                        <TableCell className="font-medium">
-                          {balance.product?.name || 'Unknown Product'}
-                        </TableCell>
-                        <TableCell className="font-mono text-sm">
-                          {balance.product?.sku || 'N/A'}
-                        </TableCell>
-                        <TableCell>
-                          {balance.product?.category || 'N/A'}
-                        </TableCell>
-                        <TableCell>
-                          <span className={`px-2 py-1 rounded-full text-xs font-medium ${
-                            balance.quantity > 0 
-                              ? 'bg-green-100 text-green-800' 
-                              : 'bg-red-100 text-red-800'
-                          }`}>
-                            {balance.quantity}
-                          </span>
-                        </TableCell>
-                        <TableCell>
-                          {balance.product?.uom?.symbol || 'N/A'}
-                        </TableCell>
-                        <TableCell>
-                          {new Date(balance.lastUpdated).toLocaleDateString()}
-                        </TableCell>
-                      </TableRow>
-                    )
-                  })}
-                </TableBody>
-              </Table>
-              </div>
-            </div>
-          ) : (
-            <div className="text-center py-12">
-              <Package className="h-12 w-12 text-gray-500 mx-auto mb-4" />
-              <p className="text-gray-900">No stock found at this location</p>
-              <p className="text-sm text-gray-600 mt-2">
-                Products will appear here once they are added to this location
-              </p>
-            </div>
-          )}
-          
-          <DialogFooter>
-            <Button variant="outline" onClick={() => setIsStockOpen(false)}>
-              Close
-            </Button>
-          </DialogFooter>
-        </DialogContent>
-      </Dialog>
-
-      {/* Toast Notification */}
-      <Toast
-        message={toast.message}
-        type={toast.type}
-        isVisible={toast.isVisible}
-        onClose={() => setToast(prev => ({ ...prev, isVisible: false }))}
-      />
     </div>
   )
 }

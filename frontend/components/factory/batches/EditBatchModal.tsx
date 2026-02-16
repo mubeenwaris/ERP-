@@ -24,6 +24,13 @@ export function EditBatchModal({ isOpen, onClose, batch }: EditBatchModalProps) 
   const queryClient = useQueryClient()
   const updateMutation = useUpdateBatch()
   
+  // Normalize batch data to handle both API and dummy data formats
+  // API might return: quantity, availableQty, consumedQuantity
+  // Dummy data has: totalQuantity, availableQuantity, consumedQuantity
+  const totalQuantity = batch ? ((batch as any).totalQuantity ?? (batch as any).quantity ?? 0) : 0
+  const availableQuantity = batch ? ((batch as any).availableQuantity ?? (batch as any).availableQty ?? 0) : 0
+  const consumedQuantity = batch ? ((batch as any).consumedQuantity ?? 0) : 0
+  
   const {
     register,
     handleSubmit,
@@ -152,15 +159,15 @@ export function EditBatchModal({ isOpen, onClose, batch }: EditBatchModalProps) 
             <div className="grid grid-cols-3 gap-4 text-sm">
               <div>
                 <p className="text-gray-500">Total</p>
-                <p className="text-gray-900 font-semibold">{batch?.totalQuantity.toLocaleString()}</p>
+                <p className="text-gray-900 font-semibold">{totalQuantity.toLocaleString()}</p>
               </div>
               <div>
                 <p className="text-gray-500">Available</p>
-                <p className="text-green-600 font-semibold">{batch?.availableQuantity.toLocaleString()}</p>
+                <p className="text-green-600 font-semibold">{availableQuantity.toLocaleString()}</p>
               </div>
               <div>
                 <p className="text-gray-500">Consumed</p>
-                <p className="text-gray-600 font-semibold">{batch?.consumedQuantity.toLocaleString()}</p>
+                <p className="text-gray-600 font-semibold">{consumedQuantity.toLocaleString()}</p>
               </div>
             </div>
             <p className="text-xs text-gray-500 mt-2">Quantities are managed through stock transactions</p>

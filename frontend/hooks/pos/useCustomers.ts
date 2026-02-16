@@ -8,6 +8,8 @@ export interface Customer {
   email?: string;
   phone?: string;
   balance?: number;
+  transactionCount?: number;
+  lastTransactionDate?: string;
 }
 
 export const useCustomers = () => {
@@ -38,20 +40,40 @@ export const useCustomers = () => {
       const data = response.data;
       const customersList = data.data || [];
       
-      // Fetch balances from ledger overview
+      // Fetch balances and transaction data from ledger overview
       try {
         const ledgerResponse = await apiClient.get('/customers/ledger-overview');
         const ledgerData = ledgerResponse.data || [];
         if (Array.isArray(ledgerData)) {
-          // Map balances to customers
+          // Map balances and transaction data to customers
           const customersWithBalance = customersList.map((customer: Customer) => {
             const ledgerCustomer = ledgerData.find((lc: any) => lc.id === customer.id);
             return {
               ...customer,
               balance: ledgerCustomer?.balance !== undefined ? Number(ledgerCustomer.balance) : customer.balance,
+              transactionCount: ledgerCustomer?.transactionCount || 0,
+              lastTransactionDate: ledgerCustomer?.lastTransactionDate || undefined,
             };
           });
-          setCustomers(customersWithBalance);
+          
+          // Sort by most used: transactionCount (desc), then lastTransactionDate (desc)
+          const sortedCustomers = customersWithBalance.sort((a: Customer, b: Customer) => {
+            // First sort by transaction count (higher first)
+            const countA = a.transactionCount || 0;
+            const countB = b.transactionCount || 0;
+            if (countB !== countA) {
+              return countB - countA;
+            }
+            // If transaction count is same, sort by last transaction date (more recent first)
+            if (a.lastTransactionDate && b.lastTransactionDate) {
+              return new Date(b.lastTransactionDate).getTime() - new Date(a.lastTransactionDate).getTime();
+            }
+            if (a.lastTransactionDate) return -1;
+            if (b.lastTransactionDate) return 1;
+            return 0;
+          });
+          
+          setCustomers(sortedCustomers);
         } else {
           setCustomers(customersList);
         }
@@ -79,7 +101,8 @@ export const useCustomers = () => {
 
     try {
       const response = await apiClient.post('/customers', customerData);
-      const newCustomer = response.data;
+      // Extract data from wrapped response: { success: true, data: {...}, message: "..." }
+      const newCustomer = response.data?.data || response.data;
 
       // Add to customers list
       setCustomers(prev => [...prev, newCustomer]);
@@ -106,18 +129,35 @@ export const useCustomers = () => {
       const response = await apiClient.get(`/customers/search?q=${encodeURIComponent(query)}`);
       const customers = response.data || [];
       
-      // Fetch balances for all searched customers from ledger overview
+      // Fetch balances and transaction data for all searched customers from ledger overview
       try {
         const ledgerResponse = await apiClient.get(`/customers/ledger-overview?search=${encodeURIComponent(query)}`);
         const ledgerData = ledgerResponse.data || [];
         if (Array.isArray(ledgerData)) {
-          // Map balances to customers
-          return customers.map((customer: Customer) => {
+          // Map balances and transaction data to customers
+          const customersWithData = customers.map((customer: Customer) => {
             const ledgerCustomer = ledgerData.find((lc: any) => lc.id === customer.id);
             return {
               ...customer,
               balance: ledgerCustomer?.balance !== undefined ? Number(ledgerCustomer.balance) : customer.balance,
+              transactionCount: ledgerCustomer?.transactionCount || 0,
+              lastTransactionDate: ledgerCustomer?.lastTransactionDate || undefined,
             };
+          });
+          
+          // Sort by most used: transactionCount (desc), then lastTransactionDate (desc)
+          return customersWithData.sort((a: Customer, b: Customer) => {
+            const countA = a.transactionCount || 0;
+            const countB = b.transactionCount || 0;
+            if (countB !== countA) {
+              return countB - countA;
+            }
+            if (a.lastTransactionDate && b.lastTransactionDate) {
+              return new Date(b.lastTransactionDate).getTime() - new Date(a.lastTransactionDate).getTime();
+            }
+            if (a.lastTransactionDate) return -1;
+            if (b.lastTransactionDate) return 1;
+            return 0;
           });
         }
       } catch (balanceError) {

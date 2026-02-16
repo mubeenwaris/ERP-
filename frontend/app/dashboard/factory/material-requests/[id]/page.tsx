@@ -13,8 +13,8 @@ import {
   useMaterialRequest,
   useApproveMaterialRequest,
   useRejectMaterialRequest,
-  useReleaseMaterialRequest,
-  useCompleteMaterialRequest,
+  useFulfillMaterialRequest,
+  useSubmitMaterialRequest,
   type MaterialRequestStatus,
   type MaterialRequestPriority,
 } from '@/hooks/useMaterialRequests'
@@ -33,8 +33,8 @@ export default function MaterialRequestDetailsPage() {
   const { data: request, isLoading } = useMaterialRequest(requestId)
   const approveMutation = useApproveMaterialRequest()
   const rejectMutation = useRejectMaterialRequest()
-  const releaseMutation = useReleaseMaterialRequest()
-  const completeMutation = useCompleteMaterialRequest()
+  const fulfillMutation = useFulfillMaterialRequest()
+  const submitMutation = useSubmitMaterialRequest()
 
   const [rejectReason, setRejectReason] = useState('')
   const [showRejectDialog, setShowRejectDialog] = useState(false)
@@ -44,8 +44,8 @@ export default function MaterialRequestDetailsPage() {
       PENDING: { label: 'Pending', className: 'bg-yellow-100 text-yellow-700 border-yellow-200' },
       APPROVED: { label: 'Approved', className: 'bg-green-100 text-green-700 border-green-200' },
       REJECTED: { label: 'Rejected', className: 'bg-red-100 text-red-700 border-red-200' },
-      RELEASED: { label: 'Released', className: 'bg-blue-100 text-blue-700 border-blue-200' },
-      COMPLETED: { label: 'Completed', className: 'bg-gray-100 text-gray-700 border-gray-200' },
+      FULFILLED: { label: 'Fulfilled', className: 'bg-blue-100 text-blue-700 border-blue-200' },
+      CANCELLED: { label: 'Cancelled', className: 'bg-gray-100 text-gray-700 border-gray-200' },
       DRAFT: { label: 'Draft', className: 'bg-gray-100 text-gray-700 border-gray-200' },
     }
     const badge = badges[status] || badges.PENDING
@@ -87,21 +87,21 @@ export default function MaterialRequestDetailsPage() {
     }
   }
 
-  const handleRelease = async () => {
+  const handleSubmit = async () => {
     try {
-      await releaseMutation.mutateAsync({ id: requestId })
-      toast.success('Materials released successfully')
+      await submitMutation.mutateAsync(requestId)
+      toast.success('Material request submitted for approval')
     } catch (error: any) {
-      toast.error(error.response?.data?.message || 'Failed to release materials')
+      toast.error(error.response?.data?.message || 'Failed to submit request')
     }
   }
 
-  const handleComplete = async () => {
+  const handleFulfill = async () => {
     try {
-      await completeMutation.mutateAsync(requestId)
-      toast.success('Material request completed')
+      await fulfillMutation.mutateAsync({ id: requestId })
+      toast.success('Materials fulfilled successfully')
     } catch (error: any) {
-      toast.error(error.response?.data?.message || 'Failed to complete request')
+      toast.error(error.response?.data?.message || 'Failed to fulfill materials')
     }
   }
 
@@ -141,6 +141,30 @@ export default function MaterialRequestDetailsPage() {
     )
   }
 
+  // Normalize values so both dummy data and backend responses work
+  const items = Array.isArray((request as any).items) ? (request as any).items : []
+  const itemsCount =
+    (request as any).itemsCount != null
+      ? (request as any).itemsCount
+      : items.length
+
+  let totalQuantity: number =
+    (request as any).totalQuantity != null ? Number((request as any).totalQuantity) : NaN
+
+  if (!Number.isFinite(totalQuantity)) {
+    totalQuantity = items.reduce((sum: number, item: any) => {
+      const qty =
+        item.quantity ??
+        item.requestedQuantity ??
+        item.approvedQuantity ??
+        item.fulfilledQuantity ??
+        0
+      return sum + (Number(qty) || 0)
+    }, 0)
+  }
+
+  const safeTotalQuantity = Number.isFinite(totalQuantity) ? totalQuantity : 0
+
   return (
     <ProtectedRoute requiredPermission="material-requests.view">
       <div className="factory-section">
@@ -165,6 +189,18 @@ export default function MaterialRequestDetailsPage() {
                 </div>
               </div>
               <div className="flex gap-2">
+                {request.status === 'DRAFT' && (
+                  <PermissionGuard requiredPermission="material-requests.create">
+                    <Button
+                      onClick={handleSubmit}
+                      disabled={submitMutation.isPending}
+                      className="bg-blue-600 hover:bg-blue-700 text-white"
+                    >
+                      <Send className="h-4 w-4 mr-2" />
+                      {submitMutation.isPending ? 'Submitting...' : 'Submit for Approval'}
+                    </Button>
+                  </PermissionGuard>
+                )}
                 {request.status === 'PENDING' && (
                   <>
                     <PermissionGuard requiredPermission="material-requests.approve">
@@ -190,26 +226,14 @@ export default function MaterialRequestDetailsPage() {
                   </>
                 )}
                 {request.status === 'APPROVED' && (
-                  <PermissionGuard requiredPermission="material-requests.release">
+                  <PermissionGuard requiredPermission="material-requests.fulfill">
                     <Button
-                      onClick={handleRelease}
-                      disabled={releaseMutation.isPending}
+                      onClick={handleFulfill}
+                      disabled={fulfillMutation.isPending}
                       className="bg-green-600 hover:bg-green-700 text-white"
                     >
                       <Send className="h-4 w-4 mr-2" />
-                      Release Materials
-                    </Button>
-                  </PermissionGuard>
-                )}
-                {request.status === 'RELEASED' && (
-                  <PermissionGuard requiredPermission="material-requests.complete">
-                    <Button
-                      onClick={handleComplete}
-                      disabled={completeMutation.isPending}
-                      className="bg-green-600 hover:bg-green-700 text-white"
-                    >
-                      <CheckCircle className="h-4 w-4 mr-2" />
-                      Complete
+                      Fulfill Request
                     </Button>
                   </PermissionGuard>
                 )}
@@ -239,7 +263,7 @@ export default function MaterialRequestDetailsPage() {
                   <CardDescription className="text-gray-600">Items</CardDescription>
                 </CardHeader>
                 <CardContent>
-                  <div className="text-2xl font-bold text-gray-900">{request.itemsCount}</div>
+                  <div className="text-2xl font-bold text-gray-900">{itemsCount}</div>
                 </CardContent>
               </Card>
               <Card className="factory-stat-card border-orange-200">
@@ -247,7 +271,9 @@ export default function MaterialRequestDetailsPage() {
                   <CardDescription className="text-gray-600">Total Quantity</CardDescription>
                 </CardHeader>
                 <CardContent>
-                  <div className="text-2xl font-bold text-gray-900">{request.totalQuantity.toLocaleString()}</div>
+                  <div className="text-2xl font-bold text-gray-900">
+                    {safeTotalQuantity.toLocaleString()}
+                  </div>
                 </CardContent>
               </Card>
             </div>
@@ -301,7 +327,19 @@ export default function MaterialRequestDetailsPage() {
                           <Calendar className="h-4 w-4" />
                           Request Date
                         </p>
-                        <p className="text-gray-900">{format(new Date(request.requestDate), 'MMM dd, yyyy HH:mm')}</p>
+                        <p className="text-gray-900">
+                          {(() => {
+                            const rawDate =
+                              (request as any).requestDate ||
+                              (request as any).createdAt ||
+                              (request as any).requiredDate
+
+                            if (!rawDate) return 'N/A'
+                            const d = new Date(rawDate)
+                            if (isNaN(d.getTime())) return 'N/A'
+                            return format(d, 'MMM dd, yyyy HH:mm')
+                          })()}
+                        </p>
                       </div>
                       {request.requiredDate && (
                         <div>
@@ -357,19 +395,13 @@ export default function MaterialRequestDetailsPage() {
                           )}
                         </div>
                       )}
-                      {request.releasedBy && (
+                      {request.fulfilledBy && (
                         <div>
-                          <p className="text-sm text-gray-600 mb-1">Released By</p>
-                          <p className="text-gray-900 font-medium">{request.releasedBy.name}</p>
-                          {request.releasedAt && (
-                            <p className="text-gray-600 text-sm">{format(new Date(request.releasedAt), 'MMM dd, yyyy HH:mm')}</p>
+                          <p className="text-sm text-gray-600 mb-1">Fulfilled By</p>
+                          <p className="text-gray-900 font-medium">{request.fulfilledBy.name}</p>
+                          {request.fulfilledAt && (
+                            <p className="text-gray-600 text-sm">{format(new Date(request.fulfilledAt), 'MMM dd, yyyy HH:mm')}</p>
                           )}
-                        </div>
-                      )}
-                      {request.completedAt && (
-                        <div>
-                          <p className="text-sm text-gray-600 mb-1">Completed At</p>
-                          <p className="text-gray-900">{format(new Date(request.completedAt), 'MMM dd, yyyy HH:mm')}</p>
                         </div>
                       )}
                     </CardContent>
@@ -383,7 +415,8 @@ export default function MaterialRequestDetailsPage() {
                   <CardHeader>
                     <CardTitle className="text-gray-900">Request Items</CardTitle>
                     <CardDescription className="text-gray-600">
-                      {request.itemsCount} item{request.itemsCount !== 1 ? 's' : ''} • Total: {request.totalQuantity.toLocaleString()}
+                      {itemsCount} item{itemsCount !== 1 ? 's' : ''} • Total:{' '}
+                      {safeTotalQuantity.toLocaleString()}
                     </CardDescription>
                   </CardHeader>
                   <CardContent>
@@ -400,34 +433,45 @@ export default function MaterialRequestDetailsPage() {
                           </TableRow>
                         </TableHeader>
                         <TableBody>
-                          {request.items.map((item: any) => (
-                            <TableRow key={item.id} className="border-gray-200 hover:bg-gray-50">
-                              <TableCell className="font-medium text-gray-900">
-                                {item.product.name}
-                              </TableCell>
-                              <TableCell className="text-gray-600 font-mono text-sm">
-                                {item.product.code}
-                              </TableCell>
-                              <TableCell className="text-gray-900 font-semibold">
-                                {item.quantity.toLocaleString()}
-                              </TableCell>
-                              <TableCell className="text-gray-600">
-                                {item.unit}
-                              </TableCell>
-                              <TableCell className="text-gray-600">
-                                {item.availableStock !== undefined ? (
-                                  <span className={item.availableStock >= item.quantity ? 'text-green-600' : 'text-red-600'}>
-                                    {item.availableStock.toLocaleString()}
-                                  </span>
-                                ) : (
-                                  <span className="text-gray-400">N/A</span>
-                                )}
-                              </TableCell>
-                              <TableCell className="text-gray-600 text-sm">
-                                {item.notes || '-'}
-                              </TableCell>
-                            </TableRow>
-                          ))}
+                          {items.map((item: any) => {
+                            const product = (item as any).product || (item as any).material || {}
+                            const qty =
+                              item.quantity ??
+                              item.requestedQuantity ??
+                              item.approvedQuantity ??
+                              item.fulfilledQuantity ??
+                              0
+                            const unit = item.unit ?? product.unit ?? product.uom?.symbol ?? ''
+
+                            return (
+                              <TableRow key={item.id} className="border-gray-200 hover:bg-gray-50">
+                                <TableCell className="font-medium text-gray-900">
+                                  {product.name ?? 'Unknown Product'}
+                                </TableCell>
+                                <TableCell className="text-gray-600 font-mono text-sm">
+                                  {product.code ?? product.sku ?? 'UNK'}
+                                </TableCell>
+                                <TableCell className="text-gray-900 font-semibold">
+                                  {Number(qty || 0).toLocaleString()}
+                                </TableCell>
+                                <TableCell className="text-gray-600">
+                                  {unit || 'N/A'}
+                                </TableCell>
+                                <TableCell className="text-gray-600">
+                                  {item.availableStock !== undefined ? (
+                                    <span className={item.availableStock >= item.quantity ? 'text-green-600' : 'text-red-600'}>
+                                      {item.availableStock.toLocaleString()}
+                                    </span>
+                                  ) : (
+                                    <span className="text-gray-400">N/A</span>
+                                  )}
+                                </TableCell>
+                                <TableCell className="text-gray-600 text-sm">
+                                  {item.notes || '-'}
+                                </TableCell>
+                              </TableRow>
+                            )
+                          })}
                         </TableBody>
                       </Table>
                     </div>

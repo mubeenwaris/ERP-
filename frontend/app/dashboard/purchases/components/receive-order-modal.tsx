@@ -5,6 +5,7 @@ import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { z } from 'zod'
 import { Controller, useForm, useWatch } from 'react-hook-form'
 import { zodResolver } from '@hookform/resolvers/zod'
+import { useWarehouses, useWarehouseZones } from '@/hooks/useWarehouses'
 import {
   Dialog,
   DialogContent,
@@ -82,6 +83,11 @@ const receiveSchema = z.object({
   allowOverReceive: z.boolean().default(false),
   receivedItems: z.array(itemSchema),
   remarks: z.string().optional(),
+  warehouseId: z.string().min(1, 'Warehouse is required'),
+  zoneId: z.string().optional(),
+  batchNumber: z.string().optional(),
+  expiryDate: z.string().optional(),
+  manufacturingDate: z.string().optional(),
 }).superRefine((data, ctx) => {
   // Require reason when rejectedQuantity > 0
   data.receivedItems.forEach((it, idx) => {
@@ -108,12 +114,58 @@ export default function ReceiveOrderModal({ isOpen, onClose, purchaseOrder }: Re
   const queryClient = useQueryClient()
   const [submitting, setSubmitting] = useState(false)
 
+  const form = useForm<ReceiveForm>({
+    resolver: zodResolver(receiveSchema),
+    defaultValues: {
+      receivedDate: new Date().toISOString(),
+      nextExpectedDate: undefined,
+      allowOverReceive: false,
+      remarks: '',
+      receivedItems: [],
+      warehouseId: '',
+      zoneId: undefined,
+      batchNumber: undefined,
+      expiryDate: undefined,
+      manufacturingDate: undefined,
+    },
+  })
+
+  // Fetch warehouses (only STORAGE type and active ones)
+  // BUSINESS RULE: Purchase orders can ONLY be received into STORAGE warehouses
+  // DISPATCH warehouses are disabled for PO receipt (used for sales only)
+  const { data: warehousesData } = useWarehouses({
+    isActive: true,
+    status: 'ACTIVE',
+    limit: 100
+  })
+
+  // Filter warehouses to only show STORAGE type
+  const warehouses = useMemo(() => {
+    const allWarehouses = (warehousesData as any)?.data || []
+    return allWarehouses.filter((w: any) => w.warehouseType === 'STORAGE')
+  }, [warehousesData])
+
+  // Watch selected warehouse to fetch zones
+  const selectedWarehouseId = useWatch({
+    control: form.control,
+    name: 'warehouseId',
+  })
+
+  // Fetch zones for selected warehouse
+  const { data: zonesData } = useWarehouseZones(selectedWarehouseId || '')
+  const zones = Array.isArray(zonesData) ? zonesData : ((zonesData as any)?.data || [])
+
   // Load full purchase order with items and stockTransactions
   const { data: detail, isLoading } = useQuery<PurchaseDetail>({
     queryKey: ['purchase-detail', purchaseOrder.id],
     queryFn: async () => {
       const res = await apiClient.get(`/purchases/${purchaseOrder.id}`)
-      return res.data
+      // Handle wrapped response: { success, message, data: {...} } or direct response
+      const responseData = res.data
+      if (responseData && typeof responseData === 'object' && 'data' in responseData && !Array.isArray(responseData.data)) {
+        return responseData.data
+      }
+      return responseData
     },
     enabled: isOpen,
   })
@@ -158,17 +210,6 @@ export default function ReceiveOrderModal({ isOpen, onClose, purchaseOrder }: Re
     return map
   }, [detail, previouslyReceivedByProduct])
 
-  const form = useForm<ReceiveForm>({
-    resolver: zodResolver(receiveSchema),
-    defaultValues: {
-      receivedDate: new Date().toISOString(),
-      nextExpectedDate: undefined,
-      allowOverReceive: false,
-      remarks: '',
-      receivedItems: [],
-    },
-  })
-
   // Initialize form items when detail loads
   const itemsView = useMemo(() => {
     if (!detail?.items) return []
@@ -201,10 +242,21 @@ export default function ReceiveOrderModal({ isOpen, onClose, purchaseOrder }: Re
           reason: undefined,
           remarks: '',
         })),
+        warehouseId: form.getValues('warehouseId') || '',
+        zoneId: form.getValues('zoneId') || undefined,
+        batchNumber: form.getValues('batchNumber') || undefined,
+        expiryDate: form.getValues('expiryDate') || undefined,
+        manufacturingDate: form.getValues('manufacturingDate') || undefined,
       })
     }
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [itemsView.length])
+
+  // Reset zone when warehouse changes
+  const handleWarehouseChange = (warehouseId: string) => {
+    form.setValue('warehouseId', warehouseId)
+    form.setValue('zoneId', undefined) // Reset zone when warehouse changes
+  }
 
   const receiveMutation = useMutation({
     mutationFn: async (payload: ReceiveForm) => {
@@ -285,8 +337,17 @@ export default function ReceiveOrderModal({ isOpen, onClose, purchaseOrder }: Re
         return
       }
     }
+    // Clean up payload: convert empty strings and special values to undefined for optional fields
+    const payload = {
+      ...data,
+      zoneId: data.zoneId && data.zoneId !== '__none__' && data.zoneId.trim() !== '' ? data.zoneId : undefined,
+      batchNumber: data.batchNumber && data.batchNumber.trim() !== '' ? data.batchNumber : undefined,
+      expiryDate: data.expiryDate && data.expiryDate.trim() !== '' ? data.expiryDate : undefined,
+      manufacturingDate: data.manufacturingDate && data.manufacturingDate.trim() !== '' ? data.manufacturingDate : undefined,
+    }
+
     setSubmitting(true)
-    receiveMutation.mutate(data, {
+    receiveMutation.mutate(payload, {
       onSettled: () => setSubmitting(false),
     })
   }
@@ -310,6 +371,89 @@ export default function ReceiveOrderModal({ isOpen, onClose, purchaseOrder }: Re
           <div className="py-8 text-center text-red-400">Failed to load order</div>
         ) : (
           <div className="space-y-6 py-2 sm:py-4">
+            {/* Warehouse and Zone Selection (REQUIRED) */}
+            <div className="bg-gray-800/70 border border-gray-700 rounded-xl p-4 shadow-lg">
+              <h4 className="text-white font-semibold mb-4 flex items-center gap-2">
+                <Package className="h-4 w-4" />
+                Stock Location (Required)
+              </h4>
+              <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
+                <div className="space-y-2">
+                  <Label className="text-gray-300">
+                    Warehouse <span className="text-red-400">*</span>
+                    <span className="text-xs text-yellow-400 ml-2">(STORAGE only)</span>
+                  </Label>
+                  <p className="text-xs text-gray-400 mb-2">
+                    Purchase orders can only be received into STORAGE warehouses.
+                    DISPATCH warehouses are reserved for sales fulfillment.
+                  </p>
+                  {warehouses.length === 0 && (
+                    <div className="bg-red-900/30 border border-red-700 text-red-300 text-xs p-2 rounded mb-2">
+                      No STORAGE warehouses available. Please create a STORAGE warehouse first.
+                    </div>
+                  )}
+                  <Controller
+                    control={form.control}
+                    name="warehouseId"
+                    render={({ field, fieldState }) => (
+                      <div>
+                        <Select
+                          value={field.value || ''}
+                          onValueChange={(value) => {
+                            handleWarehouseChange(value)
+                            field.onChange(value)
+                          }}
+                        >
+                          <SelectTrigger className={`bg-gray-700 border-gray-600 text-white ${fieldState.error ? 'border-red-500' : ''}`}>
+                            <SelectValue placeholder="Select warehouse" />
+                          </SelectTrigger>
+                          <SelectContent className="bg-gray-800 border-gray-700">
+                            {warehouses.map((warehouse: any) => (
+                              <SelectItem key={warehouse.id} value={warehouse.id} className="text-white">
+                                {warehouse.name} ({warehouse.code})
+                              </SelectItem>
+                            ))}
+                          </SelectContent>
+                        </Select>
+                        {fieldState.error && (
+                          <p className="text-xs text-red-400 mt-1">{fieldState.error.message}</p>
+                        )}
+                      </div>
+                    )}
+                  />
+                </div>
+                <div className="space-y-2">
+                  <Label className="text-gray-300">Zone (Optional)</Label>
+                  <Controller
+                    control={form.control}
+                    name="zoneId"
+                    render={({ field }) => (
+                      <Select
+                        value={field.value || '__none__'}
+                        onValueChange={(value) => {
+                          // Convert special value to undefined
+                          field.onChange(value === '__none__' ? undefined : value)
+                        }}
+                        disabled={!selectedWarehouseId}
+                      >
+                        <SelectTrigger className="bg-gray-700 border-gray-600 text-white disabled:opacity-50">
+                          <SelectValue placeholder={selectedWarehouseId ? "Select zone (optional)" : "Select warehouse first"} />
+                        </SelectTrigger>
+                        <SelectContent className="bg-gray-800 border-gray-700">
+                          <SelectItem value="__none__" className="text-gray-400">No Zone</SelectItem>
+                          {Array.isArray(zones) && zones.map((zone: any) => (
+                            <SelectItem key={zone.id} value={zone.id} className="text-white">
+                              {zone.name} ({zone.code})
+                            </SelectItem>
+                          ))}
+                        </SelectContent>
+                      </Select>
+                    )}
+                  />
+                </div>
+              </div>
+            </div>
+
             {/* Dates and options */}
             <div className="grid grid-cols-1 md:grid-cols-3 gap-4 bg-gray-800/70 border border-gray-700 rounded-xl p-4 shadow-lg">
               <div className="space-y-2">
@@ -370,6 +514,55 @@ export default function ReceiveOrderModal({ isOpen, onClose, purchaseOrder }: Re
                   />
                 </div>
               )}
+            </div>
+
+            {/* Batch details */}
+            <div className="grid grid-cols-1 md:grid-cols-3 gap-4 bg-gray-800/70 border border-gray-700 rounded-xl p-4 shadow-lg">
+              <div className="space-y-2">
+                <Label className="text-gray-300">Batch Number (optional)</Label>
+                <Controller
+                  control={form.control}
+                  name="batchNumber"
+                  render={({ field }) => (
+                    <Input
+                      placeholder="Enter batch number"
+                      className="bg-gray-700 border-gray-600 text-white"
+                      value={field.value || ''}
+                      onChange={field.onChange}
+                    />
+                  )}
+                />
+              </div>
+              <div className="space-y-2">
+                <Label className="text-gray-300">Manufacturing Date (optional)</Label>
+                <Controller
+                  control={form.control}
+                  name="manufacturingDate"
+                  render={({ field }) => (
+                    <Input
+                      type="date"
+                      className="bg-gray-700 border-gray-600 text-white"
+                      value={field.value || ''}
+                      onChange={field.onChange}
+                    />
+                  )}
+                />
+              </div>
+              <div className="space-y-2">
+                <Label className="text-gray-300">Expiry Date (optional)</Label>
+                <Controller
+                  control={form.control}
+                  name="expiryDate"
+                  render={({ field }) => (
+                    <Input
+                      type="date"
+                      className="bg-gray-700 border-gray-600 text-white"
+                      value={field.value || ''}
+                      onChange={field.onChange}
+                    />
+                  )}
+                />
+              </div>
             </div>
 
             {!allowOverReceive && overAcceptIds.size > 0 && (
@@ -564,8 +757,9 @@ export default function ReceiveOrderModal({ isOpen, onClose, purchaseOrder }: Re
               </Button>
               <Button
                 onClick={form.handleSubmit(handleSubmit)}
-                disabled={submitting || (!allowOverReceive && overAcceptIds.size > 0)}
+                disabled={submitting || (!allowOverReceive && overAcceptIds.size > 0) || !selectedWarehouseId}
                 className="bg-green-600 hover:bg-green-700"
+                title={!selectedWarehouseId ? 'Please select a warehouse first' : undefined}
               >
                 {submitting ? 'Receiving...' : 'Confirm Receive'}
               </Button>

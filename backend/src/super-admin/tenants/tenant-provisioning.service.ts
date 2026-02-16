@@ -1,19 +1,19 @@
-import { Injectable, Logger, BadRequestException } from '@nestjs/common';
-import { PrismaClient } from '@prisma/client';
-import { TenantMigrationService } from './tenant-migration.service';
-import { TenantSeedService } from './tenant-seed.service';
-import { EncryptionService } from '../../prisma/encryption.service';
+import { Injectable, Logger, BadRequestException } from "@nestjs/common";
+import { PrismaClient } from "@prisma/client";
+import { TenantMigrationService } from "./tenant-migration.service";
+import { TenantSeedService } from "./tenant-seed.service";
+import { EncryptionService } from "../../prisma/encryption.service";
 
 /**
  * Service for provisioning tenant databases
- * 
+ *
  * This service:
  * 1. Validates database connection string
  * 2. Tests database connectivity
  * 3. Runs Prisma migrations
  * 4. Seeds default data
  * 5. Creates tenant admin user
- * 
+ *
  * Note: Database must be created manually by the user
  */
 @Injectable()
@@ -31,28 +31,38 @@ export class TenantProvisioningService {
    * @param connectionString - Database connection string
    * @returns { valid: boolean; message?: string }
    */
-  validateConnectionString(connectionString: string): { valid: boolean; message?: string } {
-    if (!connectionString || typeof connectionString !== 'string') {
-      return { valid: false, message: 'Connection string is required' };
+  validateConnectionString(connectionString: string): {
+    valid: boolean;
+    message?: string;
+  } {
+    if (!connectionString || typeof connectionString !== "string") {
+      return { valid: false, message: "Connection string is required" };
     }
 
     // Check if it's a valid PostgreSQL connection string
     const postgresPattern = /^postgresql:\/\/.+/i;
     if (!postgresPattern.test(connectionString)) {
-      return { valid: false, message: 'Invalid connection string format. Must start with postgresql://' };
+      return {
+        valid: false,
+        message:
+          "Invalid connection string format. Must start with postgresql://",
+      };
     }
 
     // Check for common issues
     // Check for unencoded spaces (spaces should be URL-encoded as %20)
-    if (connectionString.includes(' ') && !connectionString.includes('%20')) {
-      return { 
-        valid: false, 
-        message: 'Connection string contains unencoded spaces. Database names with spaces should be URL-encoded (%20) or better yet, rename the database to use underscores (tenant_example instead of tenant example). Recommended: Rename database in pgAdmin to use underscore.' 
+    if (connectionString.includes(" ") && !connectionString.includes("%20")) {
+      return {
+        valid: false,
+        message:
+          "Connection string contains unencoded spaces. Database names with spaces should be URL-encoded (%20) or better yet, rename the database to use underscores (tenant_example instead of tenant example). Recommended: Rename database in pgAdmin to use underscore.",
       };
     }
 
-    if (!connectionString.includes('schema=public')) {
-      this.logger.warn('Connection string does not specify schema=public. This may cause issues.');
+    if (!connectionString.includes("schema=public")) {
+      this.logger.warn(
+        "Connection string does not specify schema=public. This may cause issues.",
+      );
     }
 
     return { valid: true };
@@ -64,7 +74,7 @@ export class TenantProvisioningService {
    * @returns Promise<boolean>
    */
   async testConnection(connectionString: string): Promise<boolean> {
-    this.logger.log('Testing database connection...');
+    this.logger.log("Testing database connection...");
 
     let client: PrismaClient | null = null;
 
@@ -84,20 +94,26 @@ export class TenantProvisioningService {
       // Try a simple query
       await client.$queryRaw`SELECT 1`;
 
-      this.logger.log('✅ Database connection successful');
+      this.logger.log("✅ Database connection successful");
       return true;
     } catch (error: any) {
       this.logger.error(`❌ Database connection failed: ${error.message}`);
-      
+
       // Provide more helpful error messages
-      if (error.message?.includes('Authentication failed')) {
-        this.logger.error('💡 Tip: Check your PostgreSQL username and password in the connection string');
-      } else if (error.message?.includes('does not exist')) {
-        this.logger.error('💡 Tip: The database does not exist. Please create it first using: CREATE DATABASE database_name;');
-      } else if (error.message?.includes('ECONNREFUSED')) {
-        this.logger.error('💡 Tip: PostgreSQL server is not running or not accessible at the specified host/port');
+      if (error.message?.includes("Authentication failed")) {
+        this.logger.error(
+          "💡 Tip: Check your PostgreSQL username and password in the connection string",
+        );
+      } else if (error.message?.includes("does not exist")) {
+        this.logger.error(
+          "💡 Tip: The database does not exist. Please create it first using: CREATE DATABASE database_name;",
+        );
+      } else if (error.message?.includes("ECONNREFUSED")) {
+        this.logger.error(
+          "💡 Tip: PostgreSQL server is not running or not accessible at the specified host/port",
+        );
       }
-      
+
       return false;
     } finally {
       // Always disconnect
@@ -119,27 +135,34 @@ export class TenantProvisioningService {
     adminEmail: string,
     adminPassword: string,
   ): Promise<{ encryptedUrl: string }> {
-    this.logger.log('Starting tenant provisioning...');
+    this.logger.log("Starting tenant provisioning...");
 
     // Step 1: Validate connection string
     const validation = this.validateConnectionString(connectionString);
     if (!validation.valid) {
-      throw new BadRequestException(validation.message || 'Invalid database connection string format. Must be a PostgreSQL connection string.');
+      throw new BadRequestException(
+        validation.message ||
+          "Invalid database connection string format. Must be a PostgreSQL connection string.",
+      );
     }
 
     // Step 2: Test connection
     const isConnected = await this.testConnection(connectionString);
     if (!isConnected) {
-      throw new BadRequestException('Failed to connect to database. Please verify the connection string and ensure the database exists.');
+      throw new BadRequestException(
+        "Failed to connect to database. Please verify the connection string and ensure the database exists.",
+      );
     }
 
     // Step 3: Check if already migrated
     const isMigrated = await this.migrationService.isMigrated(connectionString);
     if (isMigrated) {
-      this.logger.warn('Database appears to be already migrated. Skipping migrations...');
+      this.logger.warn(
+        "Database appears to be already migrated. Skipping migrations...",
+      );
     } else {
       // Step 4: Run migrations
-      this.logger.log('Running migrations...');
+      this.logger.log("Running migrations...");
       await this.migrationService.runMigrations(connectionString);
     }
 
@@ -156,18 +179,24 @@ export class TenantProvisioningService {
       await tenantClient.$connect();
 
       // Step 6: Seed default data
-      this.logger.log('Seeding default data...');
-      await this.seedService.seedDefaultData(tenantClient, adminEmail, adminPassword);
+      this.logger.log("Seeding default data...");
+      await this.seedService.seedDefaultData(
+        tenantClient,
+        adminEmail,
+        adminPassword,
+      );
 
       // Step 7: Encrypt connection string for storage
       const encryptedUrl = this.encryptionService.encrypt(connectionString);
 
-      this.logger.log('✅ Tenant provisioning completed successfully');
+      this.logger.log("✅ Tenant provisioning completed successfully");
 
       return { encryptedUrl };
     } catch (error: any) {
       this.logger.error(`❌ Provisioning failed: ${error.message}`);
-      throw new BadRequestException(`Failed to provision tenant: ${error.message}`);
+      throw new BadRequestException(
+        `Failed to provision tenant: ${error.message}`,
+      );
     } finally {
       // Always disconnect
       await tenantClient.$disconnect().catch(() => {});
@@ -180,13 +209,17 @@ export class TenantProvisioningService {
    * @param connectionString - Database connection string
    * @returns Promise<{ valid: boolean; message: string }>
    */
-  async validateAndTestConnection(connectionString: string): Promise<{ valid: boolean; message: string }> {
+  async validateAndTestConnection(
+    connectionString: string,
+  ): Promise<{ valid: boolean; message: string }> {
     // Validate format
     const formatValidation = this.validateConnectionString(connectionString);
     if (!formatValidation.valid) {
       return {
         valid: false,
-        message: formatValidation.message || 'Invalid connection string format. Must be a PostgreSQL connection string (postgresql://...)',
+        message:
+          formatValidation.message ||
+          "Invalid connection string format. Must be a PostgreSQL connection string (postgresql://...)",
       };
     }
 
@@ -195,14 +228,14 @@ export class TenantProvisioningService {
     if (!isConnected) {
       return {
         valid: false,
-        message: 'Failed to connect to database. Please verify the connection string and ensure the database exists and is accessible.',
+        message:
+          "Failed to connect to database. Please verify the connection string and ensure the database exists and is accessible.",
       };
     }
 
     return {
       valid: true,
-      message: 'Connection string is valid and database is accessible.',
+      message: "Connection string is valid and database is accessible.",
     };
   }
 }
-

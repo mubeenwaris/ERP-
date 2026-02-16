@@ -14,10 +14,11 @@ import {
   useAcceptMaterialReceiving,
   useRejectMaterialReceiving,
   useQualityCheckMaterialReceiving,
+  useUpdateReceivingStatus,
   type ReceivingStatus,
 } from '@/hooks/useMaterialReceiving'
 import { toast } from 'react-hot-toast'
-import { ArrowLeft, Loader2, Package, CheckCircle, XCircle, Calendar, User, Building2, MapPin, FlaskConical } from 'lucide-react'
+import { ArrowLeft, Loader2, Package, CheckCircle, XCircle, Calendar, User, Building2, MapPin, FlaskConical, ClipboardCheck } from 'lucide-react'
 import { format } from 'date-fns'
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from '@/components/ui/dialog'
 import { Textarea } from '@/components/ui/textarea'
@@ -33,27 +34,42 @@ export default function MaterialReceivingDetailsPage() {
   const acceptMutation = useAcceptMaterialReceiving()
   const rejectMutation = useRejectMaterialReceiving()
   const qualityCheckMutation = useQualityCheckMaterialReceiving()
+  const updateStatusMutation = useUpdateReceivingStatus()
+
+  // Calculate itemsCount and totalQuantity from items array if not provided
+  const itemsCount = receiving?.itemsCount ?? (receiving?.items?.length || 0)
+  const totalQuantity = receiving?.totalQuantity ?? 
+    (receiving?.items?.reduce((sum: number, item: any) => sum + (Number(item.receivedQuantity) || 0), 0) || 0)
 
   const [showQualityCheckDialog, setShowQualityCheckDialog] = useState(false)
   const [selectedItemId, setSelectedItemId] = useState<string | null>(null)
   const [qualityStatus, setQualityStatus] = useState<'ACCEPTED' | 'REJECTED' | 'INSPECTED'>('ACCEPTED')
   const [qualityNotes, setQualityNotes] = useState('')
+  const [inspectionResults, setInspectionResults] = useState('')
+  const [observations, setObservations] = useState<string[]>([''])
+  const [activeTab, setActiveTab] = useState('overview')
 
   const getStatusBadge = (status: ReceivingStatus) => {
-    const badges: Record<ReceivingStatus, { label: string; className: string }> = {
+    // Map backend status to frontend status for display
+    const displayStatus = status === 'INSPECTING' ? 'RECEIVED' : status
+    const badges: Record<string, { label: string; className: string }> = {
       PENDING: { label: 'Pending', className: 'bg-yellow-100 text-yellow-700 border-yellow-200' },
       RECEIVED: { label: 'Received', className: 'bg-blue-100 text-blue-700 border-blue-200' },
+      INSPECTING: { label: 'Received', className: 'bg-blue-100 text-blue-700 border-blue-200' },
       QUALITY_CHECK: { label: 'Quality Check', className: 'bg-purple-100 text-purple-700 border-purple-200' },
-      ACCEPTED: { label: 'Accepted', className: 'bg-green-100 text-green-700 border-green-200' },
+      APPROVED: { label: 'Approved', className: 'bg-green-100 text-green-700 border-green-200' },
       REJECTED: { label: 'Rejected', className: 'bg-red-100 text-red-700 border-red-200' },
     }
-    const badge = badges[status] || badges.PENDING
+    const badge = badges[displayStatus] || badges.PENDING
     return <Badge className={badge.className}>{badge.label}</Badge>
   }
 
   const getQualityStatusBadge = (status: string) => {
     const badges: Record<string, { label: string; className: string }> = {
       PENDING: { label: 'Pending', className: 'bg-yellow-100 text-yellow-700 border-yellow-200' },
+      PASSED: { label: 'Passed', className: 'bg-green-100 text-green-700 border-green-200' },
+      FAILED: { label: 'Failed', className: 'bg-red-100 text-red-700 border-red-200' },
+      CONDITIONAL: { label: 'Conditional', className: 'bg-orange-100 text-orange-700 border-orange-200' },
       ACCEPTED: { label: 'Accepted', className: 'bg-green-100 text-green-700 border-green-200' },
       REJECTED: { label: 'Rejected', className: 'bg-red-100 text-red-700 border-red-200' },
       INSPECTED: { label: 'Inspected', className: 'bg-blue-100 text-blue-700 border-blue-200' },
@@ -66,9 +82,15 @@ export default function MaterialReceivingDetailsPage() {
     setSelectedItemId(itemId)
     const item = receiving?.items.find((i: any) => i.id === itemId)
     if (item) {
-      const qStatus = item.qualityStatus || 'PENDING'
+      // Get quality status from latest inspection, or default to PENDING
+      const latestInspection = item.qualityInspections?.[0]
+      const qStatus = latestInspection?.qualityStatus || 'PENDING'
       setQualityStatus(qStatus === 'PASSED' || qStatus === 'ACCEPTED' ? 'ACCEPTED' : qStatus === 'FAILED' || qStatus === 'REJECTED' ? 'REJECTED' : 'ACCEPTED')
-      setQualityNotes(item.qualityNotes || item.notes || '')
+      setQualityNotes(latestInspection?.notes || item.notes || '')
+      setInspectionResults(latestInspection?.results || item.notes || 'Quality inspection completed')
+      setObservations(latestInspection?.observations && latestInspection.observations.length > 0 
+        ? latestInspection.observations 
+        : [''])
     }
     setShowQualityCheckDialog(true)
   }
@@ -84,13 +106,21 @@ export default function MaterialReceivingDetailsPage() {
             itemId: selectedItemId,
             qualityStatus: qualityStatus === 'ACCEPTED' ? 'PASSED' : qualityStatus === 'REJECTED' ? 'FAILED' : 'CONDITIONAL',
             qualityNotes: qualityNotes,
+            inspectionResults: inspectionResults || qualityNotes || 'Quality inspection completed',
+            observations: observations.filter(obs => obs.trim() !== ''),
           }]
         }
       })
-      toast.success('Quality check updated successfully')
+      toast.success('Quality check completed successfully')
       setShowQualityCheckDialog(false)
       setSelectedItemId(null)
       setQualityNotes('')
+      setInspectionResults('')
+      setObservations([''])
+      // Force a refresh of the receiving data after a short delay to allow backend to update status
+      setTimeout(() => {
+        router.refresh()
+      }, 1000)
     } catch (error: any) {
       toast.error(error.response?.data?.message || 'Failed to update quality check')
     }
@@ -111,6 +141,27 @@ export default function MaterialReceivingDetailsPage() {
       toast.success('Receiving rejected')
     } catch (error: any) {
       toast.error(error.response?.data?.message || 'Failed to reject receiving')
+    }
+  }
+
+  const handleMarkAsReceived = async () => {
+    try {
+      // Update status to INSPECTING (which represents "Received" in the workflow)
+      // The frontend shows this as "RECEIVED" but backend uses "INSPECTING"
+      await updateStatusMutation.mutateAsync({ id: receivingId, status: 'INSPECTING' })
+      toast.success('Receiving marked as received')
+    } catch (error: any) {
+      toast.error(error.response?.data?.message || 'Failed to mark as received')
+    }
+  }
+
+  const handleStartQualityCheck = async () => {
+    try {
+      // Navigate to quality check tab to enable quality check workflow
+      setActiveTab('quality')
+      toast.success('Quality check started - you can now perform quality checks on items')
+    } catch (error: any) {
+      toast.error(error.response?.data?.message || 'Failed to start quality check')
     }
   }
 
@@ -174,6 +225,29 @@ export default function MaterialReceivingDetailsPage() {
                 </div>
               </div>
               <div className="flex gap-2">
+                {receiving.status === 'PENDING' && (
+                  <PermissionGuard requiredPermission="material-receiving.update">
+                    <Button
+                      onClick={handleMarkAsReceived}
+                      disabled={updateStatusMutation.isPending}
+                      className="bg-blue-600 hover:bg-blue-700 text-white"
+                    >
+                      <Package className="h-4 w-4 mr-2" />
+                      {updateStatusMutation.isPending ? 'Marking...' : 'Mark as Received'}
+                    </Button>
+                  </PermissionGuard>
+                )}
+                {(receiving.status === 'INSPECTING' || receiving.status === 'RECEIVED') && (
+                  <PermissionGuard requiredPermission="material-receiving.update">
+                    <Button
+                      onClick={handleStartQualityCheck}
+                      className="bg-purple-600 hover:bg-purple-700 text-white"
+                    >
+                      <ClipboardCheck className="h-4 w-4 mr-2" />
+                      Start Quality Check
+                    </Button>
+                  </PermissionGuard>
+                )}
                 {receiving.status === 'QUALITY_CHECK' && (
                   <>
                     <PermissionGuard requiredPermission="material-receiving.accept">
@@ -212,7 +286,7 @@ export default function MaterialReceivingDetailsPage() {
             </Card>
 
             {/* Main Content */}
-            <Tabs defaultValue="overview" className="space-y-4">
+            <Tabs value={activeTab} onValueChange={setActiveTab} className="space-y-4">
               <TabsList className="bg-white border border-gray-200">
                 <TabsTrigger 
                   value="overview"
@@ -224,7 +298,7 @@ export default function MaterialReceivingDetailsPage() {
                   value="items"
                   className="data-[state=active]:bg-green-50 data-[state=active]:text-green-700"
                 >
-                  Items ({receiving.itemsCount})
+                  Items ({itemsCount})
                 </TabsTrigger>
                 <TabsTrigger 
                   value="quality"
@@ -317,7 +391,7 @@ export default function MaterialReceivingDetailsPage() {
                   <CardHeader>
                     <CardTitle className="text-gray-900">Received Items</CardTitle>
                     <CardDescription className="text-gray-600">
-                      {receiving.itemsCount} item{receiving.itemsCount !== 1 ? 's' : ''} • Total: {receiving.totalQuantity.toLocaleString()}
+                      {itemsCount} item{itemsCount !== 1 ? 's' : ''} • Total: {totalQuantity.toLocaleString()}
                     </CardDescription>
                   </CardHeader>
                   <CardContent>
@@ -339,10 +413,10 @@ export default function MaterialReceivingDetailsPage() {
                           {receiving.items.map((item: any) => (
                             <TableRow key={item.id} className="border-gray-200 hover:bg-gray-50">
                               <TableCell className="font-medium text-gray-900">
-                                {item.product.name}
+                                {item.material?.name || item.product?.name || 'N/A'}
                               </TableCell>
                               <TableCell className="text-gray-900 font-semibold">
-                                {item.receivedQuantity.toLocaleString()}
+                                {(item.receivedQuantity || 0).toLocaleString()}
                               </TableCell>
                               <TableCell className="text-gray-600">
                                 {item.unit}
@@ -396,35 +470,64 @@ export default function MaterialReceivingDetailsPage() {
                           </TableRow>
                         </TableHeader>
                         <TableBody>
-                          {receiving.items.map((item: any) => (
-                            <TableRow key={item.id} className="border-gray-200 hover:bg-gray-50">
-                              <TableCell className="font-medium text-gray-900">
-                                {item.product.name}
-                              </TableCell>
-                              <TableCell className="text-gray-900">
-                                {item.receivedQuantity.toLocaleString()} {item.unit}
-                              </TableCell>
-                              <TableCell>
-                                {getQualityStatusBadge(item.qualityStatus)}
-                              </TableCell>
-                              <TableCell className="text-gray-600 text-sm">
-                                {item.notes || '-'}
-                              </TableCell>
-                              <TableCell className="text-right">
-                                <PermissionGuard requiredPermission="material-receiving.quality-check">
-                                  <Button
-                                    variant="outline"
-                                    size="sm"
-                                    onClick={() => handleQualityCheck(item.id)}
-                                    className="border-green-600 text-green-600 hover:bg-green-50"
-                                  >
-                                    <FlaskConical className="h-4 w-4 mr-2" />
-                                    Check Quality
-                                  </Button>
-                                </PermissionGuard>
-                              </TableCell>
-                            </TableRow>
-                          ))}
+                          {receiving.items.map((item: any) => {
+                            // Get latest quality inspection
+                            const latestInspection = item.qualityInspections?.[0]
+                            const qualityStatus = latestInspection?.qualityStatus || 'PENDING'
+                            const hasInspection = latestInspection !== undefined
+                            
+                            return (
+                              <TableRow key={item.id} className="border-gray-200 hover:bg-gray-50">
+                                <TableCell className="font-medium text-gray-900">
+                                  {item.material?.name || item.product?.name || 'N/A'}
+                                </TableCell>
+                                <TableCell className="text-gray-900">
+                                  {(item.receivedQuantity || 0).toLocaleString()} {item.unit || ''}
+                                </TableCell>
+                                <TableCell>
+                                  {getQualityStatusBadge(qualityStatus)}
+                                  {hasInspection && (
+                                    <div className="text-xs text-gray-500 mt-1">
+                                      {format(new Date(latestInspection.inspectedDate), 'MMM dd, yyyy HH:mm')}
+                                    </div>
+                                  )}
+                                </TableCell>
+                                <TableCell className="text-gray-600 text-sm">
+                                  {latestInspection?.notes || item.notes || '-'}
+                                  {latestInspection?.results && (
+                                    <div className="text-xs text-gray-500 mt-1">
+                                      Results: {latestInspection.results}
+                                    </div>
+                                  )}
+                                </TableCell>
+                                <TableCell className="text-right">
+                                  <PermissionGuard requiredPermission="material-receiving.quality-check">
+                                    {hasInspection ? (
+                                      <Button
+                                        variant="outline"
+                                        size="sm"
+                                        onClick={() => handleQualityCheck(item.id)}
+                                        className="border-blue-600 text-blue-600 hover:bg-blue-50"
+                                      >
+                                        <FlaskConical className="h-4 w-4 mr-2" />
+                                        View/Update
+                                      </Button>
+                                    ) : (
+                                      <Button
+                                        variant="outline"
+                                        size="sm"
+                                        onClick={() => handleQualityCheck(item.id)}
+                                        className="border-green-600 text-green-600 hover:bg-green-50"
+                                      >
+                                        <FlaskConical className="h-4 w-4 mr-2" />
+                                        Check Quality
+                                      </Button>
+                                    )}
+                                  </PermissionGuard>
+                                </TableCell>
+                              </TableRow>
+                            )
+                          })}
                         </TableBody>
                       </Table>
                     </div>
@@ -453,11 +556,24 @@ export default function MaterialReceivingDetailsPage() {
                         <SelectValue />
                       </SelectTrigger>
                       <SelectContent>
-                        <SelectItem value="ACCEPTED">Accepted</SelectItem>
-                        <SelectItem value="REJECTED">Rejected</SelectItem>
-                        <SelectItem value="INSPECTED">Inspected</SelectItem>
+                        <SelectItem value="ACCEPTED">Accepted (PASSED)</SelectItem>
+                        <SelectItem value="REJECTED">Rejected (FAILED)</SelectItem>
+                        <SelectItem value="INSPECTED">Inspected (CONDITIONAL)</SelectItem>
                       </SelectContent>
                     </Select>
+                  </div>
+                  <div>
+                    <Label htmlFor="inspectionResults" className="text-gray-700">Inspection Results *</Label>
+                    <Textarea
+                      id="inspectionResults"
+                      value={inspectionResults}
+                      onChange={(e) => setInspectionResults(e.target.value)}
+                      placeholder="Enter inspection results (e.g., 'All items meet quality standards')..."
+                      className="mt-1 border-gray-300"
+                      rows={3}
+                      required
+                    />
+                    <p className="text-xs text-gray-500 mt-1">Required field - describe the inspection results</p>
                   </div>
                   <div>
                     <Label htmlFor="qualityNotes" className="text-gray-700">Notes</Label>
@@ -465,10 +581,53 @@ export default function MaterialReceivingDetailsPage() {
                       id="qualityNotes"
                       value={qualityNotes}
                       onChange={(e) => setQualityNotes(e.target.value)}
-                      placeholder="Quality inspection notes..."
+                      placeholder="Additional quality inspection notes (optional)..."
                       className="mt-1 border-gray-300"
-                      rows={4}
+                      rows={3}
                     />
+                  </div>
+                  <div>
+                    <Label htmlFor="observations" className="text-gray-700">Observations</Label>
+                    <div className="space-y-2 mt-1">
+                      {observations.map((obs, index) => (
+                        <div key={index} className="flex gap-2">
+                          <Textarea
+                            value={obs}
+                            onChange={(e) => {
+                              const newObs = [...observations]
+                              newObs[index] = e.target.value
+                              setObservations(newObs)
+                            }}
+                            placeholder={`Observation ${index + 1} (optional)...`}
+                            className="border-gray-300"
+                            rows={2}
+                          />
+                          {observations.length > 1 && (
+                            <Button
+                              type="button"
+                              variant="outline"
+                              size="sm"
+                              onClick={() => {
+                                const newObs = observations.filter((_, i) => i !== index)
+                                setObservations(newObs.length > 0 ? newObs : [''])
+                              }}
+                              className="mt-1"
+                            >
+                              Remove
+                            </Button>
+                          )}
+                        </div>
+                      ))}
+                      <Button
+                        type="button"
+                        variant="outline"
+                        size="sm"
+                        onClick={() => setObservations([...observations, ''])}
+                        className="w-full border-gray-300"
+                      >
+                        + Add Observation
+                      </Button>
+                    </div>
                   </div>
                 </div>
                 <DialogFooter>

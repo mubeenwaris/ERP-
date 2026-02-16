@@ -1,5 +1,5 @@
--- CreateTable
-CREATE TABLE "permissions" (
+-- CreateTable (only if not exists)
+CREATE TABLE IF NOT EXISTS "permissions" (
     "id" TEXT NOT NULL,
     "name" TEXT NOT NULL,
     "description" TEXT,

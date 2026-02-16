@@ -1,23 +1,34 @@
-import { BadRequestException, Injectable, NotFoundException, Logger } from '@nestjs/common';
-import { Prisma, PrismaClient } from '@prisma/client';
-import { CreateStockTransactionDto } from './dto/create-stock-transaction.dto';
-import { BulkAdjustmentDto, BulkAdjustmentItemDto } from './dto/bulk-adjustment.dto';
-import { BulkTransferDto, BulkTransferItemDto } from './dto/bulk-transfer.dto';
-import { AuditService } from '../audit/audit.service';
-import { PaginationDto } from '../common/dto/pagination.dto';
-import { createPaginatedResponse, getPaginationParams } from '../common/utils/pagination.helper';
+﻿import {
+  BadRequestException,
+  Injectable,
+  NotFoundException,
+  Logger,
+} from "@nestjs/common";
+import { Prisma, PrismaClient } from "@prisma/client";
+import { CreateStockTransactionDto } from "./dto/create-stock-transaction.dto";
+import {
+  BulkAdjustmentDto,
+  BulkAdjustmentItemDto,
+} from "./dto/bulk-adjustment.dto";
+import { BulkTransferDto, BulkTransferItemDto } from "./dto/bulk-transfer.dto";
+import { AuditService } from "../audit/audit.service";
+import { PaginationDto } from "../common/dto/pagination.dto";
+import {
+  createPaginatedResponse,
+  getPaginationParams,
+} from "../common/utils/pagination.helper";
 
 @Injectable()
 export class StockTransactionsService {
   private readonly logger = new Logger(StockTransactionsService.name);
 
-  constructor(
-    private auditService: AuditService,
-  ) {}
+  constructor(private auditService: AuditService) {}
 
   private getPrisma(tenantClient?: PrismaClient): PrismaClient {
     if (!tenantClient) {
-      throw new BadRequestException('Tenant context is required for stock transactions');
+      throw new BadRequestException(
+        "Tenant context is required for stock transactions",
+      );
     }
 
     return tenantClient;
@@ -49,7 +60,7 @@ export class StockTransactionsService {
     });
 
     if (!product) {
-      throw new NotFoundException('Product not found');
+      throw new NotFoundException("Product not found");
     }
 
     // Validate locations exist
@@ -58,7 +69,7 @@ export class StockTransactionsService {
         where: { id: fromLocationId },
       });
       if (!fromLocation) {
-        throw new NotFoundException('From location not found');
+        throw new NotFoundException("From location not found");
       }
     }
 
@@ -67,7 +78,7 @@ export class StockTransactionsService {
         where: { id: toLocationId },
       });
       if (!toLocation) {
-        throw new NotFoundException('To location not found');
+        throw new NotFoundException("To location not found");
       }
     }
 
@@ -75,24 +86,29 @@ export class StockTransactionsService {
     this.validateTransactionType(type, fromLocationId, toLocationId);
 
     // Validate quantity (allow negative for ADJUSTMENT type, and allow 0 for setting exact quantity)
-    if (type !== 'ADJUSTMENT' && quantity <= 0) {
-      throw new BadRequestException('Quantity must be greater than 0');
+    if (type !== "ADJUSTMENT" && quantity <= 0) {
+      throw new BadRequestException("Quantity must be greater than 0");
     }
-    
+
     // Note: ADJUSTMENT type with quantity 0 is allowed (for setting exact quantity to 0)
 
     // Check sufficient stock for ISSUE and TRANSFER
     // Use transaction client if available to ensure consistency
     const balanceClient = txOverride || prisma;
-    if (type === 'ISSUE' || type === 'TRANSFER') {
-      const currentBalance = await this.getCurrentBalance(balanceClient, productId, fromLocationId);
+    if (type === "ISSUE" || type === "TRANSFER") {
+      const currentBalance = await this.getCurrentBalance(
+        balanceClient,
+        productId,
+        fromLocationId,
+      );
       if (currentBalance < quantity) {
-        throw new BadRequestException('Insufficient stock');
+        throw new BadRequestException("Insufficient stock");
       }
     }
 
     // Generate reference number if not provided
-    const finalReferenceNo = referenceNo || await this.generateReferenceNumber(type);
+    const finalReferenceNo =
+      referenceNo || (await this.generateReferenceNumber(type));
 
     if (txOverride) {
       const transaction = await txOverride.stockTransaction.create({
@@ -111,15 +127,23 @@ export class StockTransactionsService {
         },
       });
 
-      await this.updateStockBalances(txOverride, productId, fromLocationId, toLocationId, type, quantity);
+      await this.updateStockBalances(
+        txOverride,
+        productId,
+        fromLocationId,
+        toLocationId,
+        type,
+        quantity,
+      );
 
       try {
         await this.auditService.log(
           txOverride,
           userId,
-          'StockTransaction',
+          "USER",
+          "StockTransaction",
           transaction.id,
-          'CREATE',
+          "CREATE",
           null,
           {
             productId: transaction.productId,
@@ -129,10 +153,12 @@ export class StockTransactionsService {
             quantity: transaction.quantity,
             referenceNo: transaction.referenceNo,
             remarks: transaction.remarks,
-          }
+          },
         );
       } catch (auditError) {
-        console.warn(`Failed to log audit trail for stock transaction: ${auditError.message}`);
+        console.warn(
+          `Failed to log audit trail for stock transaction: ${auditError.message}`,
+        );
       }
 
       return transaction;
@@ -155,15 +181,23 @@ export class StockTransactionsService {
         },
       });
 
-      await this.updateStockBalances(tx, productId, fromLocationId, toLocationId, type, quantity);
+      await this.updateStockBalances(
+        tx,
+        productId,
+        fromLocationId,
+        toLocationId,
+        type,
+        quantity,
+      );
 
       try {
         await this.auditService.log(
           tx,
           userId,
-          'StockTransaction',
+          "USER",
+          "StockTransaction",
           transaction.id,
-          'CREATE',
+          "CREATE",
           null,
           {
             productId: transaction.productId,
@@ -173,10 +207,12 @@ export class StockTransactionsService {
             quantity: transaction.quantity,
             referenceNo: transaction.referenceNo,
             remarks: transaction.remarks,
-          }
+          },
         );
       } catch (auditError) {
-        console.warn(`Failed to log audit trail for stock transaction: ${auditError.message}`);
+        console.warn(
+          `Failed to log audit trail for stock transaction: ${auditError.message}`,
+        );
       }
 
       return transaction;
@@ -188,27 +224,24 @@ export class StockTransactionsService {
     paginationDto: PaginationDto,
     productId?: string,
     locationId?: string,
-    type?: string
+    type?: string,
   ) {
     const prisma = this.getPrisma(tenantClient);
     const { page = 1, limit = 10 } = paginationDto;
     const pageNumber = Number(page) || 1;
     const limitNumber = Number(limit) || 10;
     const { skip, take } = getPaginationParams(pageNumber, limitNumber);
-    
+
     const where: any = {};
-    
+
     if (productId) {
       where.productId = productId;
     }
-    
+
     if (locationId) {
-      where.OR = [
-        { fromLocationId: locationId },
-        { toLocationId: locationId },
-      ];
+      where.OR = [{ fromLocationId: locationId }, { toLocationId: locationId }];
     }
-    
+
     if (type) {
       where.type = type;
     }
@@ -224,8 +257,8 @@ export class StockTransactionsService {
               sku: true,
               uom: {
                 select: {
-                  symbol: true
-                }
+                  symbol: true,
+                },
               },
             },
           },
@@ -249,14 +282,19 @@ export class StockTransactionsService {
             },
           },
         },
-        orderBy: { createdAt: 'desc' },
+        orderBy: { createdAt: "desc" },
         skip,
         take,
       }),
       prisma.stockTransaction.count({ where }),
     ]);
 
-    return createPaginatedResponse(transactions, total, pageNumber, limitNumber);
+    return createPaginatedResponse(
+      transactions,
+      total,
+      pageNumber,
+      limitNumber,
+    );
   }
 
   async findOne(tenantClient: PrismaClient, id: string) {
@@ -271,8 +309,8 @@ export class StockTransactionsService {
             sku: true,
             uom: {
               select: {
-                symbol: true
-              }
+                symbol: true,
+              },
             },
           },
         },
@@ -299,55 +337,75 @@ export class StockTransactionsService {
     });
 
     if (!transaction) {
-      throw new NotFoundException('Transaction not found');
+      throw new NotFoundException("Transaction not found");
     }
 
     return transaction;
   }
 
-  private validateTransactionType(type: string, fromLocationId?: string, toLocationId?: string) {
+  private validateTransactionType(
+    type: string,
+    fromLocationId?: string,
+    toLocationId?: string,
+  ) {
     switch (type) {
-      case 'RECEIPT':
+      case "RECEIPT":
         if (!toLocationId) {
-          throw new BadRequestException('To location is required for RECEIPT transaction');
+          throw new BadRequestException(
+            "To location is required for RECEIPT transaction",
+          );
         }
         if (fromLocationId) {
-          throw new BadRequestException('From location should not be specified for RECEIPT transaction');
+          throw new BadRequestException(
+            "From location should not be specified for RECEIPT transaction",
+          );
         }
         break;
-      case 'ISSUE':
+      case "ISSUE":
         if (!fromLocationId) {
-          throw new BadRequestException('From location is required for ISSUE transaction');
+          throw new BadRequestException(
+            "From location is required for ISSUE transaction",
+          );
         }
         if (toLocationId) {
-          throw new BadRequestException('To location should not be specified for ISSUE transaction');
+          throw new BadRequestException(
+            "To location should not be specified for ISSUE transaction",
+          );
         }
         break;
-      case 'TRANSFER':
+      case "TRANSFER":
         if (!fromLocationId || !toLocationId) {
-          throw new BadRequestException('Both from and to locations are required for TRANSFER transaction');
+          throw new BadRequestException(
+            "Both from and to locations are required for TRANSFER transaction",
+          );
         }
         if (fromLocationId === toLocationId) {
-          throw new BadRequestException('From and to locations cannot be the same');
+          throw new BadRequestException(
+            "From and to locations cannot be the same",
+          );
         }
         break;
-      case 'ADJUSTMENT':
+      case "ADJUSTMENT":
         if (!fromLocationId) {
-          throw new BadRequestException('From location is required for ADJUSTMENT transaction');
+          throw new BadRequestException(
+            "From location is required for ADJUSTMENT transaction",
+          );
         }
         if (toLocationId) {
-          throw new BadRequestException('To location should not be specified for ADJUSTMENT transaction');
+          throw new BadRequestException(
+            "To location should not be specified for ADJUSTMENT transaction",
+          );
         }
         break;
       default:
-        throw new BadRequestException('Invalid transaction type');
+        throw new BadRequestException("Invalid transaction type");
     }
   }
 
   private async getCurrentBalance(
     prisma: PrismaClient | Prisma.TransactionClient,
     productId: string,
-    locationId: string
+    locationId: string,
   ): Promise<number> {
     const balance = await prisma.stockBalance.findUnique({
       where: {
@@ -367,23 +425,33 @@ export class StockTransactionsService {
     fromLocationId: string | undefined,
     toLocationId: string | undefined,
     type: string,
-    quantity: number
+    quantity: number,
   ) {
     switch (type) {
-      case 'RECEIPT':
+      case "RECEIPT":
         // Add to destination location
         await this.upsertStockBalance(tx, productId, toLocationId!, quantity);
         break;
-      case 'ISSUE':
+      case "ISSUE":
         // Subtract from source location
-        await this.upsertStockBalance(tx, productId, fromLocationId!, -quantity);
+        await this.upsertStockBalance(
+          tx,
+          productId,
+          fromLocationId!,
+          -quantity,
+        );
         break;
-      case 'TRANSFER':
+      case "TRANSFER":
         // Subtract from source, add to destination
-        await this.upsertStockBalance(tx, productId, fromLocationId!, -quantity);
+        await this.upsertStockBalance(
+          tx,
+          productId,
+          fromLocationId!,
+          -quantity,
+        );
         await this.upsertStockBalance(tx, productId, toLocationId!, quantity);
         break;
-      case 'ADJUSTMENT':
+      case "ADJUSTMENT":
         // Set exact quantity (not add/subtract)
         await this.setStockBalance(tx, productId, fromLocationId!, quantity);
         break;
@@ -394,7 +462,7 @@ export class StockTransactionsService {
     tx: Prisma.TransactionClient | PrismaClient,
     productId: string,
     locationId: string,
-    quantityChange: number
+    quantityChange: number,
   ) {
     // Use upsert to handle both create and update in one operation
     // This is more efficient and avoids transaction issues
@@ -413,7 +481,9 @@ export class StockTransactionsService {
     // Allow negative quantities for stocktake adjustments
     // For other transaction types, prevent negative stock
     if (newQuantity < 0) {
-      console.log(`Stock adjustment: ${quantityChange}, Current: ${currentQuantity}, New: ${newQuantity}`);
+      console.log(
+        `Stock adjustment: ${quantityChange}, Current: ${currentQuantity}, New: ${newQuantity}`,
+      );
       // For now, allow negative quantities for adjustments
       // In a real system, you might want to handle this differently
     }
@@ -442,7 +512,7 @@ export class StockTransactionsService {
     tx: Prisma.TransactionClient | PrismaClient,
     productId: string,
     locationId: string,
-    exactQuantity: number
+    exactQuantity: number,
   ) {
     // Set the exact quantity (used for ADJUSTMENT type)
     // This allows setting to 0 or any other value
@@ -469,12 +539,16 @@ export class StockTransactionsService {
   private async generateReferenceNumber(type: string): Promise<string> {
     const prefix = type.charAt(0);
     const timestamp = Date.now().toString().slice(-6);
-    const random = Math.floor(Math.random() * 1000).toString().padStart(3, '0');
+    const random = Math.floor(Math.random() * 1000)
+      .toString()
+      .padStart(3, "0");
     return `${prefix}${timestamp}${random}`;
   }
 
-  private async generateBulkReferenceNumber(operationType: 'ADJUST' | 'TRANSFER'): Promise<string> {
-    const prefix = operationType === 'ADJUST' ? 'BULK-ADJ' : 'BULK-TRF';
+  private async generateBulkReferenceNumber(
+    operationType: "ADJUST" | "TRANSFER",
+  ): Promise<string> {
+    const prefix = operationType === "ADJUST" ? "BULK-ADJ" : "BULK-TRF";
     const timestamp = Date.now().toString().slice(-6);
     const random = Math.random().toString(36).substring(2, 8).toUpperCase();
     return `${prefix}-${timestamp}-${random}`;
@@ -486,18 +560,28 @@ export class StockTransactionsService {
     userId: string,
   ) {
     const prisma = this.getPrisma(tenantClient);
-    const { adjustments, allowPartialSuccess = false, bulkReferenceNo } = bulkAdjustmentDto;
+    const {
+      adjustments,
+      allowPartialSuccess = false,
+      bulkReferenceNo,
+    } = bulkAdjustmentDto;
 
-    this.logger.log(`Starting bulk adjustment: ${adjustments.length} items, allowPartialSuccess: ${allowPartialSuccess}`);
+    this.logger.log(
+      `Starting bulk adjustment: ${adjustments.length} items, allowPartialSuccess: ${allowPartialSuccess}`,
+    );
 
     // Generate bulk reference number
-    const finalBulkReferenceNo = bulkReferenceNo || await this.generateBulkReferenceNumber('ADJUST');
+    const finalBulkReferenceNo =
+      bulkReferenceNo || (await this.generateBulkReferenceNumber("ADJUST"));
 
     // Pre-validate all adjustments
-    const validationResults = await this.validateBulkAdjustments(prisma, adjustments);
+    const validationResults = await this.validateBulkAdjustments(
+      prisma,
+      adjustments,
+    );
     if (validationResults.errors.length > 0 && !allowPartialSuccess) {
       throw new BadRequestException(
-        `Validation failed: ${validationResults.errors.map(e => e.error).join('; ')}`
+        `Validation failed: ${validationResults.errors.map((e) => e.error).join("; ")}`,
       );
     }
 
@@ -524,13 +608,17 @@ export class StockTransactionsService {
 
       for (let i = 0; i < adjustments.length; i++) {
         const adjustment = adjustments[i];
-        const validationError = validationResults.errors.find(e => e.index === i);
-        
+        const validationError = validationResults.errors.find(
+          (e) => e.index === i,
+        );
+
         if (validationError) {
           results.push({
             index: i,
             productId: adjustment.productId,
-            productName: validationResults.productNames.get(adjustment.productId) || 'Unknown',
+            productName:
+              validationResults.productNames.get(adjustment.productId) ||
+              "Unknown",
             success: false,
             error: validationError.error,
           });
@@ -545,14 +633,16 @@ export class StockTransactionsService {
           });
 
           if (!product) {
-            throw new NotFoundException('Product not found');
+            throw new NotFoundException("Product not found");
           }
 
           // Determine fromLocationId and toLocationId based on type
-          const fromLocationId = adjustment.type === 'ISSUE' || adjustment.type === 'ADJUSTMENT'
-            ? adjustment.locationId
-            : undefined;
-          const toLocationId = adjustment.type === 'RECEIPT' ? adjustment.locationId : undefined;
+          const fromLocationId =
+            adjustment.type === "ISSUE" || adjustment.type === "ADJUSTMENT"
+              ? adjustment.locationId
+              : undefined;
+          const toLocationId =
+            adjustment.type === "RECEIPT" ? adjustment.locationId : undefined;
 
           // Update stock balance
           await this.updateStockBalances(
@@ -589,7 +679,7 @@ export class StockTransactionsService {
             productId: adjustment.productId,
             productName: product.name,
             success: true,
-            transactionId: '', // Will be set after creating summary transaction
+            transactionId: "", // Will be set after creating summary transaction
             newQuantity: newBalance?.quantity || 0,
           });
         } catch (error: any) {
@@ -597,9 +687,11 @@ export class StockTransactionsService {
           results.push({
             index: i,
             productId: adjustment.productId,
-            productName: validationResults.productNames.get(adjustment.productId) || 'Unknown',
+            productName:
+              validationResults.productNames.get(adjustment.productId) ||
+              "Unknown",
             success: false,
-            error: error.message || 'Unknown error',
+            error: error.message || "Unknown error",
           });
         }
       }
@@ -607,14 +699,24 @@ export class StockTransactionsService {
       // Create a single summary transaction for the bulk operation
       if (adjustmentDetails.length > 0) {
         const firstAdjustment = adjustmentDetails[0];
-        const totalQuantity = adjustmentDetails.reduce((sum, adj) => sum + adj.quantity, 0);
-        
+        const totalQuantity = adjustmentDetails.reduce(
+          (sum, adj) => sum + adj.quantity,
+          0,
+        );
+
         // Determine the transaction type (use the most common type, or first one)
-        const transactionType = firstAdjustment.type as 'RECEIPT' | 'ISSUE' | 'ADJUSTMENT';
-        const fromLocationId = transactionType === 'ISSUE' || transactionType === 'ADJUSTMENT'
-          ? firstAdjustment.locationId
-          : undefined;
-        const toLocationId = transactionType === 'RECEIPT' ? firstAdjustment.locationId : undefined;
+        const transactionType = firstAdjustment.type as
+          | "RECEIPT"
+          | "ISSUE"
+          | "ADJUSTMENT";
+        const fromLocationId =
+          transactionType === "ISSUE" || transactionType === "ADJUSTMENT"
+            ? firstAdjustment.locationId
+            : undefined;
+        const toLocationId =
+          transactionType === "RECEIPT"
+            ? firstAdjustment.locationId
+            : undefined;
 
         const summaryTransaction = await prisma.stockTransaction.create({
           data: {
@@ -628,7 +730,7 @@ export class StockTransactionsService {
               bulkOperation: true,
               bulkReferenceNo: finalBulkReferenceNo,
               totalItems: adjustmentDetails.length,
-              items: adjustmentDetails.map(adj => ({
+              items: adjustmentDetails.map((adj) => ({
                 productId: adj.productId,
                 productName: adj.productName,
                 locationId: adj.locationId,
@@ -642,7 +744,7 @@ export class StockTransactionsService {
         });
 
         // Update all successful results with the summary transaction ID
-        results.forEach(result => {
+        results.forEach((result) => {
           if (result.success) {
             result.transactionId = summaryTransaction.id;
           }
@@ -651,149 +753,169 @@ export class StockTransactionsService {
     } else {
       // Process all in a single transaction (all-or-nothing)
       try {
-        await prisma.$transaction(async (tx) => {
-          // Collect all adjustment details for the summary transaction
-          const adjustmentDetails: Array<{
-            productId: string;
-            productName: string;
-            locationId: string;
-            type: string;
-            quantity: number;
-            newQuantity: number;
-          }> = [];
+        await prisma.$transaction(
+          async (tx) => {
+            // Collect all adjustment details for the summary transaction
+            const adjustmentDetails: Array<{
+              productId: string;
+              productName: string;
+              locationId: string;
+              type: string;
+              quantity: number;
+              newQuantity: number;
+            }> = [];
 
-          // Process all adjustments within the transaction
-          for (let i = 0; i < adjustments.length; i++) {
-            const adjustment = adjustments[i];
-            const validationError = validationResults.errors.find(e => e.index === i);
-            
-            if (validationError) {
-              throw new BadRequestException(
-                `Item ${i + 1} (${validationResults.productNames.get(adjustment.productId) || adjustment.productId}): ${validationError.error}`
+            // Process all adjustments within the transaction
+            for (let i = 0; i < adjustments.length; i++) {
+              const adjustment = adjustments[i];
+              const validationError = validationResults.errors.find(
+                (e) => e.index === i,
               );
-            }
 
-            // Process the adjustment (update stock balance) but don't create individual transactions
-            const product = await tx.product.findUnique({
-              where: { id: adjustment.productId },
-              select: { id: true, name: true },
-            });
+              if (validationError) {
+                throw new BadRequestException(
+                  `Item ${i + 1} (${validationResults.productNames.get(adjustment.productId) || adjustment.productId}): ${validationError.error}`,
+                );
+              }
 
-            if (!product) {
-              throw new NotFoundException('Product not found');
-            }
+              // Process the adjustment (update stock balance) but don't create individual transactions
+              const product = await tx.product.findUnique({
+                where: { id: adjustment.productId },
+                select: { id: true, name: true },
+              });
 
-            // Determine fromLocationId and toLocationId based on type
-            const fromLocationId = adjustment.type === 'ISSUE' || adjustment.type === 'ADJUSTMENT'
-              ? adjustment.locationId
-              : undefined;
-            const toLocationId = adjustment.type === 'RECEIPT' ? adjustment.locationId : undefined;
+              if (!product) {
+                throw new NotFoundException("Product not found");
+              }
 
-            // Update stock balance
-            await this.updateStockBalances(
-              tx,
-              adjustment.productId,
-              fromLocationId,
-              toLocationId,
-              adjustment.type,
-              adjustment.quantity,
-            );
+              // Determine fromLocationId and toLocationId based on type
+              const fromLocationId =
+                adjustment.type === "ISSUE" || adjustment.type === "ADJUSTMENT"
+                  ? adjustment.locationId
+                  : undefined;
+              const toLocationId =
+                adjustment.type === "RECEIPT"
+                  ? adjustment.locationId
+                  : undefined;
 
-            // Get new quantity
-            const newBalance = await tx.stockBalance.findUnique({
-              where: {
-                productId_locationId: {
-                  productId: adjustment.productId,
-                  locationId: adjustment.locationId,
-                },
-              },
-              select: { quantity: true },
-            });
-
-            adjustmentDetails.push({
-              productId: adjustment.productId,
-              productName: product.name,
-              locationId: adjustment.locationId,
-              type: adjustment.type,
-              quantity: adjustment.quantity,
-              newQuantity: newBalance?.quantity || 0,
-            });
-
-            results.push({
-              index: i,
-              productId: adjustment.productId,
-              productName: product.name,
-              success: true,
-              transactionId: '', // Will be set after creating summary transaction
-              newQuantity: newBalance?.quantity || 0,
-            });
-          }
-
-          // Create a single summary transaction for the bulk operation
-          if (adjustmentDetails.length > 0) {
-            const firstAdjustment = adjustmentDetails[0];
-            const totalQuantity = adjustmentDetails.reduce((sum, adj) => sum + adj.quantity, 0);
-            
-            // Determine the transaction type (use the most common type, or first one)
-            const transactionType = firstAdjustment.type as 'RECEIPT' | 'ISSUE' | 'ADJUSTMENT';
-            const fromLocationId = transactionType === 'ISSUE' || transactionType === 'ADJUSTMENT'
-              ? firstAdjustment.locationId
-              : undefined;
-            const toLocationId = transactionType === 'RECEIPT' ? firstAdjustment.locationId : undefined;
-
-            const summaryTransaction = await tx.stockTransaction.create({
-              data: {
-                productId: firstAdjustment.productId, // Use first product as placeholder
+              // Update stock balance
+              await this.updateStockBalances(
+                tx,
+                adjustment.productId,
                 fromLocationId,
                 toLocationId,
-                type: transactionType,
-                quantity: totalQuantity, // Total quantity across all products
-                referenceNo: finalBulkReferenceNo,
-                remarks: JSON.stringify({
-                  bulkOperation: true,
-                  bulkReferenceNo: finalBulkReferenceNo,
-                  totalItems: adjustmentDetails.length,
-                  items: adjustmentDetails.map(adj => ({
-                    productId: adj.productId,
-                    productName: adj.productName,
-                    locationId: adj.locationId,
-                    type: adj.type,
-                    quantity: adj.quantity,
-                    newQuantity: adj.newQuantity,
-                  })),
-                }),
-                createdBy: userId,
-              },
-            });
+                adjustment.type,
+                adjustment.quantity,
+              );
 
-            // Update all results with the summary transaction ID
-            results.forEach(result => {
-              result.transactionId = summaryTransaction.id;
-            });
-          }
-        }, {
-          maxWait: 10000, // Maximum time to wait for a transaction slot
-          timeout: 30000, // Maximum time the transaction can run
-        });
+              // Get new quantity
+              const newBalance = await tx.stockBalance.findUnique({
+                where: {
+                  productId_locationId: {
+                    productId: adjustment.productId,
+                    locationId: adjustment.locationId,
+                  },
+                },
+                select: { quantity: true },
+              });
+
+              adjustmentDetails.push({
+                productId: adjustment.productId,
+                productName: product.name,
+                locationId: adjustment.locationId,
+                type: adjustment.type,
+                quantity: adjustment.quantity,
+                newQuantity: newBalance?.quantity || 0,
+              });
+
+              results.push({
+                index: i,
+                productId: adjustment.productId,
+                productName: product.name,
+                success: true,
+                transactionId: "", // Will be set after creating summary transaction
+                newQuantity: newBalance?.quantity || 0,
+              });
+            }
+
+            // Create a single summary transaction for the bulk operation
+            if (adjustmentDetails.length > 0) {
+              const firstAdjustment = adjustmentDetails[0];
+              const totalQuantity = adjustmentDetails.reduce(
+                (sum, adj) => sum + adj.quantity,
+                0,
+              );
+
+              // Determine the transaction type (use the most common type, or first one)
+              const transactionType = firstAdjustment.type as
+                | "RECEIPT"
+                | "ISSUE"
+                | "ADJUSTMENT";
+              const fromLocationId =
+                transactionType === "ISSUE" || transactionType === "ADJUSTMENT"
+                  ? firstAdjustment.locationId
+                  : undefined;
+              const toLocationId =
+                transactionType === "RECEIPT"
+                  ? firstAdjustment.locationId
+                  : undefined;
+
+              const summaryTransaction = await tx.stockTransaction.create({
+                data: {
+                  productId: firstAdjustment.productId, // Use first product as placeholder
+                  fromLocationId,
+                  toLocationId,
+                  type: transactionType,
+                  quantity: totalQuantity, // Total quantity across all products
+                  referenceNo: finalBulkReferenceNo,
+                  remarks: JSON.stringify({
+                    bulkOperation: true,
+                    bulkReferenceNo: finalBulkReferenceNo,
+                    totalItems: adjustmentDetails.length,
+                    items: adjustmentDetails.map((adj) => ({
+                      productId: adj.productId,
+                      productName: adj.productName,
+                      locationId: adj.locationId,
+                      type: adj.type,
+                      quantity: adj.quantity,
+                      newQuantity: adj.newQuantity,
+                    })),
+                  }),
+                  createdBy: userId,
+                },
+              });
+
+              // Update all results with the summary transaction ID
+              results.forEach((result) => {
+                result.transactionId = summaryTransaction.id;
+              });
+            }
+          },
+          {
+            maxWait: 10000, // Maximum time to wait for a transaction slot
+            timeout: 30000, // Maximum time the transaction can run
+          },
+        );
       } catch (error: any) {
-        this.logger.error('Bulk adjustment transaction failed:', error);
+        this.logger.error("Bulk adjustment transaction failed:", error);
         throw new BadRequestException(
-          `Bulk adjustment failed: ${error.message || 'Unknown error'}`
+          `Bulk adjustment failed: ${error.message || "Unknown error"}`,
         );
       }
     }
 
-    const processed = results.filter(r => r.success).length;
-    const failed = results.filter(r => !r.success).length;
+    const processed = results.filter((r) => r.success).length;
+    const failed = results.filter((r) => !r.success).length;
 
     // Log bulk operation audit
     try {
       await this.auditService.log(
         prisma,
         userId,
-        'BulkStockOperation',
+        "USER",
+        "BulkStockOperation",
         finalBulkReferenceNo,
-        'BULK_ADJUST',
+        "BULK_ADJUST",
         null,
         {
           bulkReferenceNo: finalBulkReferenceNo,
@@ -804,10 +926,14 @@ export class StockTransactionsService {
         },
       );
     } catch (auditError) {
-      this.logger.warn(`Failed to log audit trail for bulk adjustment: ${auditError.message}`);
+      this.logger.warn(
+        `Failed to log audit trail for bulk adjustment: ${auditError.message}`,
+      );
     }
 
-    this.logger.log(`Bulk adjustment completed: ${processed} processed, ${failed} failed`);
+    this.logger.log(
+      `Bulk adjustment completed: ${processed} processed, ${failed} failed`,
+    );
 
     return {
       success: failed === 0,
@@ -825,18 +951,28 @@ export class StockTransactionsService {
     userId: string,
   ) {
     const prisma = this.getPrisma(tenantClient);
-    const { transfers, allowPartialSuccess = false, bulkReferenceNo } = bulkTransferDto;
+    const {
+      transfers,
+      allowPartialSuccess = false,
+      bulkReferenceNo,
+    } = bulkTransferDto;
 
-    this.logger.log(`Starting bulk transfer: ${transfers.length} items, allowPartialSuccess: ${allowPartialSuccess}`);
+    this.logger.log(
+      `Starting bulk transfer: ${transfers.length} items, allowPartialSuccess: ${allowPartialSuccess}`,
+    );
 
     // Generate bulk reference number
-    const finalBulkReferenceNo = bulkReferenceNo || await this.generateBulkReferenceNumber('TRANSFER');
+    const finalBulkReferenceNo =
+      bulkReferenceNo || (await this.generateBulkReferenceNumber("TRANSFER"));
 
     // Pre-validate all transfers
-    const validationResults = await this.validateBulkTransfers(prisma, transfers);
+    const validationResults = await this.validateBulkTransfers(
+      prisma,
+      transfers,
+    );
     if (validationResults.errors.length > 0 && !allowPartialSuccess) {
       throw new BadRequestException(
-        `Validation failed: ${validationResults.errors.map(e => e.error).join('; ')}`
+        `Validation failed: ${validationResults.errors.map((e) => e.error).join("; ")}`,
       );
     }
 
@@ -865,13 +1001,17 @@ export class StockTransactionsService {
 
       for (let i = 0; i < transfers.length; i++) {
         const transfer = transfers[i];
-        const validationError = validationResults.errors.find(e => e.index === i);
-        
+        const validationError = validationResults.errors.find(
+          (e) => e.index === i,
+        );
+
         if (validationError) {
           results.push({
             index: i,
             productId: transfer.productId,
-            productName: validationResults.productNames.get(transfer.productId) || 'Unknown',
+            productName:
+              validationResults.productNames.get(transfer.productId) ||
+              "Unknown",
             success: false,
             error: validationError.error,
           });
@@ -886,7 +1026,7 @@ export class StockTransactionsService {
           });
 
           if (!product) {
-            throw new NotFoundException('Product not found');
+            throw new NotFoundException("Product not found");
           }
 
           // Update stock balance
@@ -895,7 +1035,7 @@ export class StockTransactionsService {
             transfer.productId,
             transfer.fromLocationId,
             transfer.toLocationId,
-            'TRANSFER',
+            "TRANSFER",
             transfer.quantity,
           );
 
@@ -936,7 +1076,7 @@ export class StockTransactionsService {
             productId: transfer.productId,
             productName: product.name,
             success: true,
-            transactionId: '', // Will be set after creating summary transaction
+            transactionId: "", // Will be set after creating summary transaction
             fromQuantity: fromBalance?.quantity || 0,
             toQuantity: toBalance?.quantity || 0,
           });
@@ -945,9 +1085,11 @@ export class StockTransactionsService {
           results.push({
             index: i,
             productId: transfer.productId,
-            productName: validationResults.productNames.get(transfer.productId) || 'Unknown',
+            productName:
+              validationResults.productNames.get(transfer.productId) ||
+              "Unknown",
             success: false,
-            error: error.message || 'Unknown error',
+            error: error.message || "Unknown error",
           });
         }
       }
@@ -955,21 +1097,24 @@ export class StockTransactionsService {
       // Create a single summary transaction for the bulk operation
       if (transferDetails.length > 0) {
         const firstTransfer = transferDetails[0];
-        const totalQuantity = transferDetails.reduce((sum, trf) => sum + trf.quantity, 0);
+        const totalQuantity = transferDetails.reduce(
+          (sum, trf) => sum + trf.quantity,
+          0,
+        );
 
         const summaryTransaction = await prisma.stockTransaction.create({
           data: {
             productId: firstTransfer.productId, // Use first product as placeholder
             fromLocationId: firstTransfer.fromLocationId,
             toLocationId: firstTransfer.toLocationId,
-            type: 'TRANSFER',
+            type: "TRANSFER",
             quantity: totalQuantity, // Total quantity across all products
             referenceNo: finalBulkReferenceNo,
             remarks: JSON.stringify({
               bulkOperation: true,
               bulkReferenceNo: finalBulkReferenceNo,
               totalItems: transferDetails.length,
-              items: transferDetails.map(trf => ({
+              items: transferDetails.map((trf) => ({
                 productId: trf.productId,
                 productName: trf.productName,
                 fromLocationId: trf.fromLocationId,
@@ -984,7 +1129,7 @@ export class StockTransactionsService {
         });
 
         // Update all successful results with the summary transaction ID
-        results.forEach(result => {
+        results.forEach((result) => {
           if (result.success) {
             result.transactionId = summaryTransaction.id;
           }
@@ -993,151 +1138,160 @@ export class StockTransactionsService {
     } else {
       // Process all in a single transaction (all-or-nothing)
       try {
-        await prisma.$transaction(async (tx) => {
-          // Collect all transfer details for the summary transaction
-          const transferDetails: Array<{
-            productId: string;
-            productName: string;
-            fromLocationId: string;
-            toLocationId: string;
-            quantity: number;
-            fromQuantity: number;
-            toQuantity: number;
-          }> = [];
+        await prisma.$transaction(
+          async (tx) => {
+            // Collect all transfer details for the summary transaction
+            const transferDetails: Array<{
+              productId: string;
+              productName: string;
+              fromLocationId: string;
+              toLocationId: string;
+              quantity: number;
+              fromQuantity: number;
+              toQuantity: number;
+            }> = [];
 
-          // Process all transfers within the transaction
-          for (let i = 0; i < transfers.length; i++) {
-            const transfer = transfers[i];
-            const validationError = validationResults.errors.find(e => e.index === i);
-            
-            if (validationError) {
-              throw new BadRequestException(
-                `Item ${i + 1} (${validationResults.productNames.get(transfer.productId) || transfer.productId}): ${validationError.error}`
+            // Process all transfers within the transaction
+            for (let i = 0; i < transfers.length; i++) {
+              const transfer = transfers[i];
+              const validationError = validationResults.errors.find(
+                (e) => e.index === i,
               );
-            }
 
-            // Process the transfer (update stock balance) but don't create individual transactions
-            const product = await tx.product.findUnique({
-              where: { id: transfer.productId },
-              select: { id: true, name: true },
-            });
+              if (validationError) {
+                throw new BadRequestException(
+                  `Item ${i + 1} (${validationResults.productNames.get(transfer.productId) || transfer.productId}): ${validationError.error}`,
+                );
+              }
 
-            if (!product) {
-              throw new NotFoundException('Product not found');
-            }
+              // Process the transfer (update stock balance) but don't create individual transactions
+              const product = await tx.product.findUnique({
+                where: { id: transfer.productId },
+                select: { id: true, name: true },
+              });
 
-            // Update stock balance
-            await this.updateStockBalances(
-              tx,
-              transfer.productId,
-              transfer.fromLocationId,
-              transfer.toLocationId,
-              'TRANSFER',
-              transfer.quantity,
-            );
+              if (!product) {
+                throw new NotFoundException("Product not found");
+              }
 
-            // Get new quantities
-            const [fromBalance, toBalance] = await Promise.all([
-              tx.stockBalance.findUnique({
-                where: {
-                  productId_locationId: {
-                    productId: transfer.productId,
-                    locationId: transfer.fromLocationId,
+              // Update stock balance
+              await this.updateStockBalances(
+                tx,
+                transfer.productId,
+                transfer.fromLocationId,
+                transfer.toLocationId,
+                "TRANSFER",
+                transfer.quantity,
+              );
+
+              // Get new quantities
+              const [fromBalance, toBalance] = await Promise.all([
+                tx.stockBalance.findUnique({
+                  where: {
+                    productId_locationId: {
+                      productId: transfer.productId,
+                      locationId: transfer.fromLocationId,
+                    },
                   },
-                },
-                select: { quantity: true },
-              }),
-              tx.stockBalance.findUnique({
-                where: {
-                  productId_locationId: {
-                    productId: transfer.productId,
-                    locationId: transfer.toLocationId,
-                  },
-                },
-                select: { quantity: true },
-              }),
-            ]);
-
-            transferDetails.push({
-              productId: transfer.productId,
-              productName: product.name,
-              fromLocationId: transfer.fromLocationId,
-              toLocationId: transfer.toLocationId,
-              quantity: transfer.quantity,
-              fromQuantity: fromBalance?.quantity || 0,
-              toQuantity: toBalance?.quantity || 0,
-            });
-
-            results.push({
-              index: i,
-              productId: transfer.productId,
-              productName: product.name,
-              success: true,
-              transactionId: '', // Will be set after creating summary transaction
-              fromQuantity: fromBalance?.quantity || 0,
-              toQuantity: toBalance?.quantity || 0,
-            });
-          }
-
-          // Create a single summary transaction for the bulk operation
-          if (transferDetails.length > 0) {
-            const firstTransfer = transferDetails[0];
-            const totalQuantity = transferDetails.reduce((sum, trf) => sum + trf.quantity, 0);
-
-            const summaryTransaction = await tx.stockTransaction.create({
-              data: {
-                productId: firstTransfer.productId, // Use first product as placeholder
-                fromLocationId: firstTransfer.fromLocationId,
-                toLocationId: firstTransfer.toLocationId,
-                type: 'TRANSFER',
-                quantity: totalQuantity, // Total quantity across all products
-                referenceNo: finalBulkReferenceNo,
-                remarks: JSON.stringify({
-                  bulkOperation: true,
-                  bulkReferenceNo: finalBulkReferenceNo,
-                  totalItems: transferDetails.length,
-                  items: transferDetails.map(trf => ({
-                    productId: trf.productId,
-                    productName: trf.productName,
-                    fromLocationId: trf.fromLocationId,
-                    toLocationId: trf.toLocationId,
-                    quantity: trf.quantity,
-                    fromQuantity: trf.fromQuantity,
-                    toQuantity: trf.toQuantity,
-                  })),
+                  select: { quantity: true },
                 }),
-                createdBy: userId,
-              },
-            });
+                tx.stockBalance.findUnique({
+                  where: {
+                    productId_locationId: {
+                      productId: transfer.productId,
+                      locationId: transfer.toLocationId,
+                    },
+                  },
+                  select: { quantity: true },
+                }),
+              ]);
 
-            // Update all results with the summary transaction ID
-            results.forEach(result => {
-              result.transactionId = summaryTransaction.id;
-            });
-          }
-        }, {
-          maxWait: 10000, // Maximum time to wait for a transaction slot
-          timeout: 30000, // Maximum time the transaction can run
-        });
+              transferDetails.push({
+                productId: transfer.productId,
+                productName: product.name,
+                fromLocationId: transfer.fromLocationId,
+                toLocationId: transfer.toLocationId,
+                quantity: transfer.quantity,
+                fromQuantity: fromBalance?.quantity || 0,
+                toQuantity: toBalance?.quantity || 0,
+              });
+
+              results.push({
+                index: i,
+                productId: transfer.productId,
+                productName: product.name,
+                success: true,
+                transactionId: "", // Will be set after creating summary transaction
+                fromQuantity: fromBalance?.quantity || 0,
+                toQuantity: toBalance?.quantity || 0,
+              });
+            }
+
+            // Create a single summary transaction for the bulk operation
+            if (transferDetails.length > 0) {
+              const firstTransfer = transferDetails[0];
+              const totalQuantity = transferDetails.reduce(
+                (sum, trf) => sum + trf.quantity,
+                0,
+              );
+
+              const summaryTransaction = await tx.stockTransaction.create({
+                data: {
+                  productId: firstTransfer.productId, // Use first product as placeholder
+                  fromLocationId: firstTransfer.fromLocationId,
+                  toLocationId: firstTransfer.toLocationId,
+                  type: "TRANSFER",
+                  quantity: totalQuantity, // Total quantity across all products
+                  referenceNo: finalBulkReferenceNo,
+                  remarks: JSON.stringify({
+                    bulkOperation: true,
+                    bulkReferenceNo: finalBulkReferenceNo,
+                    totalItems: transferDetails.length,
+                    items: transferDetails.map((trf) => ({
+                      productId: trf.productId,
+                      productName: trf.productName,
+                      fromLocationId: trf.fromLocationId,
+                      toLocationId: trf.toLocationId,
+                      quantity: trf.quantity,
+                      fromQuantity: trf.fromQuantity,
+                      toQuantity: trf.toQuantity,
+                    })),
+                  }),
+                  createdBy: userId,
+                },
+              });
+
+              // Update all results with the summary transaction ID
+              results.forEach((result) => {
+                result.transactionId = summaryTransaction.id;
+              });
+            }
+          },
+          {
+            maxWait: 10000, // Maximum time to wait for a transaction slot
+            timeout: 30000, // Maximum time the transaction can run
+          },
+        );
       } catch (error: any) {
-        this.logger.error('Bulk transfer transaction failed:', error);
+        this.logger.error("Bulk transfer transaction failed:", error);
         throw new BadRequestException(
-          `Bulk transfer failed: ${error.message || 'Unknown error'}`
+          `Bulk transfer failed: ${error.message || "Unknown error"}`,
         );
       }
     }
 
-    const processed = results.filter(r => r.success).length;
-    const failed = results.filter(r => !r.success).length;
+    const processed = results.filter((r) => r.success).length;
+    const failed = results.filter((r) => !r.success).length;
 
     // Log bulk operation audit
     try {
       await this.auditService.log(
         prisma,
         userId,
-        'BulkStockOperation',
+        "USER",
+        "BulkStockOperation",
         finalBulkReferenceNo,
-        'BULK_TRANSFER',
+        "BULK_TRANSFER",
         null,
         {
           bulkReferenceNo: finalBulkReferenceNo,
@@ -1148,10 +1302,14 @@ export class StockTransactionsService {
         },
       );
     } catch (auditError) {
-      this.logger.warn(`Failed to log audit trail for bulk transfer: ${auditError.message}`);
+      this.logger.warn(
+        `Failed to log audit trail for bulk transfer: ${auditError.message}`,
+      );
     }
 
-    this.logger.log(`Bulk transfer completed: ${processed} processed, ${failed} failed`);
+    this.logger.log(
+      `Bulk transfer completed: ${processed} processed, ${failed} failed`,
+    );
 
     return {
       success: failed === 0,
@@ -1174,33 +1332,33 @@ export class StockTransactionsService {
     const productNames = new Map<string, string>();
 
     // Batch fetch all products
-    const productIds = [...new Set(adjustments.map(a => a.productId))];
+    const productIds = [...new Set(adjustments.map((a) => a.productId))];
     const products = await prisma.product.findMany({
       where: { id: { in: productIds } },
       select: { id: true, name: true },
     });
 
-    products.forEach(p => productNames.set(p.id, p.name));
+    products.forEach((p) => productNames.set(p.id, p.name));
 
     // Batch fetch all locations
-    const locationIds = [...new Set(adjustments.map(a => a.locationId))];
+    const locationIds = [...new Set(adjustments.map((a) => a.locationId))];
     const locations = await prisma.location.findMany({
       where: { id: { in: locationIds } },
       select: { id: true },
     });
 
-    const validLocationIds = new Set(locations.map(l => l.id));
+    const validLocationIds = new Set(locations.map((l) => l.id));
 
     // Batch fetch current balances for ISSUE type
-    const issueAdjustments = adjustments.filter(a => a.type === 'ISSUE');
-    const balanceQueries = issueAdjustments.map(a => ({
+    const issueAdjustments = adjustments.filter((a) => a.type === "ISSUE");
+    const balanceQueries = issueAdjustments.map((a) => ({
       productId: a.productId,
       locationId: a.locationId,
     }));
 
     const balances = await prisma.stockBalance.findMany({
       where: {
-        OR: balanceQueries.map(q => ({
+        OR: balanceQueries.map((q) => ({
           productId: q.productId,
           locationId: q.locationId,
         })),
@@ -1213,7 +1371,7 @@ export class StockTransactionsService {
     });
 
     const balanceMap = new Map<string, number>();
-    balances.forEach(b => {
+    balances.forEach((b) => {
       balanceMap.set(`${b.productId}-${b.locationId}`, b.quantity);
     });
 
@@ -1223,42 +1381,51 @@ export class StockTransactionsService {
 
       // Validate product exists
       if (!productNames.has(adjustment.productId)) {
-        errors.push({ index: i, error: 'Product not found' });
+        errors.push({ index: i, error: "Product not found" });
         continue;
       }
 
       // Validate location exists
       if (!validLocationIds.has(adjustment.locationId)) {
-        errors.push({ index: i, error: 'Location not found' });
+        errors.push({ index: i, error: "Location not found" });
         continue;
       }
 
       // Validate transaction type
       try {
-        const fromLocationId = adjustment.type === 'ISSUE' || adjustment.type === 'ADJUSTMENT' 
-          ? adjustment.locationId 
-          : undefined;
-        const toLocationId = adjustment.type === 'RECEIPT' ? adjustment.locationId : undefined;
-        this.validateTransactionType(adjustment.type, fromLocationId, toLocationId);
+        const fromLocationId =
+          adjustment.type === "ISSUE" || adjustment.type === "ADJUSTMENT"
+            ? adjustment.locationId
+            : undefined;
+        const toLocationId =
+          adjustment.type === "RECEIPT" ? adjustment.locationId : undefined;
+        this.validateTransactionType(
+          adjustment.type,
+          fromLocationId,
+          toLocationId,
+        );
       } catch (error: any) {
         errors.push({ index: i, error: error.message });
         continue;
       }
 
       // Validate quantity
-      if (adjustment.type !== 'ADJUSTMENT' && adjustment.quantity <= 0) {
-        errors.push({ index: i, error: 'Quantity must be greater than 0' });
+      if (adjustment.type !== "ADJUSTMENT" && adjustment.quantity <= 0) {
+        errors.push({ index: i, error: "Quantity must be greater than 0" });
         continue;
       }
 
       // Note: ADJUSTMENT type with quantity 0 is allowed (for setting exact quantity to 0)
-      if (adjustment.type === 'ADJUSTMENT' && adjustment.quantity < 0) {
-        errors.push({ index: i, error: 'Adjustment quantity cannot be negative' });
+      if (adjustment.type === "ADJUSTMENT" && adjustment.quantity < 0) {
+        errors.push({
+          index: i,
+          error: "Adjustment quantity cannot be negative",
+        });
         continue;
       }
 
       // Check sufficient stock for ISSUE
-      if (adjustment.type === 'ISSUE') {
+      if (adjustment.type === "ISSUE") {
         const balanceKey = `${adjustment.productId}-${adjustment.locationId}`;
         const currentBalance = balanceMap.get(balanceKey) || 0;
         if (currentBalance < adjustment.quantity) {
@@ -1284,35 +1451,37 @@ export class StockTransactionsService {
     const productNames = new Map<string, string>();
 
     // Batch fetch all products
-    const productIds = [...new Set(transfers.map(t => t.productId))];
+    const productIds = [...new Set(transfers.map((t) => t.productId))];
     const products = await prisma.product.findMany({
       where: { id: { in: productIds } },
       select: { id: true, name: true },
     });
 
-    products.forEach(p => productNames.set(p.id, p.name));
+    products.forEach((p) => productNames.set(p.id, p.name));
 
     // Batch fetch all locations
-    const locationIds = [...new Set([
-      ...transfers.map(t => t.fromLocationId),
-      ...transfers.map(t => t.toLocationId),
-    ])];
+    const locationIds = [
+      ...new Set([
+        ...transfers.map((t) => t.fromLocationId),
+        ...transfers.map((t) => t.toLocationId),
+      ]),
+    ];
     const locations = await prisma.location.findMany({
       where: { id: { in: locationIds } },
       select: { id: true },
     });
 
-    const validLocationIds = new Set(locations.map(l => l.id));
+    const validLocationIds = new Set(locations.map((l) => l.id));
 
     // Batch fetch current balances
-    const balanceQueries = transfers.map(t => ({
+    const balanceQueries = transfers.map((t) => ({
       productId: t.productId,
       locationId: t.fromLocationId,
     }));
 
     const balances = await prisma.stockBalance.findMany({
       where: {
-        OR: balanceQueries.map(q => ({
+        OR: balanceQueries.map((q) => ({
           productId: q.productId,
           locationId: q.locationId,
         })),
@@ -1325,7 +1494,7 @@ export class StockTransactionsService {
     });
 
     const balanceMap = new Map<string, number>();
-    balances.forEach(b => {
+    balances.forEach((b) => {
       balanceMap.set(`${b.productId}-${b.locationId}`, b.quantity);
     });
 
@@ -1335,30 +1504,33 @@ export class StockTransactionsService {
 
       // Validate product exists
       if (!productNames.has(transfer.productId)) {
-        errors.push({ index: i, error: 'Product not found' });
+        errors.push({ index: i, error: "Product not found" });
         continue;
       }
 
       // Validate locations exist
       if (!validLocationIds.has(transfer.fromLocationId)) {
-        errors.push({ index: i, error: 'From location not found' });
+        errors.push({ index: i, error: "From location not found" });
         continue;
       }
 
       if (!validLocationIds.has(transfer.toLocationId)) {
-        errors.push({ index: i, error: 'To location not found' });
+        errors.push({ index: i, error: "To location not found" });
         continue;
       }
 
       // Validate from and to are different
       if (transfer.fromLocationId === transfer.toLocationId) {
-        errors.push({ index: i, error: 'From and to locations cannot be the same' });
+        errors.push({
+          index: i,
+          error: "From and to locations cannot be the same",
+        });
         continue;
       }
 
       // Validate quantity
       if (transfer.quantity <= 0) {
-        errors.push({ index: i, error: 'Quantity must be greater than 0' });
+        errors.push({ index: i, error: "Quantity must be greater than 0" });
         continue;
       }
 
@@ -1396,14 +1568,16 @@ export class StockTransactionsService {
     });
 
     if (!product) {
-      throw new NotFoundException('Product not found');
+      throw new NotFoundException("Product not found");
     }
 
     // Determine fromLocationId and toLocationId based on type
-    const fromLocationId = adjustment.type === 'ISSUE' || adjustment.type === 'ADJUSTMENT'
-      ? adjustment.locationId
-      : undefined;
-    const toLocationId = adjustment.type === 'RECEIPT' ? adjustment.locationId : undefined;
+    const fromLocationId =
+      adjustment.type === "ISSUE" || adjustment.type === "ADJUSTMENT"
+        ? adjustment.locationId
+        : undefined;
+    const toLocationId =
+      adjustment.type === "RECEIPT" ? adjustment.locationId : undefined;
 
     // Generate reference number
     const referenceNo = await this.generateReferenceNumber(adjustment.type);
@@ -1477,11 +1651,11 @@ export class StockTransactionsService {
     });
 
     if (!product) {
-      throw new NotFoundException('Product not found');
+      throw new NotFoundException("Product not found");
     }
 
     // Generate reference number
-    const referenceNo = await this.generateReferenceNumber('TRANSFER');
+    const referenceNo = await this.generateReferenceNumber("TRANSFER");
 
     // Create transaction
     const transaction = await tx.stockTransaction.create({
@@ -1489,7 +1663,7 @@ export class StockTransactionsService {
         productId: transfer.productId,
         fromLocationId: transfer.fromLocationId,
         toLocationId: transfer.toLocationId,
-        type: 'TRANSFER',
+        type: "TRANSFER",
         quantity: transfer.quantity,
         referenceNo,
         remarks: transfer.remarks || `Bulk operation: ${bulkReferenceNo}`,
@@ -1503,7 +1677,7 @@ export class StockTransactionsService {
       transfer.productId,
       transfer.fromLocationId,
       transfer.toLocationId,
-      'TRANSFER',
+      "TRANSFER",
       transfer.quantity,
     );
 

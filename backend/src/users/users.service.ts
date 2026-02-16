@@ -4,17 +4,20 @@ import {
   BadRequestException,
   ConflictException,
   Logger,
-} from '@nestjs/common';
-import { PrismaClient, UserRole, UserStatus } from '@prisma/client';
-import * as bcrypt from 'bcrypt';
-import { CreateUserDto } from './dto/create-user.dto';
-import { UpdateUserDto } from './dto/update-user.dto';
-import { UserFiltersDto } from './dto/user-filters.dto';
-import { ChangeUserStatusDto } from './dto/change-user-status.dto';
-import { ResetPasswordDto } from './dto/reset-password.dto';
-import { ChangeUserRoleDto } from './dto/change-user-role.dto';
-import { createPaginatedResponse, getPaginationParams } from '../common/utils/pagination.helper';
-import { PermissionsService } from './permissions/permissions.service';
+} from "@nestjs/common";
+import { PrismaClient, UserRole, UserStatus } from "@prisma/client";
+import * as bcrypt from "bcrypt";
+import { CreateUserDto } from "./dto/create-user.dto";
+import { UpdateUserDto } from "./dto/update-user.dto";
+import { UserFiltersDto } from "./dto/user-filters.dto";
+import { ChangeUserStatusDto } from "./dto/change-user-status.dto";
+import { ResetPasswordDto } from "./dto/reset-password.dto";
+import { ChangeUserRoleDto } from "./dto/change-user-role.dto";
+import {
+  createPaginatedResponse,
+  getPaginationParams,
+} from "../common/utils/pagination.helper";
+import { PermissionsService } from "./permissions/permissions.service";
 
 @Injectable()
 export class UsersService {
@@ -34,7 +37,15 @@ export class UsersService {
     createdBy: string,
   ) {
     if (!tenantClient) {
-      throw new BadRequestException('Tenant client is required');
+      throw new BadRequestException("Tenant client is required");
+    }
+
+    // Validate role exists (must be a valid UserRole enum value)
+    const selectedRole = createUserDto.role || UserRole.STAFF;
+    if (!Object.values(UserRole).includes(selectedRole)) {
+      throw new BadRequestException(
+        `Invalid role: ${selectedRole}. Must be one of: ${Object.values(UserRole).join(", ")}`,
+      );
     }
 
     // Check if email already exists
@@ -43,17 +54,25 @@ export class UsersService {
     });
 
     if (existingUser) {
-      throw new ConflictException('User with this email already exists');
+      throw new ConflictException("User with this email already exists");
+    }
+
+    // Validate password is provided and meets requirements
+    if (!createUserDto.password || createUserDto.password.length < 8) {
+      throw new BadRequestException(
+        "Password must be at least 8 characters long",
+      );
     }
 
     const { password, ...userData } = createUserDto;
     const passwordHash = await bcrypt.hash(password, 10);
 
+    // Create user with role assignment
     const user = await tenantClient.user.create({
       data: {
         ...userData,
         passwordHash,
-        role: userData.role || UserRole.STAFF,
+        role: selectedRole,
         status: userData.status || UserStatus.ACTIVE,
         createdBy,
         emailVerified: true,
@@ -72,7 +91,13 @@ export class UsersService {
       },
     });
 
-    this.logger.log(`User created: ${user.email} by user ${createdBy}`);
+    // Permissions are automatically inherited from RolePermission table
+    // No need to explicitly assign - they're checked via getUserEffectivePermissions
+    // The role-permission mappings are managed in the Roles & Permissions settings module
+
+    this.logger.log(
+      `User created: ${user.email} with role ${user.role} by user ${createdBy}`,
+    );
     return user;
   }
 
@@ -83,7 +108,7 @@ export class UsersService {
    */
   async findAll(tenantClient: PrismaClient, filters: UserFiltersDto) {
     if (!tenantClient) {
-      throw new BadRequestException('Tenant client is required');
+      throw new BadRequestException("Tenant client is required");
     }
 
     const { page = 1, limit = 10, role, status, search } = filters;
@@ -102,8 +127,8 @@ export class UsersService {
 
     if (search) {
       where.OR = [
-        { name: { contains: search, mode: 'insensitive' } },
-        { email: { contains: search, mode: 'insensitive' } },
+        { name: { contains: search, mode: "insensitive" } },
+        { email: { contains: search, mode: "insensitive" } },
       ];
     }
 
@@ -131,7 +156,7 @@ export class UsersService {
             },
           },
         },
-        orderBy: { createdAt: 'desc' },
+        orderBy: { createdAt: "desc" },
         skip,
         take,
       }),
@@ -148,7 +173,7 @@ export class UsersService {
    */
   async findOne(tenantClient: PrismaClient, id: string) {
     if (!tenantClient) {
-      throw new BadRequestException('Tenant client is required');
+      throw new BadRequestException("Tenant client is required");
     }
 
     const user = await tenantClient.user.findUnique({
@@ -178,7 +203,7 @@ export class UsersService {
     });
 
     if (!user) {
-      throw new NotFoundException('User not found');
+      throw new NotFoundException("User not found");
     }
 
     return user;
@@ -191,7 +216,7 @@ export class UsersService {
    */
   async findByEmail(tenantClient: PrismaClient, email: string) {
     if (!tenantClient) {
-      throw new BadRequestException('Tenant client is required');
+      throw new BadRequestException("Tenant client is required");
     }
 
     return tenantClient.user.findUnique({
@@ -222,7 +247,7 @@ export class UsersService {
     updatedBy: string,
   ) {
     if (!tenantClient) {
-      throw new BadRequestException('Tenant client is required');
+      throw new BadRequestException("Tenant client is required");
     }
 
     // Check if user exists
@@ -231,7 +256,7 @@ export class UsersService {
     });
 
     if (!existingUser) {
-      throw new NotFoundException('User not found');
+      throw new NotFoundException("User not found");
     }
 
     const { password, email, ...userData } = updateUserDto;
@@ -243,12 +268,12 @@ export class UsersService {
       });
 
       if (emailExists) {
-        throw new ConflictException('User with this email already exists');
+        throw new ConflictException("User with this email already exists");
       }
     }
 
     const updateData: any = { ...userData };
-    
+
     if (email) {
       updateData.email = email;
     }
@@ -286,7 +311,7 @@ export class UsersService {
    */
   async remove(tenantClient: PrismaClient, id: string, deletedBy: string) {
     if (!tenantClient) {
-      throw new BadRequestException('Tenant client is required');
+      throw new BadRequestException("Tenant client is required");
     }
 
     // Check if user exists
@@ -295,12 +320,12 @@ export class UsersService {
     });
 
     if (!user) {
-      throw new NotFoundException('User not found');
+      throw new NotFoundException("User not found");
     }
 
     // Prevent self-deletion
     if (id === deletedBy) {
-      throw new BadRequestException('You cannot delete your own account');
+      throw new BadRequestException("You cannot delete your own account");
     }
 
     // Soft delete by setting status to INACTIVE instead of hard delete
@@ -308,11 +333,12 @@ export class UsersService {
       where: { id },
       data: {
         status: UserStatus.INACTIVE,
+        deletedAt: new Date(),
       },
     });
 
     this.logger.log(`User deactivated: ${user.email} by user ${deletedBy}`);
-    return { message: 'User deactivated successfully' };
+    return { message: "User deactivated successfully" };
   }
 
   /**
@@ -329,7 +355,7 @@ export class UsersService {
     changedBy: string,
   ) {
     if (!tenantClient) {
-      throw new BadRequestException('Tenant client is required');
+      throw new BadRequestException("Tenant client is required");
     }
 
     const user = await tenantClient.user.findUnique({
@@ -337,12 +363,12 @@ export class UsersService {
     });
 
     if (!user) {
-      throw new NotFoundException('User not found');
+      throw new NotFoundException("User not found");
     }
 
     // Prevent self-suspension/deactivation
     if (id === changedBy && statusDto.status !== UserStatus.ACTIVE) {
-      throw new BadRequestException('You cannot change your own status');
+      throw new BadRequestException("You cannot change your own status");
     }
 
     const updatedUser = await tenantClient.user.update({
@@ -380,7 +406,7 @@ export class UsersService {
     resetBy: string,
   ) {
     if (!tenantClient) {
-      throw new BadRequestException('Tenant client is required');
+      throw new BadRequestException("Tenant client is required");
     }
 
     const user = await tenantClient.user.findUnique({
@@ -388,7 +414,7 @@ export class UsersService {
     });
 
     if (!user) {
-      throw new NotFoundException('User not found');
+      throw new NotFoundException("User not found");
     }
 
     const passwordHash = await bcrypt.hash(passwordDto.newPassword, 10);
@@ -401,8 +427,10 @@ export class UsersService {
       },
     });
 
-    this.logger.log(`Password reset for user: ${user.email} by user ${resetBy}`);
-    return { message: 'Password reset successfully' };
+    this.logger.log(
+      `Password reset for user: ${user.email} by user ${resetBy}`,
+    );
+    return { message: "Password reset successfully" };
   }
 
   /**
@@ -419,7 +447,7 @@ export class UsersService {
     changedBy: string,
   ) {
     if (!tenantClient) {
-      throw new BadRequestException('Tenant client is required');
+      throw new BadRequestException("Tenant client is required");
     }
 
     const user = await tenantClient.user.findUnique({
@@ -427,12 +455,12 @@ export class UsersService {
     });
 
     if (!user) {
-      throw new NotFoundException('User not found');
+      throw new NotFoundException("User not found");
     }
 
     // Prevent changing own role
     if (id === changedBy) {
-      throw new BadRequestException('You cannot change your own role');
+      throw new BadRequestException("You cannot change your own role");
     }
 
     const updatedUser = await tenantClient.user.update({
@@ -462,7 +490,7 @@ export class UsersService {
    */
   async getUserPermissions(tenantClient: PrismaClient, id: string) {
     if (!tenantClient) {
-      throw new BadRequestException('Tenant client is required');
+      throw new BadRequestException("Tenant client is required");
     }
 
     const user = await tenantClient.user.findUnique({
@@ -470,13 +498,14 @@ export class UsersService {
     });
 
     if (!user) {
-      throw new NotFoundException('User not found');
+      throw new NotFoundException("User not found");
     }
 
-    const permissions = await this.permissionsService.getUserEffectivePermissions(
-      tenantClient,
-      id,
-    );
+    const permissions =
+      await this.permissionsService.getUserEffectivePermissions(
+        tenantClient,
+        id,
+      );
 
     return {
       userId: id,
@@ -496,6 +525,10 @@ export class UsersService {
     userId: string,
     permissionName: string,
   ): Promise<boolean> {
-    return this.permissionsService.hasPermission(tenantClient, userId, permissionName);
+    return this.permissionsService.hasPermission(
+      tenantClient,
+      userId,
+      permissionName,
+    );
   }
 }

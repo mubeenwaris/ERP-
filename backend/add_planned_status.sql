@@ -1,0 +1,2 @@
+ALTER TYPE "ProductionOrderStatus" ADD VALUE IF NOT EXISTS 'PLANNED';
+

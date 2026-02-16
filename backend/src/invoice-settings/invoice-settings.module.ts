@@ -1,6 +1,6 @@
-import { Module } from '@nestjs/common';
-import { InvoiceSettingsService } from './invoice-settings.service';
-import { InvoiceSettingsController } from './invoice-settings.controller';
+import { Module } from "@nestjs/common";
+import { InvoiceSettingsService } from "./invoice-settings.service";
+import { InvoiceSettingsController } from "./invoice-settings.controller";
 
 @Module({
   controllers: [InvoiceSettingsController],
@@ -8,4 +8,3 @@ import { InvoiceSettingsController } from './invoice-settings.controller';
   exports: [InvoiceSettingsService],
 })
 export class InvoiceSettingsModule {}
-

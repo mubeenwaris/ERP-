@@ -1,21 +1,17 @@
 'use client'
 
-import { useState } from 'react'
-import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query'
-import { useRouter } from 'next/navigation'
-import { toast } from 'react-hot-toast'
-import { Button } from '@/components/ui/button'
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card'
-import { Input } from '@/components/ui/input'
+import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@/components/ui/table'
 import { Badge } from '@/components/ui/badge'
-import { 
-  Table, 
-  TableBody, 
-  TableCell, 
-  TableHead, 
-  TableHeader, 
-  TableRow 
-} from '@/components/ui/table'
+import { Button } from '@/components/ui/button'
+import { Input } from '@/components/ui/input'
+import { ShoppingCart, Search, Filter, Eye, MoreHorizontal, Plus, Loader2 } from 'lucide-react'
+import { ProtectedRoute } from '@/components/auth/ProtectedRoute'
+import Link from 'next/link'
+import { usePurchases, PurchaseOrder } from '@/hooks/usePurchases'
+import { useState } from 'react'
+import { useRouter } from 'next/navigation'
+import { format } from 'date-fns'
 import {
   Select,
   SelectContent,
@@ -23,612 +19,279 @@ import {
   SelectTrigger,
   SelectValue,
 } from '@/components/ui/select'
-import {
-  Dialog,
-  DialogContent,
-  DialogDescription,
-  DialogHeader,
-  DialogTitle,
-  DialogTrigger,
-} from '@/components/ui/dialog'
-import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigger, DropdownMenuSeparator } from '@/components/ui/dropdown-menu'
-import { 
-  Plus, 
-  Search, 
-  Filter, 
-  Eye, 
-  Edit, 
-  Trash2, 
-  Package,
-  Calendar,
-  DollarSign,
-  User,
-  MoreVertical,
-  CreditCard,
-  Printer
-} from 'lucide-react'
-import PaymentModal from './components/payment-modal'
-import ReceiveOrderModal from './components/receive-order-modal'
-import { apiClient } from '@/lib/api-client'
-import { format } from 'date-fns'
-
-interface PurchaseOrder {
-  id: string
-  orderNumber: string
-  supplier: {
-    id: string
-    name: string
-    contactPerson?: string
-    email?: string
-    phone?: string
-  }
-  orderDate: string
-  expectedDate?: string
-  status: 'PENDING' | 'RECEIVED' | 'PARTIAL' | 'CANCELLED'
-  paymentStatus: 'PENDING' | 'PARTIAL' | 'PAID'
-  totalAmount: number
-  amountPaid: number
-  remarks?: string
-  items: Array<{
-    id: string
-    product: {
-      id: string
-      name: string
-      sku: string
-      uom: {
-        symbol: string
-      }
-    }
-    quantity: number
-    costPrice: number
-    retailPrice?: number
-    totalPrice: number
-    expiryDate?: string | null
-  }>
-  creator: {
-    id: string
-    name: string
-    email: string
-  }
-  createdAt: string
-  updatedAt: string
-}
-
-interface PurchaseResponse {
-  data: PurchaseOrder[]
-  total: number
-  page: number
-  limit: number
-  totalPages: number
-}
-
-const statusColors = {
-  PENDING: 'bg-yellow-100 text-yellow-800',
-  RECEIVED: 'bg-green-100 text-green-800',
-  PARTIAL: 'bg-blue-100 text-blue-800',
-  CANCELLED: 'bg-red-100 text-red-800',
-}
-
-const paymentStatusColors = {
-  PENDING: 'bg-gray-100 text-gray-800',
-  PARTIAL: 'bg-orange-100 text-orange-800',
-  PAID: 'bg-green-100 text-green-800',
-}
 
 export default function PurchasesPage() {
   const router = useRouter()
-  const queryClient = useQueryClient()
-  const [searchTerm, setSearchTerm] = useState('')
-  const [statusFilter, setStatusFilter] = useState('')
-  const [paymentStatusFilter, setPaymentStatusFilter] = useState('')
-  const [selectedPurchase, setSelectedPurchase] = useState<PurchaseOrder | null>(null)
-  const [showDetails, setShowDetails] = useState(false)
-  const [showPaymentModal, setShowPaymentModal] = useState(false)
-  const [selectedPurchaseForPayment, setSelectedPurchaseForPayment] = useState<PurchaseOrder | null>(null)
-  const [confirmAction, setConfirmAction] = useState<{ type: 'delete'; orderId: string } | null>(null)
-  const [showReceiveModal, setShowReceiveModal] = useState(false)
-  const [selectedPurchaseForReceive, setSelectedPurchaseForReceive] = useState<PurchaseOrder | null>(null)
- 
+  const [search, setSearch] = useState('')
+  const [statusFilter, setStatusFilter] = useState<string>('all')
+  const [paymentStatusFilter, setPaymentStatusFilter] = useState<string>('all')
+  const [page, setPage] = useState(1)
+  const limit = 10
 
-  // Fetch purchases
-  const { data: purchases, isLoading, error } = useQuery({
-    queryKey: ['purchases', { search: searchTerm, status: statusFilter, paymentStatus: paymentStatusFilter }],
-    queryFn: async (): Promise<PurchaseResponse> => {
-      const params = new URLSearchParams()
-      if (searchTerm) params.append('search', searchTerm)
-      if (statusFilter && statusFilter !== 'all') params.append('status', statusFilter)
-      if (paymentStatusFilter && paymentStatusFilter !== 'all') params.append('paymentStatus', paymentStatusFilter)
-      params.append('page', '1')
-      params.append('limit', '50')
-
-      const response = await apiClient.get(`/purchases?${params.toString()}`)
-      return response.data
-    },
-    retry: 1,
-    staleTime: 5 * 60 * 1000, // 5 minutes
+  const { data, isLoading, error } = usePurchases({
+    search: search || undefined,
+    status: statusFilter !== 'all' ? statusFilter as any : undefined,
+    paymentStatus: paymentStatusFilter !== 'all' ? paymentStatusFilter as any : undefined,
+    page,
+    limit,
   })
 
-  // Delete mutation
-  const deleteMutation = useMutation({
-    mutationFn: async (id: string) => {
-      const response = await apiClient.delete(`/purchases/${id}`)
-      return response.data
-    },
-    onSuccess: () => {
-      queryClient.invalidateQueries({ queryKey: ['purchases'] })
-      toast.success('Purchase order deleted successfully')
-    },
-    onError: (error: any) => {
-      toast.error(error.response?.data?.message || 'Failed to delete purchase order')
-    },
-  })
+  // Ensure purchaseOrders is always an array, even if API returns unexpected structure
+  const purchaseOrders = Array.isArray(data?.data) ? data.data : (Array.isArray(data) ? data : [])
+  const total = data?.meta?.total || (Array.isArray(data?.data) ? data.data.length : 0)
+  const totalPages = Math.ceil(total / limit)
 
-  const handleOpenReceive = (purchase: PurchaseOrder) => {
-    setSelectedPurchaseForReceive(purchase)
-    setShowReceiveModal(true)
+  const getStatusStyle = (status: string) => {
+    switch (status) {
+      case 'PENDING': return 'bg-yellow-100 text-yellow-700 border-yellow-200'
+      case 'RECEIVED': return 'bg-green-100 text-green-700 border-green-200'
+      case 'PARTIAL': return 'bg-blue-100 text-blue-700 border-blue-200'
+      case 'CANCELLED': return 'bg-red-100 text-red-700 border-red-200'
+      default: return 'bg-gray-100 text-gray-700'
+    }
   }
 
-  const handleDelete = (id: string) => {
-    setConfirmAction({ type: 'delete', orderId: id })
-  }
-
-  const handleViewDetails = (purchase: PurchaseOrder) => {
-    setSelectedPurchase(purchase)
-    setShowDetails(true)
-  }
-
-  const handleUpdatePayment = (purchase: PurchaseOrder) => {
-    setSelectedPurchaseForPayment(purchase)
-    setShowPaymentModal(true)
-  }
-
-  const handleClosePaymentModal = () => {
-    setShowPaymentModal(false)
-    setSelectedPurchaseForPayment(null)
-  }
-
-  const handlePrint = (purchase: PurchaseOrder) => {
-    // Navigate to invoice page with print parameter
-    router.push(`/dashboard/purchases/invoice/${purchase.id}?print=true`)
-  }
-
-  if (isLoading) {
-    return (
-      <div className="flex items-center justify-center min-h-96">
-        <div className="animate-spin rounded-full h-32 w-32 border-b-2 border-primary"></div>
-      </div>
-    )
+  const getPaymentStatusStyle = (status: string) => {
+    switch (status) {
+      case 'PENDING': return 'bg-gray-100 text-gray-700 border-gray-200'
+      case 'PARTIAL': return 'bg-yellow-100 text-yellow-700 border-yellow-200'
+      case 'PAID': return 'bg-green-100 text-green-700 border-green-200'
+      default: return 'bg-gray-100 text-gray-700'
+    }
   }
 
   if (error) {
     return (
-      <div className="text-center py-12">
-        <p className="text-red-500">Error loading purchases: {error.message}</p>
-      </div>
+      <ProtectedRoute>
+        <div className="factory-section">
+          <div className="factory-page-container">
+            <div className="flex items-center justify-center h-64">
+              <div className="text-center">
+                <p className="text-red-500 mb-4">Error loading purchase orders</p>
+                <Button onClick={() => window.location.reload()}>Retry</Button>
+              </div>
+            </div>
+          </div>
+        </div>
+      </ProtectedRoute>
     )
   }
 
-  const confirmActionTitle = 'Delete Purchase Order'
-
-  const confirmActionDescription =
-    'This will permanently remove the purchase order. This action cannot be undone.'
-
   return (
-    <div className="space-y-6">
-      {/* Header */}
-      <div className="flex justify-between items-center">
-        <div>
-          <h1 className="text-3xl font-bold text-white">Purchase Orders</h1>
-          <p className="text-gray-400">Manage your purchase orders and supplier relationships</p>
-        </div>
-        <div className="flex gap-2">
-          <Button
-            onClick={() => router.push('/dashboard/purchases/add')}
-            title="Create a new purchase order"
-          >
-            <Plus className="h-4 w-4 mr-2" />
-            New Purchase Order
-          </Button>
-        </div>
-      </div>
-
-      {/* Summary Cards */}
-      <div className="grid grid-cols-1 gap-5 sm:grid-cols-4">
-        <Card className="bg-gradient-to-r from-blue-600 to-blue-700 border-0">
-          <CardContent className="p-6">
-            <div className="flex items-center">
-              <Package className="h-8 w-8 text-white" />
-              <div className="ml-4">
-                <p className="text-sm font-medium text-blue-100">Total Orders</p>
-                <p className="text-2xl font-semibold text-white">
-                  {purchases?.total || 0}
+    <ProtectedRoute>
+      <div className="factory-section">
+        <div className="factory-page-container">
+          <div className="space-y-6">
+            {/* Header */}
+            <div className="flex flex-col sm:flex-row justify-between items-start sm:items-center gap-4">
+              <div>
+                <h1 className="text-3xl font-bold text-gray-900 flex items-center gap-3">
+                  <ShoppingCart className="h-8 w-8 text-green-600" />
+                  Purchase Orders
+                </h1>
+                <p className="text-gray-600 mt-1">
+                  Manage and track all purchase orders
                 </p>
               </div>
+              <Link href="/dashboard/purchases/add">
+                <Button className="bg-green-600 hover:bg-green-700 text-white shadow-sm">
+                  <Plus className="h-4 w-4 mr-2" />
+                  Create PO
+                </Button>
+              </Link>
             </div>
-          </CardContent>
-        </Card>
 
-        <Card className="bg-gradient-to-r from-yellow-600 to-yellow-700 border-0">
-          <CardContent className="p-6">
-            <div className="flex items-center">
-              <Calendar className="h-8 w-8 text-white" />
-              <div className="ml-4">
-                <p className="text-sm font-medium text-yellow-100">Pending Orders</p>
-                <p className="text-2xl font-semibold text-white">
-                  {Array.isArray(purchases?.data) ? purchases.data.filter(p => p.status === 'PENDING').length : 0}
-                </p>
-              </div>
+            {/* Stats Cards */}
+            <div className="grid grid-cols-1 md:grid-cols-4 gap-4">
+              <Card className="bg-white border md:col-span-1 border-gray-200 shadow-sm">
+                <CardContent className="pt-6">
+                  <p className="text-sm font-medium text-gray-500">Total Orders</p>
+                  <h3 className="text-2xl font-bold text-gray-900 mt-2">
+                    {isLoading ? <Loader2 className="h-6 w-6 animate-spin" /> : total}
+                  </h3>
+                </CardContent>
+              </Card>
+              <Card className="bg-white border md:col-span-1 border-gray-200 shadow-sm">
+                <CardContent className="pt-6">
+                  <p className="text-sm font-medium text-gray-500">Pending Delivery</p>
+                  <h3 className="text-2xl font-bold text-blue-600 mt-2">
+                    {isLoading ? <Loader2 className="h-6 w-6 animate-spin" /> : purchaseOrders.filter((o: any) => o.status === 'PENDING' || o.status === 'PARTIAL').length}
+                  </h3>
+                </CardContent>
+              </Card>
+              <Card className="bg-white border md:col-span-1 border-gray-200 shadow-sm">
+                <CardContent className="pt-6">
+                  <p className="text-sm font-medium text-gray-500">Completed</p>
+                  <h3 className="text-2xl font-bold text-green-600 mt-2">
+                    {isLoading ? <Loader2 className="h-6 w-6 animate-spin" /> : purchaseOrders.filter((o: any) => o.status === 'RECEIVED').length}
+                  </h3>
+                </CardContent>
+              </Card>
+              <Card className="bg-white border md:col-span-1 border-gray-200 shadow-sm">
+                <CardContent className="pt-6">
+                  <p className="text-sm font-medium text-gray-500">Total Value</p>
+                  <h3 className="text-2xl font-bold text-gray-900 mt-2">
+                    {isLoading ? <Loader2 className="h-6 w-6 animate-spin" /> : `Rs. ${purchaseOrders.reduce((acc: number, curr: any) => acc + Number(curr.totalAmount), 0).toLocaleString('en-US', { minimumFractionDigits: 2 })}`}
+                  </h3>
+                </CardContent>
+              </Card>
             </div>
-          </CardContent>
-        </Card>
 
-        <Card className="bg-gradient-to-r from-green-600 to-green-700 border-0">
-          <CardContent className="p-6">
-            <div className="flex items-center">
-              <Package className="h-8 w-8 text-white" />
-              <div className="ml-4">
-                <p className="text-sm font-medium text-green-100">Received Orders</p>
-                <p className="text-2xl font-semibold text-white">
-                  {Array.isArray(purchases?.data) ? purchases.data.filter(p => p.status === 'RECEIVED').length : 0}
-                </p>
-              </div>
-            </div>
-          </CardContent>
-        </Card>
-
-        <Card className="bg-gradient-to-r from-purple-600 to-purple-700 border-0">
-          <CardContent className="p-6">
-            <div className="flex items-center">
-              <DollarSign className="h-8 w-8 text-white" />
-              <div className="ml-4">
-                <p className="text-sm font-medium text-purple-100">Total Value</p>
-                <p className="text-2xl font-semibold text-white">
-                  Rs. {Array.isArray(purchases?.data) ? purchases.data.reduce((sum, p) => sum + Number(p.totalAmount || 0), 0).toFixed(2) : '0.00'}
-                </p>
-              </div>
-            </div>
-          </CardContent>
-        </Card>
-      </div>
-
-      {/* Filters */}
-      <Card>
-        <CardContent className="p-6">
-          <div className="flex flex-col sm:flex-row gap-4">
-            <div className="flex-1">
-              <div className="relative">
+            {/* Filters & Search */}
+            <div className="flex flex-wrap gap-4">
+              <div className="relative flex-1 min-w-[200px] max-w-sm">
                 <Search className="absolute left-3 top-1/2 transform -translate-y-1/2 text-gray-400 h-4 w-4" />
                 <Input
-                  placeholder="Search by order number, supplier, or reference..."
-                  value={searchTerm}
-                  onChange={(e) => setSearchTerm(e.target.value)}
-                  className="pl-10 bg-gray-700 border-gray-600 text-white"
+                  placeholder="Search by Order # or Supplier..."
+                  value={search}
+                  onChange={(e) => {
+                    setSearch(e.target.value)
+                    setPage(1)
+                  }}
+                  className="pl-9 bg-white border-gray-300 focus:ring-green-500 focus:border-green-500"
                 />
               </div>
-            </div>
-            <Select value={statusFilter} onValueChange={setStatusFilter}>
-              <SelectTrigger className="w-full sm:w-48 bg-gray-700 border-gray-600 text-white">
-                <SelectValue placeholder="Filter by status" />
-              </SelectTrigger>
-              <SelectContent>
-                <SelectItem value="all">All Status</SelectItem>
-                <SelectItem value="PENDING">Pending</SelectItem>
-                <SelectItem value="RECEIVED">Received</SelectItem>
-                <SelectItem value="PARTIAL">Partial</SelectItem>
-                <SelectItem value="CANCELLED">Cancelled</SelectItem>
-              </SelectContent>
-            </Select>
-            <Select value={paymentStatusFilter} onValueChange={setPaymentStatusFilter}>
-              <SelectTrigger className="w-full sm:w-48 bg-gray-700 border-gray-600 text-white">
-                <SelectValue placeholder="Filter by payment" />
-              </SelectTrigger>
-              <SelectContent>
-                <SelectItem value="all">All Payment Status</SelectItem>
-                <SelectItem value="PENDING">Pending</SelectItem>
-                <SelectItem value="PARTIAL">Partial</SelectItem>
-                <SelectItem value="PAID">Paid</SelectItem>
-              </SelectContent>
-            </Select>
-          </div>
-        </CardContent>
-      </Card>
-
-      {/* Purchase Orders Table */}
-      <Card>
-        <CardHeader>
-          <CardTitle className="text-white">Purchase Orders</CardTitle>
-          <CardDescription className="text-gray-400">
-            Manage and track your purchase orders
-          </CardDescription>
-        </CardHeader>
-        <CardContent>
-          <div className="overflow-x-auto">
-            <Table>
-              <TableHeader>
-                <TableRow className="border-gray-700">
-                  <TableHead className="text-gray-300">Order #</TableHead>
-                  <TableHead className="text-gray-300">Supplier</TableHead>
-                  <TableHead className="text-gray-300">Date</TableHead>
-                  <TableHead className="text-gray-300">Status</TableHead>
-                  <TableHead className="text-gray-300">Payment</TableHead>
-                  <TableHead className="text-gray-300">Total</TableHead>
-                  <TableHead className="text-gray-300">Actions</TableHead>
-                </TableRow>
-              </TableHeader>
-              <TableBody>
-                {Array.isArray(purchases?.data) ? purchases.data.map((purchase) => {
-                  const canDelete =
-                    purchase.status === 'PENDING' &&
-                    Number(purchase.amountPaid ?? 0) === 0;
-
-                  return (
-                  <TableRow key={purchase.id} className="border-gray-700 hover:bg-gray-700/50">
-                    <TableCell className="text-white font-medium">
-                      {purchase.orderNumber}
-                    </TableCell>
-                    <TableCell className="text-gray-300">
-                      <div>
-                        <div className="font-medium">{purchase.supplier.name}</div>
-                        {purchase.supplier.contactPerson && (
-                          <div className="text-sm text-gray-400">{purchase.supplier.contactPerson}</div>
-                        )}
-                      </div>
-                    </TableCell>
-                    <TableCell className="text-gray-300">
-                      <div>
-                        <div>{format(new Date(purchase.orderDate), 'MMM dd, yyyy')}</div>
-                        {purchase.expectedDate && (
-                          <div className="text-sm text-gray-400">
-                            Expected: {format(new Date(purchase.expectedDate), 'MMM dd')}
-                          </div>
-                        )}
-                      </div>
-                    </TableCell>
-                    <TableCell>
-                      <Badge className={statusColors[purchase.status]}>
-                        {purchase.status}
-                      </Badge>
-                    </TableCell>
-                    <TableCell>
-                      <Badge className={paymentStatusColors[purchase.paymentStatus]}>
-                        {purchase.paymentStatus}
-                      </Badge>
-                    </TableCell>
-                    <TableCell className="text-white font-medium">
-                      Rs. {Number(purchase.totalAmount).toFixed(2)}
-                    </TableCell>
-                    <TableCell>
-                      <DropdownMenu>
-                        <DropdownMenuTrigger asChild>
-                          <Button variant="ghost" className="h-8 w-8 p-0">
-                            <span className="sr-only">Open menu</span>
-                            <MoreVertical className="h-4 w-4" />
-                          </Button>
-                        </DropdownMenuTrigger>
-                        <DropdownMenuContent align="end" className="w-48">
-                          <DropdownMenuItem onClick={() => handleViewDetails(purchase)}>
-                            <Eye className="mr-2 h-4 w-4" /> View Details
-                          </DropdownMenuItem>
-                          <DropdownMenuItem onClick={() => handlePrint(purchase)}>
-                            <Printer className="mr-2 h-4 w-4" /> Print Order
-                          </DropdownMenuItem>
-                          {purchase.status !== 'RECEIVED' && (
-                            <DropdownMenuItem
-                              onClick={() => router.push(`/dashboard/purchases/${purchase.id}/edit`)}
-                              className="text-blue-600"
-                            >
-                              <Edit className="mr-2 h-4 w-4" /> Edit Order
-                            </DropdownMenuItem>
-                          )}
-                          {(purchase.status === 'PENDING' || purchase.status === 'PARTIAL') && (
-                            <DropdownMenuItem 
-                              onClick={() => handleOpenReceive(purchase)}
-                              className="text-green-600"
-                            >
-                              <Package className="mr-2 h-4 w-4" /> Receive Order
-                            </DropdownMenuItem>
-                          )}
-                          <DropdownMenuItem onClick={() => handleUpdatePayment(purchase)} className="text-indigo-600">
-                            <CreditCard className="mr-2 h-4 w-4" /> Update Payment
-                          </DropdownMenuItem>
-                          {canDelete && (
-                            <>
-                              <DropdownMenuSeparator />
-                              <DropdownMenuItem 
-                                onClick={() => handleDelete(purchase.id)}
-                                disabled={deleteMutation.isPending}
-                                className="text-red-600"
-                              >
-                                <Trash2 className="mr-2 h-4 w-4" /> Delete Order
-                              </DropdownMenuItem>
-                            </>
-                          )}
-                        </DropdownMenuContent>
-                      </DropdownMenu>
-                    </TableCell>
-                  </TableRow>
-                  )}) : (
-                  <TableRow>
-                    <TableCell colSpan={7} className="text-center text-gray-400 py-8">
-                      {isLoading ? 'Loading purchases...' : 'No purchases found'}
-                    </TableCell>
-                  </TableRow>
-                )}
-              </TableBody>
-            </Table>
-          </div>
-        </CardContent>
-      </Card>
-
-      {/* Purchase Details Modal */}
-      <Dialog open={showDetails} onOpenChange={setShowDetails}>
-        <DialogContent className="max-w-4xl bg-gray-800 border-gray-700">
-          <DialogHeader>
-            <DialogTitle className="text-white">Purchase Order Details</DialogTitle>
-            <DialogDescription className="text-gray-400">
-              Order #{selectedPurchase?.orderNumber}
-            </DialogDescription>
-          </DialogHeader>
-          {selectedPurchase && (
-            <div className="space-y-6">
-              {/* Order Info */}
-              <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
-                <div>
-                  <h3 className="text-lg font-semibold text-white mb-2">Order Information</h3>
-                  <div className="space-y-2 text-sm">
-                    <div className="flex justify-between">
-                      <span className="text-gray-400">Order Number:</span>
-                      <span className="text-white">{selectedPurchase.orderNumber}</span>
-                    </div>
-                    <div className="flex justify-between">
-                      <span className="text-gray-400">Order Date:</span>
-                      <span className="text-white">{format(new Date(selectedPurchase.orderDate), 'MMM dd, yyyy')}</span>
-                    </div>
-                    {selectedPurchase.expectedDate && (
-                      <div className="flex justify-between">
-                        <span className="text-gray-400">Expected Date:</span>
-                        <span className="text-white">{format(new Date(selectedPurchase.expectedDate), 'MMM dd, yyyy')}</span>
-                      </div>
-                    )}
-                    <div className="flex justify-between">
-                      <span className="text-gray-400">Status:</span>
-                      <Badge className={statusColors[selectedPurchase.status]}>
-                        {selectedPurchase.status}
-                      </Badge>
-                    </div>
-                    <div className="flex justify-between">
-                      <span className="text-gray-400">Payment Status:</span>
-                      <Badge className={paymentStatusColors[selectedPurchase.paymentStatus]}>
-                        {selectedPurchase.paymentStatus}
-                      </Badge>
-                    </div>
-                  </div>
-                </div>
-                <div>
-                  <h3 className="text-lg font-semibold text-white mb-2">Supplier Information</h3>
-                  <div className="space-y-2 text-sm">
-                    <div className="flex justify-between">
-                      <span className="text-gray-400">Name:</span>
-                      <span className="text-white">{selectedPurchase.supplier.name}</span>
-                    </div>
-                    {selectedPurchase.supplier.contactPerson && (
-                      <div className="flex justify-between">
-                        <span className="text-gray-400">Contact:</span>
-                        <span className="text-white">{selectedPurchase.supplier.contactPerson}</span>
-                      </div>
-                    )}
-                    {selectedPurchase.supplier.email && (
-                      <div className="flex justify-between">
-                        <span className="text-gray-400">Email:</span>
-                        <span className="text-white">{selectedPurchase.supplier.email}</span>
-                      </div>
-                    )}
-                    {selectedPurchase.supplier.phone && (
-                      <div className="flex justify-between">
-                        <span className="text-gray-400">Phone:</span>
-                        <span className="text-white">{selectedPurchase.supplier.phone}</span>
-                      </div>
-                    )}
-                  </div>
-                </div>
+              <div className="flex gap-2">
+                <Select value={statusFilter} onValueChange={(value) => { setStatusFilter(value); setPage(1) }}>
+                  <SelectTrigger className="w-[150px] bg-white border-gray-300">
+                    <SelectValue placeholder="Status" />
+                  </SelectTrigger>
+                  <SelectContent>
+                    <SelectItem value="all">All Status</SelectItem>
+                    <SelectItem value="PENDING">Pending</SelectItem>
+                    <SelectItem value="PARTIAL">Partial</SelectItem>
+                    <SelectItem value="RECEIVED">Received</SelectItem>
+                    <SelectItem value="CANCELLED">Cancelled</SelectItem>
+                  </SelectContent>
+                </Select>
+                <Select value={paymentStatusFilter} onValueChange={(value) => { setPaymentStatusFilter(value); setPage(1) }}>
+                  <SelectTrigger className="w-[150px] bg-white border-gray-300">
+                    <SelectValue placeholder="Payment" />
+                  </SelectTrigger>
+                  <SelectContent>
+                    <SelectItem value="all">All Payment</SelectItem>
+                    <SelectItem value="PENDING">Pending</SelectItem>
+                    <SelectItem value="PARTIAL">Partial</SelectItem>
+                    <SelectItem value="PAID">Paid</SelectItem>
+                  </SelectContent>
+                </Select>
               </div>
+            </div>
 
-              {/* Items */}
-              <div>
-                <h3 className="text-lg font-semibold text-white mb-4">Order Items</h3>
-                <div className="overflow-x-auto">
-                  <Table>
-                    <TableHeader>
-                      <TableRow className="border-gray-700">
-                        <TableHead className="text-gray-300">Product</TableHead>
-                        <TableHead className="text-gray-300">SKU</TableHead>
-                        <TableHead className="text-gray-300">Quantity</TableHead>
-                        <TableHead className="text-gray-300">Cost Price</TableHead>
-                        <TableHead className="text-gray-300">Total</TableHead>
+            {/* Table */}
+            <Card className="bg-white border border-gray-200 shadow-sm overflow-hidden">
+              <CardHeader className="border-b border-gray-100 bg-gray-50/50 py-4">
+                <CardTitle className="text-base font-semibold text-gray-900">
+                  All Orders
+                </CardTitle>
+              </CardHeader>
+              <div className="rounded-none">
+                <Table>
+                  <TableHeader>
+                    <TableRow className="bg-gray-50 border-gray-200">
+                      <TableHead className="font-semibold text-gray-700">Order #</TableHead>
+                      <TableHead className="font-semibold text-gray-700">Date</TableHead>
+                      <TableHead className="font-semibold text-gray-700">Supplier</TableHead>
+                      <TableHead className="font-semibold text-gray-700">Amount</TableHead>
+                      <TableHead className="font-semibold text-gray-700">Status</TableHead>
+                      <TableHead className="font-semibold text-gray-700">Payment</TableHead>
+                      <TableHead className="text-right font-semibold text-gray-700">Action</TableHead>
+                    </TableRow>
+                  </TableHeader>
+                  <TableBody>
+                    {isLoading ? (
+                      <TableRow>
+                        <TableCell colSpan={7} className="h-32 text-center">
+                          <Loader2 className="h-6 w-6 animate-spin mx-auto text-gray-400" />
+                        </TableCell>
                       </TableRow>
-                    </TableHeader>
-                    <TableBody>
-                      {selectedPurchase.items.map((item) => (
-                        <TableRow key={item.id} className="border-gray-700">
-                          <TableCell className="text-white">{item.product.name}</TableCell>
-                          <TableCell className="text-gray-300">{item.product.sku}</TableCell>
-                          <TableCell className="text-gray-300">
-                            {item.quantity} {item.product.uom.symbol}
+                    ) : purchaseOrders.length === 0 ? (
+                      <TableRow>
+                        <TableCell colSpan={7} className="h-32 text-center text-gray-500">
+                          No purchase orders found.
+                        </TableCell>
+                      </TableRow>
+                    ) : (
+                      purchaseOrders.map((order: PurchaseOrder) => (
+                        <TableRow
+                          key={order.id}
+                          className="hover:bg-gray-50 border-gray-100 cursor-pointer"
+                          onClick={() => router.push(`/dashboard/purchases/${order.id}`)}
+                        >
+                          <TableCell className="font-medium text-gray-900">{order.orderNumber}</TableCell>
+                          <TableCell className="text-gray-600">
+                            {format(new Date(order.orderDate), 'MMM dd, yyyy')}
                           </TableCell>
-                          <TableCell className="text-gray-300">Rs. {Number(item.costPrice || 0).toFixed(2)}</TableCell>
-                          <TableCell className="text-white font-medium">Rs. {Number(item.totalPrice || 0).toFixed(2)}</TableCell>
+                          <TableCell className="text-gray-900">
+                            <div className="flex flex-col">
+                              <span>{order.supplier.name}</span>
+                              {order.supplier.contactPerson && (
+                                <span className="text-xs text-gray-500">{order.supplier.contactPerson}</span>
+                              )}
+                            </div>
+                          </TableCell>
+                          <TableCell className="font-medium text-gray-900">
+                            Rs. {Number(order.totalAmount).toLocaleString('en-US', { minimumFractionDigits: 2 })}
+                          </TableCell>
+                          <TableCell>
+                            <Badge className={`font-medium ${getStatusStyle(order.status)}`}>
+                              {order.status}
+                            </Badge>
+                          </TableCell>
+                          <TableCell>
+                            <Badge className={`font-medium ${getPaymentStatusStyle(order.paymentStatus)}`}>
+                              {order.paymentStatus}
+                            </Badge>
+                          </TableCell>
+                          <TableCell className="text-right" onClick={(e) => e.stopPropagation()}>
+                            <div className="flex justify-end gap-2">
+                              <Button
+                                variant="ghost"
+                                size="icon"
+                                className="h-8 w-8 text-gray-500 hover:text-green-600"
+                                onClick={() => router.push(`/dashboard/purchases/${order.id}`)}
+                              >
+                                <Eye className="h-4 w-4" />
+                              </Button>
+                            </div>
+                          </TableCell>
                         </TableRow>
-                      ))}
-                    </TableBody>
-                  </Table>
+                      ))
+                    )}
+                  </TableBody>
+                </Table>
+              </div>
+            </Card>
+
+            {/* Pagination */}
+            {totalPages > 1 && (
+              <div className="flex items-center justify-between">
+                <div className="text-sm text-gray-600">
+                  Showing {(page - 1) * limit + 1} to {Math.min(page * limit, total)} of {total} orders
+                </div>
+                <div className="flex gap-2">
+                  <Button
+                    variant="outline"
+                    size="sm"
+                    onClick={() => setPage(p => Math.max(1, p - 1))}
+                    disabled={page === 1}
+                  >
+                    Previous
+                  </Button>
+                  <Button
+                    variant="outline"
+                    size="sm"
+                    onClick={() => setPage(p => Math.min(totalPages, p + 1))}
+                    disabled={page === totalPages}
+                  >
+                    Next
+                  </Button>
                 </div>
               </div>
-
-              {/* Summary */}
-              <div className="border-t border-gray-700 pt-4">
-                <div className="flex justify-between items-center">
-                  <span className="text-lg font-semibold text-white">Total Amount:</span>
-                  <span className="text-2xl font-bold text-white">Rs. {Number(selectedPurchase.totalAmount || 0).toFixed(2)}</span>
-                </div>
-                {selectedPurchase.amountPaid > 0 && (
-                  <div className="flex justify-between items-center mt-2">
-                    <span className="text-gray-400">Amount Paid:</span>
-                    <span className="text-white">Rs. {Number(selectedPurchase.amountPaid || 0).toFixed(2)}</span>
-                  </div>
-                )}
-              </div>
-            </div>
-          )}
-        </DialogContent>
-      </Dialog>
-
-      {/* Payment Modal */}
-      {selectedPurchaseForPayment && (
-        <PaymentModal
-          isOpen={showPaymentModal}
-          onClose={handleClosePaymentModal}
-          purchaseOrder={selectedPurchaseForPayment}
-        />
-      )}
-
-      {/* Confirmation Modal */}
-      <Dialog open={!!confirmAction} onOpenChange={(open) => !open && setConfirmAction(null)}>
-        <DialogContent>
-          <DialogHeader>
-            <DialogTitle>{confirmActionTitle}</DialogTitle>
-            <DialogDescription>{confirmActionDescription}</DialogDescription>
-          </DialogHeader>
-          <div className="flex justify-end gap-2 mt-6">
-            <Button variant="outline" onClick={() => setConfirmAction(null)}>
-              Cancel
-            </Button>
-            <Button
-              variant={'destructive'}
-              disabled={deleteMutation.isPending}
-              onClick={() => {
-                if (!confirmAction) return
-                deleteMutation.mutate(confirmAction.orderId)
-                setConfirmAction(null)
-              }}
-            >
-              Delete Order
-            </Button>
+            )}
           </div>
-        </DialogContent>
-      </Dialog>
-
-      {/* Receive Order Modal */}
-      {selectedPurchaseForReceive && (
-        <ReceiveOrderModal
-          isOpen={showReceiveModal}
-          onClose={() => {
-            setShowReceiveModal(false)
-            setSelectedPurchaseForReceive(null)
-            queryClient.invalidateQueries({ queryKey: ['purchases'] })
-          }}
-          purchaseOrder={selectedPurchaseForReceive}
-        />
-      )}
-    </div>
+        </div>
+      </div>
+    </ProtectedRoute>
   )
 }

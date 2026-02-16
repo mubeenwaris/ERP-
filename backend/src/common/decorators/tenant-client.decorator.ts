@@ -1,10 +1,17 @@
-import { createParamDecorator, ExecutionContext, BadRequestException } from '@nestjs/common';
-import { TenantRequest } from '../middleware/tenant-context.middleware';
-import { PrismaClient } from '@prisma/client';
+import {
+  createParamDecorator,
+  ExecutionContext,
+  BadRequestException,
+  Logger,
+} from "@nestjs/common";
+import { TenantRequest } from "../middleware/tenant-context.middleware";
+import { PrismaClient } from "@prisma/client";
+
+const logger = new Logger("TenantClientDecorator");
 
 /**
  * Decorator to inject tenant Prisma client into controller methods
- * 
+ *
  * Usage:
  * ```typescript
  * @Get()
@@ -12,7 +19,7 @@ import { PrismaClient } from '@prisma/client';
  *   return tenantClient.product.findMany();
  * }
  * ```
- * 
+ *
  * Or with tenant ID:
  * ```typescript
  * @Get()
@@ -25,11 +32,17 @@ import { PrismaClient } from '@prisma/client';
  * ```
  */
 export const TenantClient = createParamDecorator(
-  (data: unknown, ctx: ExecutionContext): PrismaClient => {
+  (data: unknown, ctx: ExecutionContext): PrismaClient | undefined => {
     const request = ctx.switchToHttp().getRequest<TenantRequest>();
-    
-    if (!request.tenantClient) {
-      throw new BadRequestException('Tenant client not available. Ensure TenantContextMiddleware is applied and tenant ID is provided.');
+
+    // Minimal log for debugging, only if explicitly needed
+    if (request?.tenantClient) {
+      return request.tenantClient;
+    }
+
+    // Defensive check: only log and throw if really missing when needed
+    if (!request || !request.tenantClient) {
+      return undefined;
     }
 
     return request.tenantClient;
@@ -38,7 +51,7 @@ export const TenantClient = createParamDecorator(
 
 /**
  * Decorator to inject tenant ID into controller methods
- * 
+ *
  * Usage:
  * ```typescript
  * @Get()
@@ -48,11 +61,11 @@ export const TenantClient = createParamDecorator(
  * ```
  */
 export const TenantId = createParamDecorator(
-  (data: unknown, ctx: ExecutionContext): string => {
+  (data: unknown, ctx: ExecutionContext): string | undefined => {
     const request = ctx.switchToHttp().getRequest<TenantRequest>();
-    
-    if (!request.tenantId) {
-      throw new BadRequestException('Tenant ID not available. Ensure TenantContextMiddleware is applied and tenant ID is provided.');
+
+    if (!request || !request.tenantId) {
+      return undefined;
     }
 
     return request.tenantId;
@@ -61,7 +74,7 @@ export const TenantId = createParamDecorator(
 
 /**
  * Decorator to inject both tenant client and tenant ID
- * 
+ *
  * Usage:
  * ```typescript
  * @Get()
@@ -71,11 +84,14 @@ export const TenantId = createParamDecorator(
  * ```
  */
 export const TenantContext = createParamDecorator(
-  (data: unknown, ctx: ExecutionContext): { client: PrismaClient; tenantId: string } => {
+  (
+    data: unknown,
+    ctx: ExecutionContext,
+  ): { client: PrismaClient; tenantId: string } | undefined => {
     const request = ctx.switchToHttp().getRequest<TenantRequest>();
-    
-    if (!request.tenantClient || !request.tenantId) {
-      throw new BadRequestException('Tenant context not available. Ensure TenantContextMiddleware is applied and tenant ID is provided.');
+
+    if (!request || !request.tenantClient || !request.tenantId) {
+      return undefined;
     }
 
     return {
@@ -84,4 +100,3 @@ export const TenantContext = createParamDecorator(
     };
   },
 );
-

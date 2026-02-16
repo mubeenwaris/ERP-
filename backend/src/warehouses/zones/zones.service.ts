@@ -1,7 +1,13 @@
-import { Injectable, BadRequestException, NotFoundException, ConflictException, Logger } from '@nestjs/common';
-import { PrismaClient, WarehouseZone } from '@prisma/client';
-import { CreateZoneDto } from './dto/create-zone.dto';
-import { UpdateZoneDto } from './dto/update-zone.dto';
+import {
+  Injectable,
+  BadRequestException,
+  NotFoundException,
+  ConflictException,
+  Logger,
+} from "@nestjs/common";
+import { PrismaClient, WarehouseZone } from "@prisma/client";
+import { CreateZoneDto } from "./dto/create-zone.dto";
+import { UpdateZoneDto } from "./dto/update-zone.dto";
 
 @Injectable()
 export class ZonesService {
@@ -9,7 +15,9 @@ export class ZonesService {
 
   private getPrisma(tenantClient?: PrismaClient): PrismaClient {
     if (!tenantClient) {
-      throw new BadRequestException('Tenant context is required for zone operations');
+      throw new BadRequestException(
+        "Tenant context is required for zone operations",
+      );
     }
     return tenantClient;
   }
@@ -45,7 +53,9 @@ export class ZonesService {
     });
 
     if (existingZone) {
-      throw new ConflictException(`Zone with code ${dto.code} already exists in this warehouse`);
+      throw new ConflictException(
+        `Zone with code ${dto.code} already exists in this warehouse`,
+      );
     }
 
     // Calculate available capacity (initially equals total capacity since usedCapacity is 0)
@@ -82,14 +92,19 @@ export class ZonesService {
       },
     });
 
-    this.logger.log(`Zone created: ${zone.id} - ${zone.name} in warehouse ${warehouseId}`);
+    this.logger.log(
+      `Zone created: ${zone.id} - ${zone.name} in warehouse ${warehouseId}`,
+    );
     return zone;
   }
 
   /**
    * Find all zones for a warehouse
    */
-  async findAll(tenantClient: PrismaClient, warehouseId: string): Promise<WarehouseZone[]> {
+  async findAll(
+    tenantClient: PrismaClient,
+    warehouseId: string,
+  ): Promise<WarehouseZone[]> {
     const prisma = this.getPrisma(tenantClient);
 
     // Verify warehouse exists
@@ -103,7 +118,7 @@ export class ZonesService {
 
     return prisma.warehouseZone.findMany({
       where: { warehouseId },
-      orderBy: { name: 'asc' },
+      orderBy: { name: "asc" },
       include: {
         _count: {
           select: {
@@ -117,7 +132,10 @@ export class ZonesService {
   /**
    * Find one zone by ID
    */
-  async findOne(tenantClient: PrismaClient, id: string): Promise<WarehouseZone> {
+  async findOne(
+    tenantClient: PrismaClient,
+    id: string,
+  ): Promise<WarehouseZone> {
     const prisma = this.getPrisma(tenantClient);
 
     const zone = await prisma.warehouseZone.findUnique({
@@ -149,7 +167,11 @@ export class ZonesService {
   /**
    * Update zone
    */
-  async update(tenantClient: PrismaClient, id: string, dto: UpdateZoneDto): Promise<WarehouseZone> {
+  async update(
+    tenantClient: PrismaClient,
+    id: string,
+    dto: UpdateZoneDto,
+  ): Promise<WarehouseZone> {
     const prisma = this.getPrisma(tenantClient);
 
     const zone = await prisma.warehouseZone.findUnique({
@@ -172,7 +194,9 @@ export class ZonesService {
       });
 
       if (codeExists) {
-        throw new ConflictException(`Zone with code ${dto.code} already exists in this warehouse`);
+        throw new ConflictException(
+          `Zone with code ${dto.code} already exists in this warehouse`,
+        );
       }
     }
 
@@ -226,7 +250,9 @@ export class ZonesService {
 
     // Check if zone has stock
     if (zone._count.stockBalances > 0) {
-      throw new BadRequestException('Cannot delete zone with existing stock balances');
+      throw new BadRequestException(
+        "Cannot delete zone with existing stock balances",
+      );
     }
 
     await prisma.warehouseZone.delete({
@@ -258,9 +284,10 @@ export class ZonesService {
       throw new NotFoundException(`Zone with ID ${id} not found`);
     }
 
-    const capacityPercentage = zone.totalCapacity > 0
-      ? (zone.usedCapacity / zone.totalCapacity) * 100
-      : 0;
+    const capacityPercentage =
+      zone.totalCapacity > 0
+        ? (zone.usedCapacity / zone.totalCapacity) * 100
+        : 0;
 
     return {
       ...zone,
@@ -271,7 +298,11 @@ export class ZonesService {
   /**
    * Update zone capacity
    */
-  async updateZoneCapacity(tenantClient: PrismaClient, id: string, usedCapacity: number): Promise<WarehouseZone> {
+  async updateZoneCapacity(
+    tenantClient: PrismaClient,
+    id: string,
+    usedCapacity: number,
+  ): Promise<WarehouseZone> {
     const prisma = this.getPrisma(tenantClient);
 
     const zone = await prisma.warehouseZone.findUnique({
@@ -283,11 +314,13 @@ export class ZonesService {
     }
 
     if (usedCapacity < 0) {
-      throw new BadRequestException('Used capacity cannot be negative');
+      throw new BadRequestException("Used capacity cannot be negative");
     }
 
     if (usedCapacity > zone.totalCapacity) {
-      throw new BadRequestException('Used capacity cannot exceed total capacity');
+      throw new BadRequestException(
+        "Used capacity cannot exceed total capacity",
+      );
     }
 
     const availableCapacity = zone.totalCapacity - usedCapacity;
@@ -310,4 +343,3 @@ export class ZonesService {
     });
   }
 }
-

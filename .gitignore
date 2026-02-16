@@ -101,9 +101,38 @@ ehthumbs.db
 Thumbs.db
 
 # Docker
-.dockerignore
+
 
 # Prisma
 prisma/migrations/
 backend/prisma/generated/
 backend/prisma/master/migrations/
+
+# Debug and diagnostic files
+**/debug*.txt
+**/debug*.js
+**/debug*.ts
+**/debug*.json
+**/*_logs.txt
+**/*_output*.txt
+**/*_errors*.txt
+**/verify_*.js
+**/verify_*.txt
+**/check_*.js
+**/inspect_*.js
+**/test_*.js
+**/test_*.txt
+**/*_debug.json
+
+# Temporary environment files
+**/.env.backup
+**/.env.fixs
+**/.env.corrected
+
+# Build and migration artifacts
+**/temp_migration.sql
+**/backend/backend/
+**/po-status.json
+**/warehouses_debug.json
+**/dispatch_stock_results.json
+**/stock_report.txt

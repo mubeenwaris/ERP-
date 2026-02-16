@@ -1,6 +1,11 @@
 import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query'
 import { apiClient } from '@/lib/api-client'
 
+const getUseDummyData = () => {
+  const isAuthBypass = typeof window !== 'undefined' && localStorage.getItem('authBypass') === 'true'
+  return process.env.NEXT_PUBLIC_USE_DUMMY_DATA === 'true' || isAuthBypass
+}
+
 export type UserRole = 'ADMIN' | 'MANAGER' | 'SALES_PERSON' | 'CASHIER' | 'WAREHOUSE_STAFF' | 'ACCOUNTANT' | 'VIEWER' | 'STAFF'
 export type UserStatus = 'ACTIVE' | 'INACTIVE' | 'SUSPENDED' | 'PENDING'
 
@@ -72,15 +77,20 @@ export const useUsers = (filters?: UserFilters) => {
   return useQuery<{ data: User[]; meta: any }>({
     queryKey: ['users', filters],
     queryFn: async () => {
+      if (getUseDummyData()) {
+        return { data: [], meta: { total: 0, page: 1, limit: 10 } }
+      }
       const searchParams = new URLSearchParams()
       if (filters?.page) searchParams.set('page', String(filters.page))
       if (filters?.limit) searchParams.set('limit', String(filters.limit))
       if (filters?.role) searchParams.set('role', filters.role)
       if (filters?.status) searchParams.set('status', filters.status)
       if (filters?.search) searchParams.set('search', filters.search)
-      
+
       const res = await apiClient.get(`/users?${searchParams.toString()}`)
-      return res.data
+      // Handle wrapped response structure
+      const responseData = res.data?.data || res.data
+      return responseData
     },
   })
 }
@@ -90,6 +100,9 @@ export const useUser = (id: string) => {
   return useQuery<User>({
     queryKey: ['user', id],
     queryFn: async () => {
+      if (getUseDummyData()) {
+        return { id, name: 'Demo User', email: 'demo@example.com', role: 'ADMIN', status: 'ACTIVE' } as User
+      }
       const res = await apiClient.get(`/users/${id}`)
       return res.data
     },
@@ -102,6 +115,9 @@ export const useCurrentUser = () => {
   return useQuery<User>({
     queryKey: ['current-user'],
     queryFn: async () => {
+      if (getUseDummyData()) {
+        return { id: 'demo-id', name: 'Demo User', email: 'demo@example.com', role: 'ADMIN', status: 'ACTIVE' } as User
+      }
       const res = await apiClient.get('/users/me')
       return res.data
     },
@@ -113,6 +129,9 @@ export const useUserPermissions = (id: string) => {
   return useQuery<UserPermissionsResponse>({
     queryKey: ['user-permissions', id],
     queryFn: async () => {
+      if (getUseDummyData()) {
+        return { permissions: ['*'], rolePermissions: [], userPermissions: [] }
+      }
       const res = await apiClient.get(`/users/${id}/permissions`)
       return res.data
     },
@@ -129,7 +148,10 @@ export const useCreateUser = () => {
       return res.data
     },
     onSuccess: () => {
+      // Invalidate all users queries (with or without filters)
       qc.invalidateQueries({ queryKey: ['users'] })
+      // Also refetch to ensure fresh data
+      qc.refetchQueries({ queryKey: ['users'] })
     },
   })
 }

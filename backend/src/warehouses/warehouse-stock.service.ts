@@ -1,6 +1,6 @@
-import { Injectable, Logger } from '@nestjs/common';
-import { PrismaClient } from '@prisma/client';
-import { CapacityService } from './capacity/capacity.service';
+import { Injectable, Logger } from "@nestjs/common";
+import { PrismaClient } from "@prisma/client";
+import { CapacityService } from "../common/services/capacity.service";
 
 /**
  * Service to handle WarehouseStockBalance operations
@@ -59,9 +59,15 @@ export class WarehouseStockService {
     // Automatically update warehouse capacity
     try {
       await this.capacityService.updateCapacity(tenantClient, data.warehouseId);
-      await this.capacityService.checkCapacityAlerts(tenantClient, data.warehouseId);
+      await this.capacityService.checkCapacityAlerts(
+        tenantClient,
+        data.warehouseId,
+      );
     } catch (error) {
-      this.logger.error(`Failed to update capacity for warehouse ${data.warehouseId}:`, error);
+      this.logger.error(
+        `Failed to update capacity for warehouse ${data.warehouseId}:`,
+        error,
+      );
       // Don't throw - capacity update failure shouldn't fail stock balance update
     }
 
@@ -91,7 +97,7 @@ export class WarehouseStockService {
     });
 
     if (!stockBalance) {
-      throw new Error('WarehouseStockBalance not found');
+      throw new Error("WarehouseStockBalance not found");
     }
 
     const availableQty = stockBalance.quantity - reservedQuantity;
@@ -113,4 +119,3 @@ export class WarehouseStockService {
     });
   }
 }
-

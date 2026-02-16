@@ -3,12 +3,12 @@ import {
   CanActivate,
   ExecutionContext,
   ForbiddenException,
-} from '@nestjs/common';
-import { Reflector } from '@nestjs/core';
-import { PERMISSIONS_KEY } from '../decorators/permissions.decorator';
-import { PermissionsService } from '../permissions/permissions.service';
-import { TenantRequest } from '../../common/middleware/tenant-context.middleware';
-import { PrismaClient } from '@prisma/client';
+} from "@nestjs/common";
+import { Reflector } from "@nestjs/core";
+import { PERMISSIONS_KEY } from "../decorators/permissions.decorator";
+import { PermissionsService } from "../permissions/permissions.service";
+import { TenantRequest } from "../../common/middleware/tenant-context.middleware";
+import { PrismaClient } from "@prisma/client";
 
 @Injectable()
 export class PermissionsGuard implements CanActivate {
@@ -33,11 +33,11 @@ export class PermissionsGuard implements CanActivate {
     const tenantClient: PrismaClient | undefined = request.tenantClient;
 
     if (!user) {
-      throw new ForbiddenException('User not authenticated');
+      throw new ForbiddenException("User not authenticated");
     }
 
     if (!tenantClient) {
-      throw new ForbiddenException('Tenant client not available');
+      throw new ForbiddenException("Tenant client not available");
     }
 
     // Get user's role
@@ -47,7 +47,7 @@ export class PermissionsGuard implements CanActivate {
     });
 
     // ADMIN users have all permissions - bypass permission check
-    if (userRecord?.role === 'ADMIN') {
+    if (userRecord?.role === "ADMIN") {
       return true;
     }
 
@@ -65,11 +65,10 @@ export class PermissionsGuard implements CanActivate {
 
     if (!hasPermission) {
       throw new ForbiddenException(
-        `Access denied. Required permissions: ${requiredPermissions.join(', ')}`,
+        `Access denied. Required permissions: ${requiredPermissions.join(", ")}`,
       );
     }
 
     return true;
   }
 }
-

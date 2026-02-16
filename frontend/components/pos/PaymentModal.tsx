@@ -18,6 +18,7 @@ interface PaymentModalProps {
   totalAmount: number;
   isProcessing: boolean;
   selectedCustomer?: any;
+  selectedBroker?: any;
 }
 
 export default function PaymentModal({
@@ -26,7 +27,8 @@ export default function PaymentModal({
   onProcessPayment,
   totalAmount,
   isProcessing,
-  selectedCustomer
+  selectedCustomer,
+  selectedBroker
 }: PaymentModalProps) {
   const [paymentMethod, setPaymentMethod] = useState<'CASH' | 'CARD' | 'BANK_TRANSFER' | 'CHEQUE' | 'CREDIT'>('CASH');
   const [amountPaid, setAmountPaid] = useState(0);
@@ -62,10 +64,11 @@ export default function PaymentModal({
     // Round both amounts for accurate comparison (fix floating point precision issues)
     const roundedAmountPaid = roundToTwoDecimals(amountPaid);
     const roundedTotalAmount = roundToTwoDecimals(totalAmount);
-    
-    // Allow partial payments or credit sales
-    // Use rounded values and small epsilon tolerance for comparison
-    if (roundedAmountPaid < roundedTotalAmount - 0.01 && !isCreditSale) {
+
+    // Allow partial payments, credit sales, or when amount paid is 0 (will create credit sale)
+    // Partial payments are allowed - the backend will set status to PARTIAL
+    // Only block if amount is negative
+    if (roundedAmountPaid < 0) {
       return;
     }
 
@@ -73,7 +76,7 @@ export default function PaymentModal({
       method: paymentMethod,
       amount: roundedAmountPaid,
       notes: saleNotes,
-      isCreditSale
+      isCreditSale: isCreditSale || (roundedAmountPaid < roundedTotalAmount - 0.01 && paymentMethod === 'CREDIT')
     });
   };
 
@@ -97,6 +100,9 @@ export default function PaymentModal({
             <p className="text-xs uppercase tracking-[0.3em] text-emerald-500 font-semibold">Payment</p>
             <h2 className="text-xl font-semibold text-slate-900">Complete Payment</h2>
             <p className="text-sm text-emerald-600 mt-1">Total Amount: Rs. {totalAmount.toFixed(2)}</p>
+            {amountPaid > 0 && amountPaid < totalAmount && !isCreditSale && (
+              <p className="text-xs text-orange-600 mt-1">⚠️ Partial payment will create PARTIAL status sale</p>
+            )}
           </div>
           <Button
             variant="ghost"
@@ -122,7 +128,7 @@ export default function PaymentModal({
                 <SelectItem value="CARD">Card</SelectItem>
                 <SelectItem value="BANK_TRANSFER">Bank Transfer</SelectItem>
                 <SelectItem value="CHEQUE">Cheque</SelectItem>
-                {selectedCustomer && (
+                {(selectedCustomer || selectedBroker) && (
                   <SelectItem value="CREDIT">Credit Sale (Pay Later)</SelectItem>
                 )}
               </SelectContent>
@@ -161,7 +167,7 @@ export default function PaymentModal({
                   }
                 }}
                 onKeyDown={(e) => {
-                  if (e.key === 'Enter' && (amountPaid >= totalAmount || isCreditSale)) {
+                  if (e.key === 'Enter' && amountPaid >= 0) {
                     handleSubmit();
                   }
                 }}
@@ -227,18 +233,19 @@ export default function PaymentModal({
             disabled={(() => {
               // Use rounded values for comparison to avoid floating point precision issues
               const roundedAmountPaid = roundToTwoDecimals(amountPaid);
-              const roundedTotalAmount = roundToTwoDecimals(totalAmount);
-              // Allow if credit sale, or if amount paid is at least total (with small tolerance)
-              const isAmountSufficient = isCreditSale || roundedAmountPaid >= roundedTotalAmount - 0.01;
-              return !isAmountSufficient || isProcessing || roundedAmountPaid < 0;
+              // Allow partial payments - only block if amount is negative or processing
+              // Partial payments will create PARTIAL status sale
+              return isProcessing || roundedAmountPaid < 0;
             })()}
-            className={`px-6 py-2 rounded-xl shadow-lg ${
-              isCreditSale 
-                ? 'bg-gradient-to-r from-orange-500 to-rose-500 hover:from-orange-400 hover:to-rose-400 text-white' 
-                : 'bg-gradient-to-r from-emerald-600 via-emerald-500 to-sky-500 hover:from-emerald-500 hover:to-sky-400 text-white'
-            } disabled:bg-gray-300 disabled:cursor-not-allowed`}
+            className={`px-6 py-2 rounded-xl shadow-lg ${isCreditSale || (roundToTwoDecimals(amountPaid) < roundToTwoDecimals(totalAmount) - 0.01)
+              ? 'bg-gradient-to-r from-orange-500 to-rose-500 hover:from-orange-400 hover:to-rose-400 text-white'
+              : 'bg-gradient-to-r from-emerald-600 via-emerald-500 to-sky-500 hover:from-emerald-500 hover:to-sky-400 text-white'
+              } disabled:bg-gray-300 disabled:cursor-not-allowed`}
           >
-            {isProcessing ? 'Processing...' : isCreditSale ? 'Complete Credit Sale' : 'Complete Sale'}
+            {isProcessing ? 'Processing...' :
+              (isCreditSale || (roundToTwoDecimals(amountPaid) < roundToTwoDecimals(totalAmount) - 0.01))
+                ? 'Complete Sale (Partial/Credit)'
+                : 'Complete Sale'}
           </Button>
         </div>
       </div>

@@ -1,0 +1,41 @@
+datasource db {
+  provider = "postgresql"
+  url      = env("MASTER_DATABASE_URL")
+}
+
+generator client {
+  provider      = "prisma-client-js"
+  binaryTargets = ["native", "linux-musl", "linux-musl-openssl-3.0.x"]
+  output        = "../generated/master-client"
+}
+
+enum SubscriptionType {
+  MONTHLY
+  QUARTERLY
+  ANNUALLY
+}
+
+model Tenant {
+  id                      Int      @id @default(autoincrement())
+  name                    String
+  email                   String?
+  phone                   String?
+  address                 String?
+  status                  Boolean  @default(true)
+  created_at              DateTime @default(now()) @map("created_at")
+  short_tenant_id         String   @map("short_tenant_id")
+  shortTenantId           String?  // Alternative field name for compatibility
+  subdomain               String
+  databaseName            String?
+  databaseUrl             String?
+  brandingName            String?
+  brandingLogoUrl         String?
+  subscriptionType        SubscriptionType?
+  subscriptionStartDate   DateTime?
+  subscriptionEndDate     DateTime?
+  isActive                Boolean? @default(true)
+  isSuspended             Boolean? @default(false)
+
+  @@map("tenants")
+}
+

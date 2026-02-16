@@ -4,13 +4,13 @@ import { useState, useEffect } from 'react';
 import { useSearchParams, useRouter } from 'next/navigation';
 import { useQuery } from '@tanstack/react-query';
 import { format } from 'date-fns';
-import { 
-  Search, 
-  Download, 
-  Calendar, 
-  DollarSign, 
-  Package, 
-  RotateCcw, 
+import {
+  Search,
+  Download,
+  Calendar,
+  DollarSign,
+  Package,
+  RotateCcw,
   ArrowLeft,
   FileText,
   RefreshCw,
@@ -73,7 +73,7 @@ export default function SupplierLedgerPage() {
   const searchParams = useSearchParams();
   const router = useRouter();
   const supplierId = searchParams.get('supplierId') || '';
-  
+
   const [searchTerm, setSearchTerm] = useState('');
   const [selectedSupplier, setSelectedSupplier] = useState<string | null>(supplierId);
   const [startDate, setStartDate] = useState('');
@@ -81,7 +81,7 @@ export default function SupplierLedgerPage() {
 
   // Fetch supplier ledger overview (all suppliers)
   const { data: suppliers, isLoading: isLoadingOverview, error: overviewError, refetch: refetchOverview } = useSupplierLedgerOverview(searchTerm);
-  
+
   // Fetch specific supplier ledger if one is selected
   const { data: ledger, isLoading: isLoadingLedger, error: ledgerError, refetch: refetchLedger } = useSupplierLedger(selectedSupplier || '', {
     startDate: startDate || undefined,
@@ -119,7 +119,7 @@ export default function SupplierLedgerPage() {
 
   const handleExport = (format: 'csv' | 'pdf') => {
     if (!selectedSupplier) return;
-    
+
     exportMutation.mutate({
       supplierId: selectedSupplier,
       format,
@@ -145,28 +145,33 @@ export default function SupplierLedgerPage() {
   const getTypeColor = (type: string) => {
     switch (type) {
       case 'PURCHASE':
-        return 'text-blue-400'
+        return 'text-blue-600'
       case 'RETURN':
-        return 'text-orange-400'
+        return 'text-orange-600'
       case 'PAYMENT':
-        return 'text-green-400'
+        return 'text-green-600'
       case 'OPENING_BALANCE':
-        return 'text-purple-400'
+        return 'text-purple-600'
       default:
-        return 'text-gray-400'
+        return 'text-gray-600'
     }
   }
 
-  const filteredLedger = ledger?.ledger?.filter((entry: LedgerEntry) => 
-    entry.reference.toLowerCase().includes(searchTerm.toLowerCase()) ||
-    entry.description.toLowerCase().includes(searchTerm.toLowerCase())
-  ) || [];
+  const filteredLedger = ledger?.ledger?.filter((entry: LedgerEntry) => {
+    if (!searchTerm) return true;
+    const search = searchTerm.toLowerCase();
+    return (
+      entry.reference?.toLowerCase().includes(search) ||
+      entry.description?.toLowerCase().includes(search) ||
+      entry.type?.toLowerCase().includes(search)
+    );
+  }) || [];
 
   // Show loading state
   if (isLoadingOverview) {
     return (
-      <div className="flex items-center justify-center min-h-screen">
-        <div className="flex items-center space-x-2">
+      <div className="flex items-center justify-center min-h-screen bg-gray-50">
+        <div className="flex items-center space-x-2 text-gray-600">
           <RefreshCw className="h-6 w-6 animate-spin" />
           <span>Loading supplier ledgers...</span>
         </div>
@@ -177,7 +182,7 @@ export default function SupplierLedgerPage() {
   // Show error state
   if (overviewError) {
     return (
-      <div className="flex items-center justify-center min-h-screen">
+      <div className="flex items-center justify-center min-h-screen bg-gray-50">
         <div className="text-center">
           <p className="text-red-500 mb-4">Error loading supplier ledgers</p>
           <Button onClick={() => router.back()}>
@@ -190,9 +195,9 @@ export default function SupplierLedgerPage() {
   }
 
   // If a specific supplier is selected, show their detailed ledger
-  if (selectedSupplier && ledger) {
+  if (selectedSupplier) {
     return (
-      <div className="min-h-screen bg-gray-900 text-white">
+      <div className="min-h-screen bg-gray-50">
         <div className="container mx-auto px-4 py-8">
           {/* Header */}
           <div className="flex items-center justify-between mb-8">
@@ -201,22 +206,22 @@ export default function SupplierLedgerPage() {
                 variant="ghost"
                 size="sm"
                 onClick={handleBackToOverview}
-                className="text-gray-400 hover:text-white"
+                className="text-gray-600 hover:text-gray-900"
               >
                 <ArrowLeft className="h-4 w-4 mr-2" />
                 Back to Overview
               </Button>
               <div>
-                <h1 className="text-3xl font-bold">Supplier Ledger</h1>
-                <p className="text-gray-400">Transaction history and payment tracking</p>
+                <h1 className="text-3xl font-bold text-gray-900">Supplier Ledger</h1>
+                <p className="text-gray-500">Transaction history and payment tracking</p>
               </div>
             </div>
-            
+
             <div className="flex items-center space-x-2">
               <Button
                 onClick={() => handleExport('csv')}
                 disabled={exportMutation.isPending}
-                className="bg-green-600 hover:bg-green-700"
+                className="bg-green-600 hover:bg-green-700 text-white"
               >
                 <Download className="h-4 w-4 mr-2" />
                 Export CSV
@@ -224,7 +229,7 @@ export default function SupplierLedgerPage() {
               <Button
                 onClick={() => handleExport('pdf')}
                 disabled={exportMutation.isPending}
-                className="bg-red-600 hover:bg-red-700"
+                className="bg-blue-600 hover:bg-blue-700 text-white"
               >
                 <Download className="h-4 w-4 mr-2" />
                 Export PDF
@@ -233,60 +238,62 @@ export default function SupplierLedgerPage() {
           </div>
 
           {/* Supplier Information */}
-          <Card className="mb-6">
-            <CardHeader>
-              <CardTitle className="text-white">Supplier Information</CardTitle>
-            </CardHeader>
-            <CardContent>
-              <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-4 gap-4">
-                <div>
-                  <Label className="text-gray-400">Name</Label>
-                  <p className="text-white font-medium">{ledger.supplier.name}</p>
+          {ledger && (
+            <Card className="mb-6 bg-white shadow-sm border-gray-200">
+              <CardHeader>
+                <CardTitle className="text-gray-900">Supplier Information</CardTitle>
+              </CardHeader>
+              <CardContent>
+                <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-4 gap-4">
+                  <div>
+                    <Label className="text-gray-500 text-sm">Name</Label>
+                    <p className="text-gray-900 font-medium">{ledger.supplier.name}</p>
+                  </div>
+                  {ledger.supplier.contactPerson && (
+                    <div>
+                      <Label className="text-gray-500 text-sm">Contact Person</Label>
+                      <p className="text-gray-900">{ledger.supplier.contactPerson}</p>
+                    </div>
+                  )}
+                  {ledger.supplier.email && (
+                    <div>
+                      <Label className="text-gray-500 text-sm">Email</Label>
+                      <p className="text-gray-900">{ledger.supplier.email}</p>
+                    </div>
+                  )}
+                  {ledger.supplier.phone && (
+                    <div>
+                      <Label className="text-gray-500 text-sm">Phone</Label>
+                      <p className="text-gray-900">{ledger.supplier.phone}</p>
+                    </div>
+                  )}
                 </div>
-                {ledger.supplier.contactPerson && (
-                  <div>
-                    <Label className="text-gray-400">Contact Person</Label>
-                    <p className="text-white">{ledger.supplier.contactPerson}</p>
-                  </div>
-                )}
-                {ledger.supplier.email && (
-                  <div>
-                    <Label className="text-gray-400">Email</Label>
-                    <p className="text-white">{ledger.supplier.email}</p>
-                  </div>
-                )}
-                {ledger.supplier.phone && (
-                  <div>
-                    <Label className="text-gray-400">Phone</Label>
-                    <p className="text-white">{ledger.supplier.phone}</p>
-                  </div>
-                )}
-              </div>
-            </CardContent>
-          </Card>
+              </CardContent>
+            </Card>
+          )}
 
           {/* Date Filters */}
-          <Card className="mb-6">
+          <Card className="mb-6 bg-white shadow-sm border-gray-200">
             <CardContent className="p-6">
               <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
                 <div>
-                  <Label htmlFor="start-date">Start Date</Label>
+                  <Label htmlFor="start-date" className="text-gray-700">Start Date</Label>
                   <Input
                     id="start-date"
                     type="date"
                     value={startDate}
                     onChange={(e) => setStartDate(e.target.value)}
-                    className="bg-gray-700 border-gray-600 text-white"
+                    className="mt-1.5 bg-white border-gray-300 text-gray-900"
                   />
                 </div>
                 <div>
-                  <Label htmlFor="end-date">End Date</Label>
+                  <Label htmlFor="end-date" className="text-gray-700">End Date</Label>
                   <Input
                     id="end-date"
                     type="date"
                     value={endDate}
                     onChange={(e) => setEndDate(e.target.value)}
-                    className="bg-gray-700 border-gray-600 text-white"
+                    className="mt-1.5 bg-white border-gray-300 text-gray-900"
                   />
                 </div>
               </div>
@@ -294,138 +301,194 @@ export default function SupplierLedgerPage() {
           </Card>
 
           {/* Summary Cards */}
-          <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-5 gap-6 mb-8">
-            <Card className="bg-gradient-to-r from-blue-600 to-blue-700 border-0">
-              <CardContent className="p-6">
-                <div className="flex items-center">
-                  <Package className="h-8 w-8 text-white" />
-                  <div className="ml-4">
-                    <p className="text-sm font-medium text-blue-100">Total Purchases</p>
-                    <p className="text-2xl font-semibold text-white">
-                      Rs. {ledger.summary.totalPurchases.toFixed(2)}
-                    </p>
+          {ledger && (
+            <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-5 gap-6 mb-8">
+              <Card className="bg-white shadow-sm border-gray-200">
+                <CardContent className="p-6">
+                  <div className="flex items-center justify-between">
+                    <div>
+                      <p className="text-sm font-medium text-gray-500">Total Purchases</p>
+                      <p className="text-2xl font-semibold text-gray-900">
+                        Rs. {ledger.summary.totalPurchases.toFixed(2)}
+                      </p>
+                    </div>
+                    <Package className="h-8 w-8 text-blue-500" />
                   </div>
-                </div>
-              </CardContent>
-            </Card>
+                </CardContent>
+              </Card>
 
-            <Card className="bg-gradient-to-r from-purple-600 to-purple-700 border-0">
-              <CardContent className="p-6">
-                <div className="flex items-center">
-                  <AlertCircle className="h-8 w-8 text-white" />
-                  <div className="ml-4">
-                    <p className="text-sm font-medium text-purple-100">Opening Balance</p>
-                    <p className="text-2xl font-semibold text-white">
-                      Rs. {Math.abs(ledger.summary.openingBalance || 0).toFixed(2)}
-                    </p>
-                    <p className="text-xs text-purple-100/80">
-                      {ledger.summary.openingBalance && ledger.summary.openingBalance > 0
-                        ? 'You owe supplier'
-                        : 'Supplier owes you'}
-                    </p>
+              <Card className="bg-white shadow-sm border-gray-200">
+                <CardContent className="p-6">
+                  <div className="flex items-center justify-between">
+                    <div>
+                      <p className="text-sm font-medium text-gray-500">Opening Balance</p>
+                      <p className="text-2xl font-semibold text-gray-900">
+                        Rs. {Math.abs(ledger.summary.openingBalance || 0).toFixed(2)}
+                      </p>
+                      <p className="text-xs text-gray-500">
+                        {ledger.summary.openingBalance && ledger.summary.openingBalance > 0
+                          ? 'You owe supplier'
+                          : 'Supplier owes you'}
+                      </p>
+                    </div>
+                    <AlertCircle className="h-8 w-8 text-purple-500" />
                   </div>
-                </div>
-              </CardContent>
-            </Card>
+                </CardContent>
+              </Card>
 
-            <Card className="bg-gradient-to-r from-green-600 to-green-700 border-0">
-              <CardContent className="p-6">
-                <div className="flex items-center">
-                  <DollarSign className="h-8 w-8 text-white" />
-                  <div className="ml-4">
-                    <p className="text-sm font-medium text-green-100">Total Paid</p>
-                    <p className="text-2xl font-semibold text-white">
-                      Rs. {ledger.summary.totalPaid.toFixed(2)}
-                    </p>
+              <Card className="bg-white shadow-sm border-gray-200">
+                <CardContent className="p-6">
+                  <div className="flex items-center justify-between">
+                    <div>
+                      <p className="text-sm font-medium text-gray-500">Total Paid</p>
+                      <p className="text-2xl font-semibold text-gray-900">
+                        Rs. {ledger.summary.totalPaid.toFixed(2)}
+                      </p>
+                    </div>
+                    <DollarSign className="h-8 w-8 text-green-500" />
                   </div>
-                </div>
-              </CardContent>
-            </Card>
+                </CardContent>
+              </Card>
 
-            <Card className="bg-gradient-to-r from-orange-600 to-orange-700 border-0">
-              <CardContent className="p-6">
-                <div className="flex items-center">
-                  <RotateCcw className="h-8 w-8 text-white" />
-                  <div className="ml-4">
-                    <p className="text-sm font-medium text-orange-100">Total Returns</p>
-                    <p className="text-2xl font-semibold text-white">
-                      Rs. {ledger.summary.totalReturns.toFixed(2)}
-                    </p>
+              <Card className="bg-white shadow-sm border-gray-200">
+                <CardContent className="p-6">
+                  <div className="flex items-center justify-between">
+                    <div>
+                      <p className="text-sm font-medium text-gray-500">Total Returns</p>
+                      <p className="text-2xl font-semibold text-gray-900">
+                        Rs. {ledger.summary.totalReturns.toFixed(2)}
+                      </p>
+                    </div>
+                    <RotateCcw className="h-8 w-8 text-orange-500" />
                   </div>
-                </div>
-              </CardContent>
-            </Card>
+                </CardContent>
+              </Card>
 
-            <Card className={`border-0 ${ledger.summary.currentBalance >= 0 ? 'bg-gradient-to-r from-red-600 to-red-700' : 'bg-gradient-to-r from-green-600 to-green-700'}`}>
-              <CardContent className="p-6">
-                <div className="flex items-center">
-                  <Calendar className="h-8 w-8 text-white" />
-                  <div className="ml-4">
-                    <p className="text-sm font-medium text-white/80">Current Balance</p>
-                    <p className="text-2xl font-semibold text-white">
-                      Rs. {ledger.summary.currentBalance.toFixed(2)}
-                    </p>
+              <Card className={`shadow-sm border-gray-200 ${ledger.summary.currentBalance >= 0 ? 'bg-red-50' : 'bg-green-50'}`}>
+                <CardContent className="p-6">
+                  <div className="flex items-center justify-between">
+                    <div>
+                      <p className="text-sm font-medium text-gray-500">Current Balance</p>
+                      <p className={`text-2xl font-semibold ${ledger.summary.currentBalance >= 0 ? 'text-red-600' : 'text-green-600'}`}>
+                        Rs. {ledger.summary.currentBalance.toFixed(2)}
+                      </p>
+                    </div>
+                    <Calendar className="h-8 w-8 text-gray-500" />
                   </div>
+                </CardContent>
+              </Card>
+            </div>
+          )}
+
+          {isLoadingLedger && (
+            <Card className="bg-white shadow-sm border-gray-200 mb-8">
+              <CardContent className="p-12">
+                <div className="flex items-center justify-center gap-2">
+                  <RefreshCw className="h-6 w-6 animate-spin text-green-600" />
+                  <span className="text-gray-600">Loading ledger data...</span>
                 </div>
               </CardContent>
             </Card>
-          </div>
+          )}
+
+          {ledgerError && (
+            <Card className="bg-white shadow-sm border-gray-200 mb-8">
+              <CardContent className="p-12">
+                <div className="text-center">
+                  <AlertCircle className="h-12 w-12 text-red-500 mx-auto mb-4" />
+                  <p className="text-red-600 font-medium mb-2">Error loading ledger</p>
+                  <p className="text-gray-500 text-sm mb-4">{ledgerError.message || 'Failed to load supplier ledger data'}</p>
+                  <Button onClick={() => refetchLedger()} variant="outline">
+                    <RefreshCw className="h-4 w-4 mr-2" />
+                    Retry
+                  </Button>
+                </div>
+              </CardContent>
+            </Card>
+          )}
 
           {/* Transaction Ledger */}
-          <Card>
+          <Card className="bg-white shadow-sm border-gray-200">
             <CardHeader>
-              <CardTitle className="text-white">
+              <CardTitle className="text-gray-900">
                 Transaction Ledger
-                <span className="text-sm font-normal text-gray-400 ml-2">
-                  Showing {filteredLedger.length} transactions
-                </span>
+                {ledger && (
+                  <span className="text-sm font-normal text-gray-500 ml-2">
+                    Showing {filteredLedger.length} of {ledger.summary.totalTransactions} transactions
+                  </span>
+                )}
               </CardTitle>
             </CardHeader>
             <CardContent>
               <div className="overflow-x-auto">
                 <Table>
                   <TableHeader>
-                    <TableRow className="border-gray-700">
-                      <TableHead className="text-gray-300">Date</TableHead>
-                      <TableHead className="text-gray-300">Type</TableHead>
-                      <TableHead className="text-gray-300">Reference</TableHead>
-                      <TableHead className="text-gray-300">Description</TableHead>
-                      <TableHead className="text-gray-300 text-right">Debit</TableHead>
-                      <TableHead className="text-gray-300 text-right">Credit</TableHead>
-                      <TableHead className="text-gray-300 text-right">Balance</TableHead>
+                    <TableRow className="border-gray-200 bg-gray-50">
+                      <TableHead className="text-gray-700 font-semibold">Date</TableHead>
+                      <TableHead className="text-gray-700 font-semibold">Type</TableHead>
+                      <TableHead className="text-gray-700 font-semibold">Reference</TableHead>
+                      <TableHead className="text-gray-700 font-semibold">Description</TableHead>
+                      <TableHead className="text-gray-700 font-semibold text-right">Debit</TableHead>
+                      <TableHead className="text-gray-700 font-semibold text-right">Credit</TableHead>
+                      <TableHead className="text-gray-700 font-semibold text-right">Balance</TableHead>
                     </TableRow>
                   </TableHeader>
                   <TableBody>
-                    {filteredLedger.map((entry: LedgerEntry) => (
-                      <TableRow key={entry.id} className="border-gray-700">
-                        <TableCell className="text-gray-300">
-                          {format(new Date(entry.date), 'MMM dd, yyyy')}
-                        </TableCell>
-                        <TableCell>
-                          <div className="flex items-center gap-2">
-                            {getTypeIcon(entry.type)}
-                            <span className={getTypeColor(entry.type)}>
-                              {entry.type}
-                            </span>
+                    {isLoadingLedger ? (
+                      <TableRow>
+                        <TableCell colSpan={7} className="h-24 text-center">
+                          <div className="flex items-center justify-center gap-2">
+                            <RefreshCw className="h-4 w-4 animate-spin text-green-600" />
+                            <span className="text-gray-500">Loading transactions...</span>
                           </div>
                         </TableCell>
-                        <TableCell className="text-gray-300 font-mono text-sm">
-                          {entry.reference}
-                        </TableCell>
-                        <TableCell className="text-gray-300">
-                          {entry.description}
-                        </TableCell>
-                        <TableCell className="text-right text-gray-300">
-                          {entry.debit > 0 ? `Rs. ${entry.debit.toFixed(2)}` : '-'}
-                        </TableCell>
-                        <TableCell className="text-right text-gray-300">
-                          {entry.credit > 0 ? `Rs. ${entry.credit.toFixed(2)}` : '-'}
-                        </TableCell>
-                        <TableCell className="text-right text-white font-medium">
-                          Rs. {entry.balance.toFixed(2)}
+                      </TableRow>
+                    ) : filteredLedger.length === 0 ? (
+                      <TableRow>
+                        <TableCell colSpan={7} className="h-24 text-center text-gray-500">
+                          <div className="flex flex-col items-center gap-2">
+                            <FileText className="h-8 w-8 text-gray-400" />
+                            <p className="font-medium">No transactions found</p>
+                            <p className="text-sm">
+                              {ledgerError
+                                ? 'Error loading transactions. Please try again.'
+                                : 'Transactions will appear here when you create purchase orders, payments, or returns for this supplier.'}
+                            </p>
+                          </div>
                         </TableCell>
                       </TableRow>
-                    ))}
+                    ) : (
+                      filteredLedger.map((entry: LedgerEntry) => (
+                        <TableRow key={entry.id} className="border-gray-200 hover:bg-gray-50">
+                          <TableCell className="text-gray-700">
+                            {format(new Date(entry.date), 'MMM dd, yyyy')}
+                          </TableCell>
+                          <TableCell>
+                            <div className="flex items-center gap-2">
+                              {getTypeIcon(entry.type)}
+                              <span className={getTypeColor(entry.type)}>
+                                {entry.type}
+                              </span>
+                            </div>
+                          </TableCell>
+                          <TableCell className="text-gray-700 font-mono text-sm">
+                            {entry.reference}
+                          </TableCell>
+                          <TableCell className="text-gray-700">
+                            {entry.description}
+                          </TableCell>
+                          <TableCell className="text-right text-gray-700">
+                            {entry.debit > 0 ? `Rs. ${entry.debit.toFixed(2)}` : '-'}
+                          </TableCell>
+                          <TableCell className="text-right text-gray-700">
+                            {entry.credit > 0 ? `Rs. ${entry.credit.toFixed(2)}` : '-'}
+                          </TableCell>
+                          <TableCell className="text-right text-gray-900 font-medium">
+                            Rs. {entry.balance.toFixed(2)}
+                          </TableCell>
+                        </TableRow>
+                      ))
+                    )}
                   </TableBody>
                 </Table>
               </div>
@@ -437,29 +500,34 @@ export default function SupplierLedgerPage() {
   }
 
   // Show supplier overview (default view)
-  if (!suppliers || suppliers.length === 0) {
+  // Ensure suppliers is always an array
+  const suppliersArray = Array.isArray(suppliers)
+    ? suppliers
+    : ((suppliers as any)?.data || []);
+
+  if (!suppliersArray || suppliersArray.length === 0) {
     return (
-      <div className="flex items-center justify-center min-h-screen">
+      <div className="flex items-center justify-center min-h-screen bg-gray-50">
         <div className="text-center">
           <div className="mb-6">
             <Truck className="h-16 w-16 text-gray-400 mx-auto mb-4" />
-            <h2 className="text-2xl font-semibold text-white mb-2">No Active Suppliers</h2>
-            <p className="text-gray-400 mb-6">
+            <h2 className="text-2xl font-semibold text-gray-900 mb-2">No Active Suppliers</h2>
+            <p className="text-gray-500 mb-6">
               There are no active suppliers with ledger data.
             </p>
           </div>
           <div className="space-x-4">
-            <Button 
+            <Button
               onClick={() => router.push('/dashboard/suppliers')}
-              className="bg-blue-600 hover:bg-blue-700"
+              className="bg-blue-600 hover:bg-blue-700 text-white"
             >
               <Truck className="h-4 w-4 mr-2" />
               Manage Suppliers
             </Button>
-            <Button 
+            <Button
               onClick={() => router.back()}
               variant="outline"
-              className="border-gray-600 text-gray-300 hover:bg-gray-700"
+              className="border-gray-300 text-gray-700 hover:bg-gray-50"
             >
               <ArrowLeft className="h-4 w-4 mr-2" />
               Go Back
@@ -471,26 +539,26 @@ export default function SupplierLedgerPage() {
   }
 
   // Calculate summary statistics
-  const totalSuppliers = suppliers.length;
-  const totalPurchases = suppliers.reduce((sum, supplier) => sum + supplier.totalPurchases, 0);
-  const totalPaid = suppliers.reduce((sum, supplier) => sum + supplier.totalPaid, 0);
-  const totalOutstanding = suppliers.reduce((sum, supplier) => sum + supplier.balance, 0);
-  const suppliersWithBalance = suppliers.filter(supplier => supplier.balance > 0).length;
+  const totalSuppliers = suppliersArray.length;
+  const totalPurchases = (suppliersArray as any[]).reduce((sum, supplier: any) => sum + (supplier.totalPurchases || 0), 0);
+  const totalPaid = (suppliersArray as any[]).reduce((sum, supplier: any) => sum + (supplier.totalPaid || 0), 0);
+  const totalOutstanding = (suppliersArray as any[]).reduce((sum, supplier: any) => sum + (supplier.balance || 0), 0);
+  const suppliersWithBalance = (suppliersArray as any[]).filter((supplier: any) => (supplier.balance || 0) > 0).length;
 
   return (
-    <div className="min-h-screen bg-gray-900 text-white">
+    <div className="min-h-screen bg-gray-50">
       <div className="container mx-auto px-4 py-8">
         {/* Header */}
         <div className="flex items-center justify-between mb-8">
           <div>
-            <h1 className="text-3xl font-bold">Supplier Ledger Overview</h1>
-            <p className="text-gray-400">All active suppliers and their ledger summaries</p>
+            <h1 className="text-3xl font-bold text-gray-900">Supplier Ledger Overview</h1>
+            <p className="text-gray-500">All active suppliers and their ledger summaries</p>
           </div>
-          
+
           <div className="flex items-center space-x-2">
             <Button
               onClick={() => router.push('/dashboard/suppliers')}
-              className="bg-blue-600 hover:bg-blue-700"
+              className="bg-blue-600 hover:bg-blue-700 text-white"
             >
               <Truck className="h-4 w-4 mr-2" />
               Manage Suppliers
@@ -500,70 +568,72 @@ export default function SupplierLedgerPage() {
 
         {/* Summary Cards */}
         <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-4 gap-6 mb-8">
-          <Card className="bg-gradient-to-r from-blue-600 to-blue-700 border-0">
+          <Card className="bg-white shadow-sm border-gray-200">
             <CardContent className="p-6">
-              <div className="flex items-center">
-                <Truck className="h-8 w-8 text-white" />
-                <div className="ml-4">
-                  <p className="text-sm font-medium text-blue-100">Total Suppliers</p>
-                  <p className="text-2xl font-semibold text-white">{totalSuppliers}</p>
+              <div className="flex items-center justify-between">
+                <div>
+                  <p className="text-sm font-medium text-gray-500">Total Suppliers</p>
+                  <p className="text-2xl font-semibold text-gray-900">{totalSuppliers}</p>
                 </div>
+                <Truck className="h-8 w-8 text-blue-500" />
               </div>
             </CardContent>
           </Card>
 
-          <Card className="bg-gradient-to-r from-green-600 to-green-700 border-0">
+          <Card className="bg-white shadow-sm border-gray-200">
             <CardContent className="p-6">
-              <div className="flex items-center">
-                <TrendingUp className="h-8 w-8 text-white" />
-                <div className="ml-4">
-                  <p className="text-sm font-medium text-green-100">Total Purchases</p>
-                  <p className="text-2xl font-semibold text-white">Rs. {totalPurchases.toFixed(2)}</p>
+              <div className="flex items-center justify-between">
+                <div>
+                  <p className="text-sm font-medium text-gray-500">Total Purchases</p>
+                  <p className="text-2xl font-semibold text-gray-900">Rs. {totalPurchases.toFixed(2)}</p>
                 </div>
+                <TrendingUp className="h-8 w-8 text-green-500" />
               </div>
             </CardContent>
           </Card>
 
-          <Card className="bg-gradient-to-r from-purple-600 to-purple-700 border-0">
+          <Card className="bg-white shadow-sm border-gray-200">
             <CardContent className="p-6">
-              <div className="flex items-center">
-                <DollarSign className="h-8 w-8 text-white" />
-                <div className="ml-4">
-                  <p className="text-sm font-medium text-purple-100">Total Paid</p>
-                  <p className="text-2xl font-semibold text-white">Rs. {totalPaid.toFixed(2)}</p>
+              <div className="flex items-center justify-between">
+                <div>
+                  <p className="text-sm font-medium text-gray-500">Total Paid</p>
+                  <p className="text-2xl font-semibold text-gray-900">Rs. {totalPaid.toFixed(2)}</p>
                 </div>
+                <DollarSign className="h-8 w-8 text-purple-500" />
               </div>
             </CardContent>
           </Card>
 
-          <Card className={`border-0 ${totalOutstanding > 0 ? 'bg-gradient-to-r from-red-600 to-red-700' : 'bg-gradient-to-r from-green-600 to-green-700'}`}>
+          <Card className={`shadow-sm border-gray-200 ${totalOutstanding > 0 ? 'bg-red-50' : 'bg-green-50'}`}>
             <CardContent className="p-6">
-              <div className="flex items-center">
-                <AlertCircle className="h-8 w-8 text-white" />
-                <div className="ml-4">
-                  <p className="text-sm font-medium text-white/80">Outstanding Balance</p>
-                  <p className="text-2xl font-semibold text-white">Rs. {totalOutstanding.toFixed(2)}</p>
-                  <p className="text-xs text-white/70">{suppliersWithBalance} suppliers owe money</p>
+              <div className="flex items-center justify-between">
+                <div>
+                  <p className="text-sm font-medium text-gray-700">Outstanding Balance</p>
+                  <p className={`text-2xl font-semibold ${totalOutstanding > 0 ? 'text-red-600' : 'text-green-600'}`}>
+                    Rs. {totalOutstanding.toFixed(2)}
+                  </p>
+                  <p className="text-xs text-gray-600">{suppliersWithBalance} suppliers owe money</p>
                 </div>
+                <AlertCircle className="h-8 w-8 text-gray-500" />
               </div>
             </CardContent>
           </Card>
         </div>
 
         {/* Search and Filters */}
-        <Card className="mb-6">
+        <Card className="mb-6 bg-white shadow-sm border-gray-200">
           <CardContent className="p-6">
             <div className="flex items-center space-x-4">
               <div className="flex-1">
-                <Label htmlFor="search">Search Suppliers</Label>
-                <div className="relative">
+                <Label htmlFor="search" className="text-gray-700">Search Suppliers</Label>
+                <div className="relative mt-1.5">
                   <Search className="absolute left-3 top-1/2 transform -translate-y-1/2 h-4 w-4 text-gray-400" />
                   <Input
                     id="search"
                     placeholder="Search by name, email, phone, or contact person..."
                     value={searchTerm}
                     onChange={(e) => setSearchTerm(e.target.value)}
-                    className="pl-10 bg-gray-700 border-gray-600 text-white"
+                    className="pl-10 bg-white border-gray-300 text-gray-900"
                   />
                 </div>
               </div>
@@ -571,7 +641,7 @@ export default function SupplierLedgerPage() {
                 <Button
                   onClick={() => setSearchTerm('')}
                   variant="outline"
-                  className="border-gray-600 text-gray-300 hover:bg-gray-700"
+                  className="border-gray-300 text-gray-700 hover:bg-gray-50"
                 >
                   Clear
                 </Button>
@@ -582,23 +652,22 @@ export default function SupplierLedgerPage() {
 
         {/* Supplier Cards Grid */}
         <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-6">
-          {suppliers.map((supplier) => (
-            <Card key={supplier.id} className="hover:border-gray-600 transition-colors">
+          {(suppliersArray as any[]).map((supplier: any) => (
+            <Card key={supplier.id} className="bg-white hover:border-gray-300 transition-colors shadow-sm border-gray-200">
               <CardHeader className="pb-3">
                 <div className="flex items-start justify-between">
                   <div>
-                    <CardTitle className="text-white text-lg">{supplier.name}</CardTitle>
+                    <CardTitle className="text-gray-900 text-lg">{supplier.name}</CardTitle>
                     {supplier.contactPerson && (
-                      <p className="text-gray-400 text-sm">{supplier.contactPerson}</p>
+                      <p className="text-gray-500 text-sm">{supplier.contactPerson}</p>
                     )}
                   </div>
-                  <div className={`px-2 py-1 rounded-full text-xs font-medium ${
-                    supplier.balance > 0 
-                      ? 'bg-red-900 text-red-200' 
-                      : supplier.balance < 0 
-                      ? 'bg-green-900 text-green-200'
-                      : 'bg-gray-700 text-gray-300'
-                  }`}>
+                  <div className={`px-2 py-1 rounded-full text-xs font-medium ${supplier.balance > 0
+                    ? 'bg-red-100 text-red-700'
+                    : supplier.balance < 0
+                      ? 'bg-green-100 text-green-700'
+                      : 'bg-gray-100 text-gray-700'
+                    }`}>
                     {supplier.balance > 0 ? 'Owes' : supplier.balance < 0 ? 'Credit' : 'Paid Up'}
                   </div>
                 </div>
@@ -607,46 +676,45 @@ export default function SupplierLedgerPage() {
                 {/* Contact Info */}
                 <div className="space-y-1">
                   {supplier.email && (
-                    <p className="text-gray-400 text-sm">{supplier.email}</p>
+                    <p className="text-gray-500 text-sm">{supplier.email}</p>
                   )}
                   {supplier.phone && (
-                    <p className="text-gray-400 text-sm">{supplier.phone}</p>
+                    <p className="text-gray-500 text-sm">{supplier.phone}</p>
                   )}
                 </div>
 
                 {/* Financial Summary */}
                 <div className="grid grid-cols-2 gap-4 text-sm">
                   <div>
-                    <p className="text-gray-400">Total Purchases</p>
-                    <p className="text-white font-semibold">Rs. {supplier.totalPurchases.toFixed(2)}</p>
+                    <p className="text-gray-500">Total Purchases</p>
+                    <p className="text-gray-900 font-semibold">Rs. {supplier.totalPurchases.toFixed(2)}</p>
                   </div>
                   <div>
-                    <p className="text-gray-400">Total Paid</p>
-                    <p className="text-white font-semibold">Rs. {supplier.totalPaid.toFixed(2)}</p>
+                    <p className="text-gray-500">Total Paid</p>
+                    <p className="text-gray-900 font-semibold">Rs. {supplier.totalPaid.toFixed(2)}</p>
                   </div>
                   <div>
-                    <p className="text-gray-400">Balance</p>
-                    <p className={`font-semibold ${
-                      supplier.balance > 0 
-                        ? 'text-red-400' 
-                        : supplier.balance < 0 
-                        ? 'text-green-400'
-                        : 'text-gray-400'
-                    }`}>
+                    <p className="text-gray-500">Balance</p>
+                    <p className={`font-semibold ${supplier.balance > 0
+                      ? 'text-red-600'
+                      : supplier.balance < 0
+                        ? 'text-green-600'
+                        : 'text-gray-600'
+                      }`}>
                       Rs. {Math.abs(supplier.balance).toFixed(2)}
                     </p>
                   </div>
                   <div>
-                    <p className="text-gray-400">Transactions</p>
-                    <p className="text-white font-semibold">{supplier.transactionCount}</p>
+                    <p className="text-gray-500">Transactions</p>
+                    <p className="text-gray-900 font-semibold">{supplier.transactionCount}</p>
                   </div>
                 </div>
 
                 {/* Last Transaction */}
                 {supplier.lastTransactionDate && (
-                  <div className="pt-2 border-t border-gray-700">
-                    <p className="text-gray-400 text-xs">Last Transaction</p>
-                    <p className="text-white text-sm">
+                  <div className="pt-2 border-t border-gray-200">
+                    <p className="text-gray-500 text-xs">Last Transaction</p>
+                    <p className="text-gray-900 text-sm">
                       {format(new Date(supplier.lastTransactionDate), 'MMM dd, yyyy')}
                     </p>
                   </div>
@@ -670,5 +738,4 @@ export default function SupplierLedgerPage() {
     </div>
   );
 }
-
 

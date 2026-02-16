@@ -1,6 +1,9 @@
-import { ApiProperty } from '@nestjs/swagger';
-import { IsOptional, IsEnum, IsUUID, IsDateString } from 'class-validator';
-import { PaymentMethod, PaymentStatus } from '../../../../prisma/generated/master-client';
+import { ApiProperty } from "@nestjs/swagger";
+import { IsOptional, IsEnum, IsUUID, IsDateString } from "class-validator";
+import {
+  PaymentMethod,
+  PaymentStatus,
+} from "../../../../prisma/generated/master-client";
 
 export class PaymentFiltersDto {
   @ApiProperty({ required: false })
@@ -23,14 +26,13 @@ export class PaymentFiltersDto {
   @IsEnum(PaymentStatus)
   status?: PaymentStatus;
 
-  @ApiProperty({ example: '2024-01-01T00:00:00Z', required: false })
+  @ApiProperty({ example: "2024-01-01T00:00:00Z", required: false })
   @IsOptional()
   @IsDateString()
   startDate?: string;
 
-  @ApiProperty({ example: '2024-12-31T23:59:59Z', required: false })
+  @ApiProperty({ example: "2024-12-31T23:59:59Z", required: false })
   @IsOptional()
   @IsDateString()
   endDate?: string;
 }
-

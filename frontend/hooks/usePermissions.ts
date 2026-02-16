@@ -42,6 +42,37 @@ export const usePermissionModules = () => {
   })
 }
 
+// Get all available standard roles
+export interface AvailableRole {
+  value: UserRole
+  label: string
+  description: string
+}
+
+export const useAvailableRoles = () => {
+  return useQuery<AvailableRole[]>({
+    queryKey: ['available-roles'],
+    queryFn: async () => {
+      const res = await apiClient.get('/permissions/roles')
+      // Handle different response structures
+      const data = res.data?.data || res.data
+      // Ensure we return an array
+      if (Array.isArray(data)) {
+        return data
+      }
+      // If it's an object, try to find an array property
+      if (data && typeof data === 'object') {
+        const arrayValue = Object.values(data).find(val => Array.isArray(val))
+        if (Array.isArray(arrayValue)) {
+          return arrayValue
+        }
+      }
+      // Fallback to empty array
+      return []
+    },
+  })
+}
+
 // Get permissions for a specific role
 export const useRolePermissions = (role: UserRole | null) => {
   return useQuery<RolePermission[]>({

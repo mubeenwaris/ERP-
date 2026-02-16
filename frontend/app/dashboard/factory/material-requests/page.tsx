@@ -82,8 +82,8 @@ export default function MaterialRequestsPage() {
       PENDING: { label: 'Pending', className: 'bg-yellow-100 text-yellow-700 border-yellow-200' },
       APPROVED: { label: 'Approved', className: 'bg-green-100 text-green-700 border-green-200' },
       REJECTED: { label: 'Rejected', className: 'bg-red-100 text-red-700 border-red-200' },
-      RELEASED: { label: 'Released', className: 'bg-blue-100 text-blue-700 border-blue-200' },
-      COMPLETED: { label: 'Completed', className: 'bg-gray-100 text-gray-700 border-gray-200' },
+      FULFILLED: { label: 'Fulfilled', className: 'bg-blue-100 text-blue-700 border-blue-200' },
+      CANCELLED: { label: 'Cancelled', className: 'bg-gray-100 text-gray-700 border-gray-200' },
       DRAFT: { label: 'Draft', className: 'bg-gray-100 text-gray-700 border-gray-200' },
     }
     const badge = badges[status] || badges.PENDING
@@ -165,8 +165,8 @@ export default function MaterialRequestsPage() {
                         <SelectItem value="PENDING">Pending</SelectItem>
                         <SelectItem value="APPROVED">Approved</SelectItem>
                         <SelectItem value="REJECTED">Rejected</SelectItem>
-                        <SelectItem value="RELEASED">Released</SelectItem>
-                        <SelectItem value="COMPLETED">Completed</SelectItem>
+                        <SelectItem value="FULFILLED">Fulfilled</SelectItem>
+                        <SelectItem value="CANCELLED">Cancelled</SelectItem>
                         <SelectItem value="DRAFT">Draft</SelectItem>
                       </SelectContent>
                     </Select>
@@ -247,7 +247,28 @@ export default function MaterialRequestsPage() {
                           <TableCell className="text-gray-600">
                             <div className="flex items-center gap-2">
                               <Calendar className="h-4 w-4 text-gray-400" />
-                              {format(new Date(request.requestDate), 'MMM dd, yyyy')}
+                              {/* 
+                                Backend records use createdAt/requiredDate, 
+                                while dummy data uses requestDate. 
+                                Safely pick the first available and guard against invalid dates.
+                              */}
+                              {(() => {
+                                const rawDate =
+                                  (request as any).requestDate ||
+                                  (request as any).createdAt ||
+                                  (request as any).requiredDate
+
+                                if (!rawDate) {
+                                  return 'N/A'
+                                }
+
+                                const d = new Date(rawDate)
+                                if (isNaN(d.getTime())) {
+                                  return 'N/A'
+                                }
+
+                                return format(d, 'MMM dd, yyyy')
+                              })()}
                             </div>
                           </TableCell>
                           <TableCell className="text-gray-600">
@@ -260,10 +281,31 @@ export default function MaterialRequestsPage() {
                             )}
                           </TableCell>
                           <TableCell className="text-gray-900 font-semibold">
-                            {request.itemsCount} item{request.itemsCount !== 1 ? 's' : ''}
+                            {(() => {
+                              // Prefer itemsCount from dummy data; fall back to length of items from backend
+                              const itemsCount =
+                                (request as any).itemsCount ??
+                                ((request as any).items ? (request as any).items.length : 0)
+
+                              return `${itemsCount} item${itemsCount !== 1 ? 's' : ''}`
+                            })()}
                           </TableCell>
                           <TableCell className="text-gray-900 font-semibold">
-                            {request.totalQuantity.toLocaleString()}
+                            {(() => {
+                              // Prefer totalQuantity from dummy data; otherwise sum requestedQuantity from backend items
+                              let totalQuantity = (request as any).totalQuantity
+
+                              if (totalQuantity == null && Array.isArray((request as any).items)) {
+                                totalQuantity = (request as any).items.reduce(
+                                  (sum: number, item: any) =>
+                                    sum + (Number(item.requestedQuantity ?? item.approvedQuantity ?? item.fulfilledQuantity ?? 0) || 0),
+                                  0,
+                                )
+                              }
+
+                              const safeTotal = Number(totalQuantity) || 0
+                              return safeTotal.toLocaleString()
+                            })()}
                           </TableCell>
                           <TableCell>
                             {getPriorityBadge(request.priority)}

@@ -1,0 +1,164 @@
+'use client'
+
+import { Card, CardHeader, CardTitle } from '@/components/ui/card'
+import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@/components/ui/table'
+import { Badge } from '@/components/ui/badge'
+import { Button } from '@/components/ui/button'
+import { ArrowLeftRight, Eye, Loader2 } from 'lucide-react'
+import { ProtectedRoute } from '@/components/auth/ProtectedRoute'
+import { usePurchases, PurchaseOrder } from '@/hooks/usePurchases'
+import { useRouter } from 'next/navigation'
+import { format } from 'date-fns'
+
+export default function SentPurchaseOrdersPage() {
+    const router = useRouter()
+    const { data, isLoading, error } = usePurchases({
+        status: 'PENDING',
+    })
+
+    // Ensure sentOrders is always an array, even if API returns unexpected structure
+    const sentOrders = Array.isArray(data?.data) ? data.data : (Array.isArray(data) ? data : [])
+    const total = data?.meta?.total || (Array.isArray(data?.data) ? data.data.length : 0)
+
+    const getStatusStyle = (status: string) => {
+        switch (status) {
+            case 'PENDING': return 'bg-yellow-100 text-yellow-700 border-yellow-200'
+            case 'RECEIVED': return 'bg-green-100 text-green-700 border-green-200'
+            case 'PARTIAL': return 'bg-blue-100 text-blue-700 border-blue-200'
+            case 'CANCELLED': return 'bg-red-100 text-red-700 border-red-200'
+            default: return 'bg-gray-100 text-gray-700'
+        }
+    }
+
+    const getPaymentStatusStyle = (status: string) => {
+        switch (status) {
+            case 'PENDING': return 'bg-gray-100 text-gray-700 border-gray-200'
+            case 'PARTIAL': return 'bg-yellow-100 text-yellow-700 border-yellow-200'
+            case 'PAID': return 'bg-green-100 text-green-700 border-green-200'
+            default: return 'bg-gray-100 text-gray-700'
+        }
+    }
+
+    if (error) {
+        return (
+            <ProtectedRoute>
+                <div className="factory-section">
+                    <div className="factory-page-container">
+                        <div className="flex items-center justify-center h-64">
+                            <div className="text-center">
+                                <p className="text-red-500 mb-4">Error loading sent orders</p>
+                                <Button onClick={() => window.location.reload()}>Retry</Button>
+                            </div>
+                        </div>
+                    </div>
+                </div>
+            </ProtectedRoute>
+        )
+    }
+
+    return (
+        <ProtectedRoute>
+            <div className="factory-section">
+                <div className="factory-page-container">
+                    <div className="space-y-6">
+                        {/* Header */}
+                        <div className="flex flex-col sm:flex-row justify-between items-start sm:items-center gap-4">
+                            <div>
+                                <h1 className="text-3xl font-bold text-gray-900 flex items-center gap-3">
+                                    <ArrowLeftRight className="h-8 w-8 text-blue-600" />
+                                    Sent Purchase Orders
+                                </h1>
+                                <p className="text-gray-600 mt-1">
+                                    Track orders sent to suppliers
+                                </p>
+                            </div>
+                        </div>
+
+                        {/* Content */}
+                        <Card className="bg-white border border-gray-200 shadow-sm overflow-hidden">
+                            <CardHeader className="border-b border-gray-100 bg-gray-50/50 py-4">
+                                <CardTitle className="text-base font-semibold text-gray-900">
+                                    Sent Orders ({total})
+                                </CardTitle>
+                            </CardHeader>
+                            <div className="rounded-none">
+                                <Table>
+                                    <TableHeader>
+                                        <TableRow className="bg-gray-50 border-gray-200">
+                                            <TableHead className="font-semibold text-gray-700">Order #</TableHead>
+                                            <TableHead className="font-semibold text-gray-700">Date Sent</TableHead>
+                                            <TableHead className="font-semibold text-gray-700">Supplier</TableHead>
+                                            <TableHead className="font-semibold text-gray-700">Amount</TableHead>
+                                            <TableHead className="font-semibold text-gray-700">Status</TableHead>
+                                            <TableHead className="font-semibold text-gray-700">Payment</TableHead>
+                                            <TableHead className="text-right font-semibold text-gray-700">Action</TableHead>
+                                        </TableRow>
+                                    </TableHeader>
+                                    <TableBody>
+                                        {isLoading ? (
+                                            <TableRow>
+                                                <TableCell colSpan={7} className="h-32 text-center">
+                                                    <Loader2 className="h-6 w-6 animate-spin mx-auto text-gray-400" />
+                                                </TableCell>
+                                            </TableRow>
+                                        ) : sentOrders.length === 0 ? (
+                                            <TableRow>
+                                                <TableCell colSpan={7} className="h-32 text-center text-gray-500">
+                                                    No sent orders found.
+                                                </TableCell>
+                                            </TableRow>
+                                        ) : (
+                                            sentOrders.map((order: PurchaseOrder) => (
+                                                <TableRow 
+                                                    key={order.id} 
+                                                    className="hover:bg-gray-50 border-gray-100 cursor-pointer"
+                                                    onClick={() => router.push(`/dashboard/purchases/${order.id}`)}
+                                                >
+                                                    <TableCell className="font-medium text-gray-900">{order.orderNumber}</TableCell>
+                                                    <TableCell className="text-gray-600">
+                                                        {format(new Date(order.orderDate), 'MMM dd, yyyy')}
+                                                    </TableCell>
+                                                    <TableCell className="text-gray-900">
+                                                        <div className="flex flex-col">
+                                                            <span>{order.supplier.name}</span>
+                                                            {order.supplier.contactPerson && (
+                                                                <span className="text-xs text-gray-500">{order.supplier.contactPerson}</span>
+                                                            )}
+                                                        </div>
+                                                    </TableCell>
+                                                    <TableCell className="font-medium text-gray-900">
+                                                        Rs. {Number(order.totalAmount).toLocaleString('en-US', { minimumFractionDigits: 2 })}
+                                                    </TableCell>
+                                                    <TableCell>
+                                                        <Badge className="bg-blue-100 text-blue-700 border-blue-200">
+                                                            Sent
+                                                        </Badge>
+                                                    </TableCell>
+                                                    <TableCell>
+                                                        <Badge className={`font-medium ${getPaymentStatusStyle(order.paymentStatus)}`}>
+                                                            {order.paymentStatus}
+                                                        </Badge>
+                                                    </TableCell>
+                                                    <TableCell className="text-right" onClick={(e) => e.stopPropagation()}>
+                                                        <Button 
+                                                            variant="ghost" 
+                                                            size="icon" 
+                                                            className="h-8 w-8 text-gray-500 hover:text-green-600"
+                                                            onClick={() => router.push(`/dashboard/purchases/${order.id}`)}
+                                                        >
+                                                            <Eye className="h-4 w-4" />
+                                                        </Button>
+                                                    </TableCell>
+                                                </TableRow>
+                                            ))
+                                        )}
+                                    </TableBody>
+                                </Table>
+                            </div>
+                        </Card>
+                    </div>
+                </div>
+            </div>
+        </ProtectedRoute>
+    )
+}

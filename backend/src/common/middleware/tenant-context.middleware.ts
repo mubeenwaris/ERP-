@@ -5,12 +5,12 @@ import {
   BadRequestException,
   NotFoundException,
   UnauthorizedException,
-} from '@nestjs/common';
-import { Request, Response, NextFunction } from 'express';
-import { JwtService } from '@nestjs/jwt';
-import { MultiTenantPrismaService } from '../../prisma/multi-tenant-prisma.service';
-import { TenantResolverService } from '../services/tenant-resolver.service';
-import { PrismaClient } from '@prisma/client';
+} from "@nestjs/common";
+import { Request, Response, NextFunction } from "express";
+import { JwtService } from "@nestjs/jwt";
+import { MultiTenantPrismaService } from "../../prisma/multi-tenant-prisma.service";
+import { TenantResolverService } from "../services/tenant-resolver.service";
+import { PrismaClient } from "@prisma/client";
 
 /**
  * Extended Express Request interface to include tenant context
@@ -28,12 +28,12 @@ export interface TenantRequest extends Request {
 
 /**
  * Middleware to identify tenant and attach tenant database client to request
- * 
+ *
  * Tenant identification priority:
  * 1. X-Tenant-Id header (for API calls)
  * 2. JWT token payload (tenantId field - will be added in Phase 5)
  * 3. Subdomain (optional, for future use)
- * 
+ *
  * Super admin routes are excluded from tenant context
  */
 @Injectable()
@@ -42,13 +42,13 @@ export class TenantContextMiddleware implements NestMiddleware {
 
   // Routes that don't require tenant context (super admin routes)
   private readonly excludedPrefixes = [
-    '/api/super-admin',
-    '/super-admin',
-    '/api/docs',
-    '/api/health',
-    '/api/auth',
-    '/auth',
-    '/api/public',
+    "/api/super-admin",
+    "/super-admin",
+    "/api/docs",
+    "/api/health",
+    "/api/auth",
+    "/auth",
+    "/api/public",
   ];
 
   constructor(
@@ -57,10 +57,27 @@ export class TenantContextMiddleware implements NestMiddleware {
     private readonly tenantResolver: TenantResolverService,
   ) {}
 
-  async use(req: TenantRequest, res: Response, next: NextFunction): Promise<void> {
-    const requestPath = (req.originalUrl || req.url || req.path || '').toLowerCase();
+  async use(
+    req: TenantRequest,
+    res: Response,
+    next: NextFunction,
+  ): Promise<void> {
+    const requestPath = (
+      req.originalUrl ||
+      req.url ||
+      req.path ||
+      ""
+    ).toLowerCase();
 
-    if (req.method === 'OPTIONS') {
+    // Prevent duplicate execution if middleware is registered multiple times
+    if (req.tenantId && req.tenantClient) {
+      this.logger.debug(
+        `Tenant context already attached for path: ${requestPath}`,
+      );
+      return next();
+    }
+
+    if (req.method === "OPTIONS") {
       return next();
     }
 
@@ -76,31 +93,43 @@ export class TenantContextMiddleware implements NestMiddleware {
       if (!tenantId) {
         this.logger.warn(`Missing tenant context for path: ${requestPath}`);
         throw new UnauthorizedException(
-          'Tenant context required. Provide tenant ID in X-Tenant-Id header or authenticate with tenant token.',
+          "Tenant context required. Provide tenant ID in X-Tenant-Id header or authenticate with tenant token.",
         );
       }
 
       // Get tenant client
-      const tenantClient = await this.multiTenantPrisma.getTenantClient(tenantId);
+      const tenantClient =
+        await this.multiTenantPrisma.getTenantClient(tenantId);
 
       // Attach to request
       req.tenantId = tenantId;
       req.tenantClient = tenantClient;
 
-      this.logger.debug(`Tenant context attached: ${tenantId} for path: ${requestPath}`);
+      this.logger.debug(
+        `Tenant context attached: ${tenantId} for path: ${requestPath}`,
+      );
       return next();
     } catch (error) {
-      this.logger.error(`Tenant context error on ${requestPath}: ${error.message}`);
+      this.logger.error(
+        `Tenant context error on ${requestPath}: ${error.message}`,
+      );
 
       if (error instanceof NotFoundException) {
-        throw new NotFoundException('Tenant not found or inactive. Please verify the tenant ID.');
+        throw new NotFoundException(
+          "Tenant not found or inactive. Please verify the tenant ID.",
+        );
       }
 
-      if (error instanceof BadRequestException || error instanceof UnauthorizedException) {
+      if (
+        error instanceof BadRequestException ||
+        error instanceof UnauthorizedException
+      ) {
         throw error;
       }
 
-      throw new UnauthorizedException('Unable to resolve tenant context. Please try again.');
+      throw new UnauthorizedException(
+        "Unable to resolve tenant context. Please try again.",
+      );
     }
   }
 
@@ -109,7 +138,9 @@ export class TenantContextMiddleware implements NestMiddleware {
    */
   private isExcludedPath(path: string): boolean {
     const normalizedPath = path.toLowerCase();
-    return this.excludedPrefixes.some(prefix => normalizedPath.startsWith(prefix));
+    return this.excludedPrefixes.some((prefix) =>
+      normalizedPath.startsWith(prefix),
+    );
   }
 
   /**
@@ -118,13 +149,15 @@ export class TenantContextMiddleware implements NestMiddleware {
    */
   private async extractTenantId(req: TenantRequest): Promise<string | null> {
     // 1. Try X-Tenant-Id header (highest priority for API calls)
-    const headerValue = req.headers['x-tenant-id'];
+    const headerValue = req.headers["x-tenant-id"];
     let headerTenantId: string | null = null;
 
-    if (typeof headerValue === 'string' && headerValue.trim() !== '') {
+    if (typeof headerValue === "string" && headerValue.trim() !== "") {
       headerTenantId = headerValue.trim();
     } else if (Array.isArray(headerValue)) {
-      const firstValid = headerValue.find((value) => value && value.trim() !== '');
+      const firstValid = headerValue.find(
+        (value) => value && value.trim() !== "",
+      );
       if (firstValid) {
         headerTenantId = firstValid.trim();
       }
@@ -136,7 +169,9 @@ export class TenantContextMiddleware implements NestMiddleware {
       if (resolved) {
         return resolved;
       }
-      this.logger.warn(`Unable to resolve tenant identifier from header: ${headerTenantId}`);
+      this.logger.warn(
+        `Unable to resolve tenant identifier from header: ${headerTenantId}`,
+      );
     }
 
     // 2. Try JWT token payload (will contain tenantId in Phase 5)
@@ -160,11 +195,13 @@ export class TenantContextMiddleware implements NestMiddleware {
    * Extract tenant ID from JWT token
    * In Phase 5, JWT will include tenantId in payload
    */
-  private async extractTenantIdFromJWT(req: TenantRequest): Promise<string | null> {
+  private async extractTenantIdFromJWT(
+    req: TenantRequest,
+  ): Promise<string | null> {
     try {
       // Get token from Authorization header
       const authHeader = req.headers.authorization;
-      if (!authHeader || !authHeader.startsWith('Bearer ')) {
+      if (!authHeader || !authHeader.startsWith("Bearer ")) {
         return null;
       }
 
@@ -174,10 +211,12 @@ export class TenantContextMiddleware implements NestMiddleware {
       // In production, this should be verified, but for middleware we'll let guards handle verification
       try {
         const decoded = this.jwtService.decode(token) as any;
-        
+
         // Check if token has tenantId (will be added in Phase 5)
         if (decoded && decoded.tenantId) {
-          const resolvedFromToken = await this.tenantResolver.resolveToId(decoded.tenantId);
+          const resolvedFromToken = await this.tenantResolver.resolveToId(
+            decoded.tenantId,
+          );
           if (resolvedFromToken) {
             return resolvedFromToken;
           }
@@ -197,7 +236,9 @@ export class TenantContextMiddleware implements NestMiddleware {
         this.logger.debug(`Failed to decode JWT: ${error.message}`);
       }
     } catch (error) {
-      this.logger.debug(`Error extracting tenant ID from JWT: ${error.message}`);
+      this.logger.debug(
+        `Error extracting tenant ID from JWT: ${error.message}`,
+      );
     }
 
     return null;
@@ -207,19 +248,21 @@ export class TenantContextMiddleware implements NestMiddleware {
    * Extract tenant ID from subdomain
    * Example: tenant1.yourdomain.com -> tenant1
    */
-  private async extractTenantIdFromSubdomain(req: TenantRequest): Promise<string | null> {
+  private async extractTenantIdFromSubdomain(
+    req: TenantRequest,
+  ): Promise<string | null> {
     try {
-      const host = req.get('host') || req.hostname;
+      const host = req.get("host") || req.hostname;
       if (!host) {
         return null;
       }
 
       // Check if host contains subdomain
       // Format: subdomain.domain.com or subdomain.localhost:port
-      const parts = host.split('.');
-      
+      const parts = host.split(".");
+
       // For localhost:port format, check if there's a subdomain prefix
-      if (host.includes('localhost')) {
+      if (host.includes("localhost")) {
         // For localhost, we might use a different format
         // For now, skip subdomain extraction for localhost
         return null;
@@ -234,10 +277,11 @@ export class TenantContextMiddleware implements NestMiddleware {
         }
       }
     } catch (error) {
-      this.logger.debug(`Error extracting tenant ID from subdomain: ${error.message}`);
+      this.logger.debug(
+        `Error extracting tenant ID from subdomain: ${error.message}`,
+      );
     }
 
     return null;
   }
 }
-

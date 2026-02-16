@@ -13,7 +13,7 @@ import { toast } from 'react-hot-toast'
 import { Package, AlertTriangle } from 'lucide-react'
 import { apiClient } from '@/lib/api-client'
 // Set to true to use dummy data (frontend-only mode)
-const USE_DUMMY_DATA = true
+const USE_DUMMY_DATA = process.env.NEXT_PUBLIC_USE_DUMMY_DATA === 'true'
 import { dummyWarehouseStockBalances } from '@/data/dummy/factory/warehouse-stock'
 
 interface AdjustStockModalProps {

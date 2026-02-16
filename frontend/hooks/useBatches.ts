@@ -15,9 +15,10 @@ import {
 // Export Batch type for use in components
 export type { Batch, BatchStatus }
 
-// Set to true to use dummy data (frontend-only mode)
-// Set to false when backend is ready
-const USE_DUMMY_DATA = true
+const getUseDummyData = () => {
+  const isAuthBypass = typeof window !== 'undefined' && localStorage.getItem('authBypass') === 'true';
+  return process.env.NEXT_PUBLIC_USE_DUMMY_DATA === 'true' || isAuthBypass;
+}
 
 // In-memory storage for dummy data mutations (will be initialized on first use)
 let dummyDataStore: Batch[] | null = null
@@ -40,11 +41,11 @@ export function useBatches(filters?: BatchFilters) {
   return useQuery({
     queryKey: ['batches', filters],
     queryFn: async () => {
-      if (USE_DUMMY_DATA) {
+      if (getUseDummyData()) {
         await new Promise(resolve => setTimeout(resolve, 300))
         return getDummyBatches(filters)
       }
-      
+
       const params = new URLSearchParams()
       if (filters?.productId) params.append('productId', filters.productId)
       if (filters?.warehouseId) params.append('warehouseId', filters.warehouseId)
@@ -56,9 +57,61 @@ export function useBatches(filters?: BatchFilters) {
       if (filters?.limit) params.append('limit', String(filters.limit))
       if (filters?.sortBy) params.append('sortBy', filters.sortBy)
       if (filters?.sortOrder) params.append('sortOrder', filters.sortOrder)
-      
+
       const response = await apiClient.get(`/batches?${params.toString()}`)
-      return response.data
+      const responseData = response.data
+
+      // #region agent log
+      if (typeof window !== 'undefined') {
+        fetch('http://127.0.0.1:7242/ingest/56a9e1c9-01c1-40be-a4cd-798dd9e71b5f', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({
+            location: 'useBatches.ts:61',
+            message: 'useBatches API response received',
+            data: {
+              responseDataType: typeof responseData,
+              isArray: Array.isArray(responseData),
+              hasData: responseData && typeof responseData === 'object' && 'data' in responseData,
+              responseDataKeys: responseData && typeof responseData === 'object' ? Object.keys(responseData) : null,
+              firstBatchSample: responseData && typeof responseData === 'object' && 'data' in responseData && Array.isArray(responseData.data) && responseData.data.length > 0 ? {
+                id: responseData.data[0]?.id,
+                batchNumber: responseData.data[0]?.batchNumber,
+                hasTotalQuantity: 'totalQuantity' in (responseData.data[0] || {}),
+                totalQuantity: responseData.data[0]?.totalQuantity,
+                hasQuantity: 'quantity' in (responseData.data[0] || {}),
+                quantity: responseData.data[0]?.quantity,
+                hasAvailableQuantity: 'availableQuantity' in (responseData.data[0] || {}),
+                availableQuantity: responseData.data[0]?.availableQuantity,
+                hasAvailableQty: 'availableQty' in (responseData.data[0] || {}),
+                availableQty: responseData.data[0]?.availableQty,
+                allKeys: responseData.data[0] ? Object.keys(responseData.data[0]) : null,
+              } : null,
+            },
+            timestamp: Date.now(),
+            sessionId: 'debug-session',
+            runId: 'batch-structure-debug',
+            hypothesisId: 'B',
+          }),
+        }).catch(() => {});
+      }
+      // #endregion
+
+      // Handle wrapped response: { success, message, data: { data: [...], meta: {...} } } or direct { data: [...], meta: {...} }
+      if (
+        responseData &&
+        typeof responseData === 'object' &&
+        'data' in responseData &&
+        !Array.isArray(responseData.data) &&
+        'data' in responseData.data &&
+        Array.isArray(responseData.data.data)
+      ) {
+        // Triple-nested: { success: true, data: { data: [...], meta: {...} } }
+        return responseData.data
+      }
+
+      // If already in correct format, return as is
+      return responseData
     },
   })
 }
@@ -68,15 +121,27 @@ export function useBatch(id: string) {
   return useQuery({
     queryKey: ['batches', id],
     queryFn: async () => {
-      if (USE_DUMMY_DATA) {
+      if (getUseDummyData()) {
         await new Promise(resolve => setTimeout(resolve, 200))
         const batch = getDummyBatchById(id)
         if (!batch) throw new Error('Batch not found')
         return batch
       }
-      
+
       const response = await apiClient.get(`/batches/${id}`)
-      return response.data
+      const responseData = response.data
+
+      // Handle wrapped response
+      if (
+        responseData &&
+        typeof responseData === 'object' &&
+        'data' in responseData &&
+        !Array.isArray(responseData.data)
+      ) {
+        return responseData.data
+      }
+
+      return responseData
     },
     enabled: !!id,
   })
@@ -87,20 +152,20 @@ export function useExpiringBatches(days: number = 30) {
   return useQuery({
     queryKey: ['batches', 'expiring', days],
     queryFn: async () => {
-      if (USE_DUMMY_DATA) {
+      if (getUseDummyData()) {
         // Add a small delay to ensure dependencies are ready
         await new Promise(resolve => setTimeout(resolve, 100))
-        
+
         try {
           const batches = getDummyExpiringBatches(days)
-          
+
           // If we got an empty array, wait a bit more and retry once
           if (batches.length === 0) {
             await new Promise(resolve => setTimeout(resolve, 200))
             const retryBatches = getDummyExpiringBatches(days)
             return retryBatches
           }
-          
+
           return batches
         } catch (error) {
           console.error('Error fetching expiring batches:', error)
@@ -109,9 +174,26 @@ export function useExpiringBatches(days: number = 30) {
           return getDummyExpiringBatches(days)
         }
       }
-      
+
       const response = await apiClient.get(`/batches/expiring?days=${days}`)
-      return response.data
+      const responseData = response.data
+
+      // Handle wrapped response: { success, message, data: [...] } or direct array
+      if (
+        responseData &&
+        typeof responseData === 'object' &&
+        'data' in responseData &&
+        Array.isArray(responseData.data)
+      ) {
+        return responseData.data
+      }
+
+      // If already an array, return as is
+      if (Array.isArray(responseData)) {
+        return responseData
+      }
+
+      return responseData
     },
     staleTime: 30000, // Consider data fresh for 30 seconds
     refetchOnWindowFocus: true, // Refetch when window regains focus
@@ -121,21 +203,33 @@ export function useExpiringBatches(days: number = 30) {
 // Update batch
 export function useUpdateBatch() {
   const queryClient = useQueryClient()
-  
+
   return useMutation({
     mutationFn: async ({ id, data }: { id: string; data: Partial<Batch> }) => {
-      if (USE_DUMMY_DATA) {
+      if (getUseDummyData()) {
         await new Promise(resolve => setTimeout(resolve, 300))
         const updated = updateDummyBatch(id, data)
         if (!updated) throw new Error('Batch not found')
-        
+
         // Update store reference
         dummyDataStore = getDummyBatchesStore()
         return updated
       }
-      
+
       const response = await apiClient.patch(`/batches/${id}`, data)
-      return response.data
+      const responseData = response.data
+
+      // Handle wrapped response
+      if (
+        responseData &&
+        typeof responseData === 'object' &&
+        'data' in responseData &&
+        !Array.isArray(responseData.data)
+      ) {
+        return responseData.data
+      }
+
+      return responseData
     },
     onSuccess: (_, variables) => {
       queryClient.invalidateQueries({ queryKey: ['batches'] })
@@ -145,22 +239,63 @@ export function useUpdateBatch() {
 }
 
 // Create batch
+export interface CreateBatchDto {
+  batchNumber?: string
+  productId: string
+  warehouseId?: string
+  zoneId?: string
+  quantity: number
+  manufacturingDate?: string
+  expiryDate?: string
+  receivedDate?: string
+  status?: BatchStatus
+  notes?: string
+}
+
 export function useCreateBatch() {
   const queryClient = useQueryClient()
-  
+
   return useMutation({
-    mutationFn: async (data: Omit<Batch, 'id' | 'createdAt' | 'updatedAt'>) => {
-      if (USE_DUMMY_DATA) {
+    mutationFn: async (data: CreateBatchDto) => {
+      if (getUseDummyData()) {
         await new Promise(resolve => setTimeout(resolve, 300))
-        const newBatch = createDummyBatch(data)
-        
+        // Convert DTO to Batch format for dummy data
+        const batchData: Omit<Batch, 'id' | 'createdAt' | 'updatedAt'> = {
+          batchNumber: data.batchNumber || `BATCH-${Date.now()}`,
+          productId: data.productId,
+          warehouseId: data.warehouseId || '',
+          zoneId: data.zoneId,
+          totalQuantity: data.quantity,
+          availableQuantity: data.quantity,
+          consumedQuantity: 0,
+          reservedQuantity: 0,
+          manufacturingDate: data.manufacturingDate || new Date().toISOString(),
+          expiryDate: data.expiryDate || new Date().toISOString(),
+          receivedDate: data.receivedDate || new Date().toISOString(),
+          status: data.status || 'ACTIVE',
+          notes: data.notes,
+        }
+        const newBatch = createDummyBatch(batchData)
+
         // Update store reference
         dummyDataStore = getDummyBatchesStore()
         return newBatch
       }
-      
+
       const response = await apiClient.post('/batches', data)
-      return response.data
+      const responseData = response.data
+
+      // Handle wrapped response
+      if (
+        responseData &&
+        typeof responseData === 'object' &&
+        'data' in responseData &&
+        !Array.isArray(responseData.data)
+      ) {
+        return responseData.data
+      }
+
+      return responseData
     },
     onSuccess: () => {
       queryClient.invalidateQueries({ queryKey: ['batches'] })
@@ -173,36 +308,36 @@ export function useBatchesByProduct(productId: string, warehouseId?: string, zon
   return useQuery({
     queryKey: ['batches', 'product', productId, warehouseId, zoneId],
     queryFn: async () => {
-      if (USE_DUMMY_DATA) {
+      if (getUseDummyData()) {
         await new Promise(resolve => setTimeout(resolve, 200))
         let batches = getDummyBatches({ productId, status: 'ACTIVE' }).data
-        
+
         if (warehouseId) {
           batches = batches.filter(b => b.warehouseId === warehouseId)
         }
-        
+
         if (zoneId) {
           batches = batches.filter(b => b.zoneId === zoneId)
         }
-        
+
         // Sort by FIFO (expiry date, then received date, then manufacturing date)
         batches.sort((a, b) => {
           const aExpiry = new Date(a.expiryDate).getTime()
           const bExpiry = new Date(b.expiryDate).getTime()
           if (aExpiry !== bExpiry) return aExpiry - bExpiry
-          
+
           const aReceived = new Date(a.receivedDate).getTime()
           const bReceived = new Date(b.receivedDate).getTime()
           if (aReceived !== bReceived) return aReceived - bReceived
-          
+
           const aManufacturing = new Date(a.manufacturingDate).getTime()
           const bManufacturing = new Date(b.manufacturingDate).getTime()
           return aManufacturing - bManufacturing
         })
-        
+
         return batches
       }
-      
+
       const params = new URLSearchParams()
       params.append('productId', productId)
       params.append('status', 'ACTIVE')
@@ -210,9 +345,26 @@ export function useBatchesByProduct(productId: string, warehouseId?: string, zon
       if (zoneId) params.append('zoneId', zoneId)
       params.append('sortBy', 'expiryDate')
       params.append('sortOrder', 'asc')
-      
+
       const response = await apiClient.get(`/batches?${params.toString()}`)
-      return response.data?.data || response.data || []
+      const responseData = response.data
+
+      // Handle wrapped response
+      if (
+        responseData &&
+        typeof responseData === 'object' &&
+        'data' in responseData &&
+        Array.isArray(responseData.data)
+      ) {
+        return responseData.data
+      }
+
+      // If already an array, return as is
+      if (Array.isArray(responseData)) {
+        return responseData
+      }
+
+      return []
     },
     enabled: !!productId,
   })

@@ -107,11 +107,10 @@ export default function HeldInvoicesListModal({
                   {heldInvoices.map((invoice) => (
                     <div
                       key={invoice.id}
-                      className={`p-4 cursor-pointer transition-all border rounded-xl ${
-                        selectedInvoice?.id === invoice.id
+                      className={`p-4 cursor-pointer transition-all border rounded-xl ${selectedInvoice?.id === invoice.id
                           ? 'border-emerald-400 bg-gradient-to-r from-emerald-50 to-sky-50 shadow-lg'
                           : 'border-transparent hover:bg-white'
-                      }`}
+                        }`}
                       onClick={() => setSelectedInvoice(invoice)}
                     >
                       <div className="flex items-start justify-between">
@@ -198,6 +197,15 @@ export default function HeldInvoicesListModal({
                       <div>
                         <div className="text-slate-500 font-medium uppercase text-xs tracking-wide">Customer</div>
                         <div className="font-medium text-slate-900">{selectedInvoice.customer.name}</div>
+                      </div>
+                    )}
+
+                    {selectedInvoice.broker && (
+                      <div>
+                        <div className="text-slate-500 font-medium uppercase text-xs tracking-wide">Broker</div>
+                        <div className="font-medium text-slate-900">
+                          {selectedInvoice.broker.name} ({selectedInvoice.broker.brokerCode})
+                        </div>
                       </div>
                     )}
 

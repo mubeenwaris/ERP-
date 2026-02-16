@@ -1,8 +1,8 @@
-import { Injectable, Logger } from '@nestjs/common';
-import { Cron, CronExpression } from '@nestjs/schedule';
-import { MultiTenantPrismaService } from '../../prisma/multi-tenant-prisma.service';
-import { MasterPrismaService } from '../../master-prisma/master-prisma.service';
-import { CapacityService } from './capacity.service';
+import { Injectable, Logger } from "@nestjs/common";
+import { Cron, CronExpression } from "@nestjs/schedule";
+import { MultiTenantPrismaService } from "../../prisma/multi-tenant-prisma.service";
+import { MasterPrismaService } from "../../master-prisma/master-prisma.service";
+import { CapacityService } from "../../common/services/capacity.service";
 
 /**
  * Scheduled tasks for capacity monitoring
@@ -24,7 +24,7 @@ export class CapacitySchedulerService {
    */
   @Cron(CronExpression.EVERY_HOUR)
   async handleCapacityMonitoring() {
-    this.logger.log('Starting hourly capacity monitoring...');
+    this.logger.log("Starting hourly capacity monitoring...");
 
     try {
       // Get all tenants from master database
@@ -42,21 +42,30 @@ export class CapacitySchedulerService {
 
       for (const tenant of tenants) {
         try {
-          const tenantClient = await this.multiTenantPrisma.getTenantClient(tenant.id);
-          
+          const tenantClient = await this.multiTenantPrisma.getTenantClient(
+            tenant.id,
+          );
+
           if (tenantClient) {
-            await this.capacityService.updateAllWarehouseCapacities(tenantClient);
-            this.logger.log(`Updated capacities for tenant: ${tenant.name} (${tenant.id})`);
+            await this.capacityService.updateAllWarehouseCapacities(
+              tenantClient,
+            );
+            this.logger.log(
+              `Updated capacities for tenant: ${tenant.name} (${tenant.id})`,
+            );
           }
         } catch (error) {
-          this.logger.error(`Failed to update capacities for tenant ${tenant.id}:`, error);
+          this.logger.error(
+            `Failed to update capacities for tenant ${tenant.id}:`,
+            error,
+          );
           // Continue with next tenant
         }
       }
 
-      this.logger.log('Hourly capacity monitoring completed');
+      this.logger.log("Hourly capacity monitoring completed");
     } catch (error) {
-      this.logger.error('Error in hourly capacity monitoring:', error);
+      this.logger.error("Error in hourly capacity monitoring:", error);
     }
   }
 
@@ -64,10 +73,9 @@ export class CapacitySchedulerService {
    * Daily capacity check (backup)
    * Runs every day at 2 AM
    */
-  @Cron('0 2 * * *')
+  @Cron("0 2 * * *")
   async handleDailyCapacityCheck() {
-    this.logger.log('Starting daily capacity check...');
+    this.logger.log("Starting daily capacity check...");
     await this.handleCapacityMonitoring();
   }
 }
-

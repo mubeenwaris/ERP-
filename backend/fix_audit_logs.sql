@@ -1,0 +1,5 @@
+-- Fix audit_logs table
+ALTER TABLE audit_logs ADD COLUMN IF NOT EXISTS actor_id TEXT NOT NULL DEFAULT 'SYSTEM';
+ALTER TABLE audit_logs ADD COLUMN IF NOT EXISTS actor_type "ActorType" NOT NULL DEFAULT 'USER';
+ALTER TABLE audit_logs ALTER COLUMN user_id DROP NOT NULL;
+ALTER TABLE audit_logs ALTER COLUMN action TYPE TEXT;

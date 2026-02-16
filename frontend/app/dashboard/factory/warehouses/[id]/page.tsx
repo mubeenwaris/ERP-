@@ -1,6 +1,6 @@
 'use client'
 
-import { useState } from 'react'
+import { useState, useEffect } from 'react'
 import { useParams, useRouter } from 'next/navigation'
 import { toast } from 'react-hot-toast'
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card'
@@ -42,6 +42,32 @@ export default function WarehouseDetailsPage() {
   const { data: zones, isLoading: zonesLoading } = useWarehouseZones(warehouseId)
   const { data: stockSummary, isLoading: stockLoading } = useWarehouseStockSummary(warehouseId)
 
+  // #region agent log
+  useEffect(() => {
+    fetch('http://127.0.0.1:7242/ingest/56a9e1c9-01c1-40be-a4cd-798dd9e71b5f',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({location:'warehouses/[id]/page.tsx:43',message:'StockSummary data received',data:{stockSummary,stockSummaryType:typeof stockSummary,isArray:Array.isArray(stockSummary),hasData:'data' in (stockSummary||{}),stockSummaryData:stockSummary?.data,stockSummaryDataIsArray:Array.isArray(stockSummary?.data),stockSummaryKeys:stockSummary?Object.keys(stockSummary):null},timestamp:Date.now(),sessionId:'debug-session',runId:'run1',hypothesisId:'J'})}).catch(()=>{});
+  }, [stockSummary]);
+  // #endregion
+
+  // #region agent log
+  useEffect(() => {
+    fetch('http://127.0.0.1:7242/ingest/56a9e1c9-01c1-40be-a4cd-798dd9e71b5f',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({location:'warehouses/[id]/page.tsx:42',message:'Zones data received',data:{zones:zones,zonesType:typeof zones,isArray:Array.isArray(zones),zonesLength:Array.isArray(zones)?zones.length:null,zonesKeys:zones?Object.keys(zones):null,hasData:'data' in (zones||{}),zonesData:zones?.data},timestamp:Date.now(),sessionId:'debug-session',runId:'run1',hypothesisId:'G'})}).catch(()=>{});
+  }, [zones]);
+  // #endregion
+
+  // #region agent log
+  useEffect(() => {
+    if (warehouse) {
+      fetch('http://127.0.0.1:7242/ingest/56a9e1c9-01c1-40be-a4cd-798dd9e71b5f',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({location:'warehouses/[id]/page.tsx:38',message:'Warehouse data received',data:{warehouseId:warehouse.id,warehouseName:warehouse.name,hasTotalCapacity:'totalCapacity' in warehouse,totalCapacity:warehouse.totalCapacity,hasUsedCapacity:'usedCapacity' in warehouse,usedCapacity:warehouse.usedCapacity,hasAvailableCapacity:'availableCapacity' in warehouse,availableCapacity:warehouse.availableCapacity,hasCapacityUnit:'capacityUnit' in warehouse,capacityUnit:warehouse.capacityUnit,warehouseKeys:Object.keys(warehouse),totalCapacityType:typeof warehouse.totalCapacity},timestamp:Date.now(),sessionId:'debug-session',runId:'run1',hypothesisId:'A'})}).catch(()=>{});
+    }
+    if (capacityInfo) {
+      fetch('http://127.0.0.1:7242/ingest/56a9e1c9-01c1-40be-a4cd-798dd9e71b5f',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({location:'warehouses/[id]/page.tsx:40',message:'CapacityInfo data received',data:{capacityInfo,capacityInfoType:typeof capacityInfo,hasTotalCapacity:'totalCapacity' in (capacityInfo||{}),totalCapacity:capacityInfo?.totalCapacity,hasUsedCapacity:'usedCapacity' in (capacityInfo||{}),usedCapacity:capacityInfo?.usedCapacity,hasAvailableCapacity:'availableCapacity' in (capacityInfo||{}),availableCapacity:capacityInfo?.availableCapacity,capacityInfoKeys:capacityInfo?Object.keys(capacityInfo):null},timestamp:Date.now(),sessionId:'debug-session',runId:'run1',hypothesisId:'N'})}).catch(()=>{});
+    }
+    if (alerts) {
+      fetch('http://127.0.0.1:7242/ingest/56a9e1c9-01c1-40be-a4cd-798dd9e71b5f',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({location:'warehouses/[id]/page.tsx:41',message:'Alerts data received',data:{alerts,alertsType:typeof alerts,isArray:Array.isArray(alerts),alertsLength:Array.isArray(alerts)?alerts.length:null,hasData:'data' in (alerts||{}),alertsData:alerts?.data,alertsDataIsArray:Array.isArray(alerts?.data),alertsKeys:alerts?Object.keys(alerts):null},timestamp:Date.now(),sessionId:'debug-session',runId:'run1',hypothesisId:'S'})}).catch(()=>{});
+    }
+  }, [warehouse, capacityInfo, alerts]);
+  // #endregion
+
   const assignManagerMutation = useAssignWarehouseManager()
   const removeManagerMutation = useRemoveWarehouseManager()
   const updateStatusMutation = useUpdateWarehouseStatus()
@@ -57,10 +83,23 @@ export default function WarehouseDetailsPage() {
         return dummyUsers.map(u => ({ id: u.id, name: u.name, email: u.email }))
       }
       const response = await apiClient.get('/users?limit=100')
-      return response.data?.data || response.data || []
+      const responseData = response.data
+      // Handle wrapped response from ResponseInterceptor
+      if (responseData && typeof responseData === 'object' && 'data' in responseData && !Array.isArray(responseData.data)) {
+        return responseData.data
+      }
+      return responseData
     },
   })
-  const users = (usersData || []) as Array<{ id: string; name: string; email: string }>
+  // Handle wrapped response: { success, message, data: { data: [...], meta: {...} } }
+  // Or direct response: { data: [...], meta: {...} }
+  const users: Array<{ id: string; name: string; email: string }> = Array.isArray(usersData?.data) 
+    ? usersData.data 
+    : Array.isArray(usersData?.data?.data)
+    ? usersData.data.data
+    : Array.isArray(usersData)
+    ? usersData
+    : []
 
   // Modal states
   const [isDeleteOpen, setIsDeleteOpen] = useState(false)
@@ -81,7 +120,8 @@ export default function WarehouseDetailsPage() {
   }
 
   const getCapacityPercentage = () => {
-    if (!warehouse || warehouse.totalCapacity === 0) return 0
+    if (!warehouse || !warehouse.totalCapacity || warehouse.totalCapacity === 0) return 0
+    if (!warehouse.usedCapacity) return 0
     return Math.round((warehouse.usedCapacity / warehouse.totalCapacity) * 100)
   }
 
@@ -370,19 +410,19 @@ export default function WarehouseDetailsPage() {
                       <div>
                         <p className="text-sm text-gray-600 mb-1">Total Capacity</p>
                         <p className="text-gray-900 font-semibold">
-                          {warehouse.totalCapacity.toFixed(2)} {warehouse.capacityUnit}
+                          {warehouse?.totalCapacity != null ? warehouse.totalCapacity.toFixed(2) : 'N/A'} {warehouse?.capacityUnit || ''}
                         </p>
                       </div>
                       <div>
                         <p className="text-sm text-gray-600 mb-1">Used Capacity</p>
                         <p className="text-gray-900 font-semibold">
-                          {warehouse.usedCapacity.toFixed(2)} {warehouse.capacityUnit}
+                          {warehouse?.usedCapacity != null ? warehouse.usedCapacity.toFixed(2) : 'N/A'} {warehouse?.capacityUnit || ''}
                         </p>
                       </div>
                       <div>
                         <p className="text-sm text-gray-600 mb-1">Available Capacity</p>
                         <p className="text-gray-900 font-semibold">
-                          {warehouse.availableCapacity.toFixed(2)} {warehouse.capacityUnit}
+                          {warehouse?.availableCapacity != null ? warehouse.availableCapacity.toFixed(2) : 'N/A'} {warehouse?.capacityUnit || ''}
                         </p>
                       </div>
                       <div>
@@ -420,7 +460,7 @@ export default function WarehouseDetailsPage() {
                     <div className="flex items-center justify-center py-12">
                       <Loader2 className="h-8 w-8 animate-spin text-gray-400" />
                     </div>
-                  ) : !zones || zones.length === 0 ? (
+                  ) : !zones || !Array.isArray(zones) || zones.length === 0 ? (
                     <div className="text-center py-12">
                       <MapPin className="h-12 w-12 mx-auto mb-4 text-gray-400" />
                       <p className="text-gray-600 font-medium">No zones found</p>
@@ -435,7 +475,7 @@ export default function WarehouseDetailsPage() {
                     </div>
                   ) : (
                     <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-4">
-                      {zones.slice(0, 6).map((zone) => (
+                      {(Array.isArray(zones) ? zones : []).slice(0, 6).map((zone) => (
                         <ZoneCard
                           key={zone.id}
                           zone={zone}
@@ -465,7 +505,7 @@ export default function WarehouseDetailsPage() {
                     <div className="flex items-center justify-center py-12">
                       <Loader2 className="h-8 w-8 animate-spin text-gray-400" />
                     </div>
-                  ) : !stockSummary || (Array.isArray(stockSummary) ? stockSummary.length === 0 : !stockSummary.data || stockSummary.data.length === 0) ? (
+                  ) : !stockSummary || !Array.isArray(stockSummary?.data) || stockSummary.data.length === 0 ? (
                     <div className="text-center py-12">
                       <Boxes className="h-12 w-12 mx-auto mb-4 text-gray-400" />
                       <p className="text-gray-600 font-medium">No stock found</p>
@@ -484,7 +524,7 @@ export default function WarehouseDetailsPage() {
                           </TableRow>
                         </TableHeader>
                         <TableBody>
-                          {(Array.isArray(stockSummary) ? stockSummary : (stockSummary as any)?.data || []).slice(0, 10).map((item: any, index: number) => (
+                          {(Array.isArray(stockSummary?.data) ? stockSummary.data : []).slice(0, 10).map((item: any, index: number) => (
                             <TableRow key={index} className="border-gray-200 hover:bg-gray-50">
                               <TableCell className="font-medium text-gray-900">
                                 {item.product?.name || `Product ${index + 1}`}
@@ -531,28 +571,37 @@ export default function WarehouseDetailsPage() {
                         <div className="p-4 bg-gray-50 rounded-lg border border-gray-200">
                           <p className="text-sm text-gray-600 mb-1">Total Capacity</p>
                           <p className="text-2xl font-bold text-gray-900">
-                            {capacityInfo.totalCapacity?.toFixed(2) || warehouse.totalCapacity.toFixed(2)} {warehouse.capacityUnit}
+                            {(() => {
+                              const value = capacityInfo?.totalCapacity ?? warehouse?.totalCapacity;
+                              return value != null ? value.toFixed(2) : 'N/A';
+                            })()} {warehouse?.capacityUnit || ''}
                           </p>
                         </div>
                         <div className="p-4 bg-gray-50 rounded-lg border border-gray-200">
                           <p className="text-sm text-gray-600 mb-1">Used Capacity</p>
                           <p className="text-2xl font-bold text-gray-900">
-                            {capacityInfo.usedCapacity?.toFixed(2) || warehouse.usedCapacity.toFixed(2)} {warehouse.capacityUnit}
+                            {(() => {
+                              const value = capacityInfo?.usedCapacity ?? warehouse?.usedCapacity;
+                              return value != null ? value.toFixed(2) : 'N/A';
+                            })()} {warehouse?.capacityUnit || ''}
                           </p>
                         </div>
                         <div className="p-4 bg-gray-50 rounded-lg border border-gray-200">
                           <p className="text-sm text-gray-600 mb-1">Available Capacity</p>
                           <p className="text-2xl font-bold text-gray-900">
-                            {capacityInfo.availableCapacity?.toFixed(2) || warehouse.availableCapacity.toFixed(2)} {warehouse.capacityUnit}
+                            {(() => {
+                              const value = capacityInfo?.availableCapacity ?? warehouse?.availableCapacity;
+                              return value != null ? value.toFixed(2) : 'N/A';
+                            })()} {warehouse?.capacityUnit || ''}
                           </p>
                         </div>
                       </div>
-                      {capacityInfo.capacityPercentage !== undefined && (
+                      {capacityInfo?.capacityPercentage != null && (
                         <div>
                           <div className="flex justify-between mb-2">
                             <span className="text-sm text-gray-600">Capacity Percentage</span>
                             <span className={`text-sm font-bold px-3 py-1 rounded-lg border ${getCapacityColor(capacityInfo.capacityPercentage)}`}>
-                              {capacityInfo.capacityPercentage.toFixed(2)}%
+                              {capacityInfo?.capacityPercentage?.toFixed(2) || '0.00'}%
                             </span>
                           </div>
                           <div className="w-full bg-gray-200 rounded-full h-6">
@@ -596,7 +645,7 @@ export default function WarehouseDetailsPage() {
                     <div className="flex items-center justify-center py-12">
                       <Loader2 className="h-8 w-8 animate-spin text-gray-400" />
                     </div>
-                  ) : !alerts || alerts.length === 0 ? (
+                  ) : !alerts || !Array.isArray(alerts) || alerts.length === 0 ? (
                     <div className="text-center py-12">
                       <AlertTriangle className="h-12 w-12 mx-auto mb-4 text-gray-400" />
                       <p className="text-gray-600 font-medium">No active alerts</p>
@@ -604,7 +653,7 @@ export default function WarehouseDetailsPage() {
                     </div>
                   ) : (
                     <div className="space-y-4">
-                      {alerts.map((alert) => (
+                      {(Array.isArray(alerts) ? alerts : []).map((alert) => (
                         <div
                           key={alert.id}
                           className={`p-4 rounded-lg border ${getAlertLevelColor(alert.alertLevel)}`}
@@ -625,11 +674,11 @@ export default function WarehouseDetailsPage() {
                               <div className="grid grid-cols-3 gap-4 text-sm">
                                 <div>
                                   <p className="text-gray-600">Current Capacity</p>
-                                  <p className="text-gray-900 font-semibold">{alert.currentCapacity.toFixed(2)}%</p>
+                                  <p className="text-gray-900 font-semibold">{alert.currentCapacity != null ? alert.currentCapacity.toFixed(2) : 'N/A'}%</p>
                                 </div>
                                 <div>
                                   <p className="text-gray-600">Threshold</p>
-                                  <p className="text-gray-900 font-semibold">{alert.threshold.toFixed(2)}%</p>
+                                  <p className="text-gray-900 font-semibold">{alert.threshold != null ? alert.threshold.toFixed(2) : 'N/A'}%</p>
                                 </div>
                                 <div>
                                   <p className="text-gray-600">Created</p>

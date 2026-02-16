@@ -1,11 +1,15 @@
-import { BadRequestException, Injectable } from '@nestjs/common';
-import { Prisma, PrismaClient } from '@prisma/client';
+import { BadRequestException, Injectable } from "@nestjs/common";
+import { Prisma, PrismaClient } from "@prisma/client";
 
 @Injectable()
 export class AuditService {
-  private getPrisma(tenantClient?: PrismaClient | Prisma.TransactionClient): PrismaClient | Prisma.TransactionClient {
+  private getPrisma(
+    tenantClient?: PrismaClient | Prisma.TransactionClient,
+  ): PrismaClient | Prisma.TransactionClient {
     if (!tenantClient) {
-      throw new BadRequestException('Tenant context is required for audit operations');
+      throw new BadRequestException(
+        "Tenant context is required for audit operations",
+      );
     }
 
     return tenantClient;
@@ -13,7 +17,7 @@ export class AuditService {
 
   async findAll(
     tenantClient: PrismaClient | Prisma.TransactionClient,
-    userId?: string,
+    actorId?: string,
     entityName?: string,
     action?: string,
     limit: number = 100,
@@ -22,15 +26,15 @@ export class AuditService {
     const prisma = this.getPrisma(tenantClient);
 
     const where: any = {};
-    
-    if (userId) {
-      where.userId = userId;
+
+    if (actorId) {
+      where.actorId = actorId;
     }
-    
+
     if (entityName) {
       where.entityName = entityName;
     }
-    
+
     if (action) {
       where.action = action;
     }
@@ -44,10 +48,11 @@ export class AuditService {
               id: true,
               name: true,
               email: true,
+              role: true,
             },
           },
         },
-        orderBy: { timestamp: 'desc' },
+        orderBy: { timestamp: "desc" },
         take: limit,
         skip: offset,
       }),
@@ -62,7 +67,10 @@ export class AuditService {
     };
   }
 
-  async findOne(tenantClient: PrismaClient | Prisma.TransactionClient, id: string) {
+  async findOne(
+    tenantClient: PrismaClient | Prisma.TransactionClient,
+    id: string,
+  ) {
     const prisma = this.getPrisma(tenantClient);
 
     return prisma.auditLog.findUnique({
@@ -73,6 +81,7 @@ export class AuditService {
             id: true,
             name: true,
             email: true,
+            role: true,
           },
         },
       },
@@ -81,10 +90,11 @@ export class AuditService {
 
   async log(
     tenantClient: PrismaClient | Prisma.TransactionClient,
-    userId: string,
+    actorId: string,
+    actorType: "USER" | "SYSTEM" | "SUPER_ADMIN",
     entityName: string,
     entityId: string,
-    action: 'CREATE' | 'UPDATE' | 'DELETE' | 'UPDATE_PAYMENT' | 'MARK_RECEIVED' | 'CREATE_RETURN' | 'BULK_ADJUST' | 'BULK_TRANSFER' | 'APPROVE' | 'PAY',
+    action: string,
     oldValue?: any,
     newValue?: any,
   ) {
@@ -92,7 +102,9 @@ export class AuditService {
 
     return prisma.auditLog.create({
       data: {
-        userId,
+        actorId,
+        actorType,
+        userId: actorType === "USER" ? actorId : undefined,
         entityName,
         entityId,
         action,
@@ -109,19 +121,20 @@ export class AuditService {
       prisma.auditLog.count(),
       prisma.auditLog.findMany({
         take: 10,
-        orderBy: { timestamp: 'desc' },
+        orderBy: { timestamp: "desc" },
         include: {
           user: {
             select: {
               id: true,
               name: true,
               email: true,
+              role: true,
             },
           },
         },
       }),
       prisma.auditLog.groupBy({
-        by: ['action'],
+        by: ["action"],
         _count: {
           action: true,
         },
@@ -131,10 +144,13 @@ export class AuditService {
     return {
       totalLogs,
       recentLogs,
-      actionCounts: actionCounts.reduce((acc, item) => {
-        acc[item.action] = item._count.action;
-        return acc;
-      }, {} as Record<string, number>),
+      actionCounts: actionCounts.reduce(
+        (acc, item) => {
+          acc[item.action] = item._count.action;
+          return acc;
+        },
+        {} as Record<string, number>,
+      ),
     };
   }
 }

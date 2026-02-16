@@ -1,7 +1,7 @@
 // Dummy data generator for Material Requests
 // This file provides realistic dummy data for testing and development
 
-export type MaterialRequestStatus = 'PENDING' | 'APPROVED' | 'REJECTED' | 'RELEASED' | 'COMPLETED' | 'DRAFT'
+export type MaterialRequestStatus = 'PENDING' | 'APPROVED' | 'REJECTED' | 'FULFILLED' | 'CANCELLED' | 'DRAFT'
 export type MaterialRequestPriority = 'LOW' | 'MEDIUM' | 'HIGH' | 'URGENT'
 
 export interface MaterialRequestItem {
@@ -60,13 +60,12 @@ export interface MaterialRequest {
   }
   rejectedAt?: string
   rejectionReason?: string
-  releasedBy?: {
+  fulfilledBy?: {
     id: string
     name: string
     email: string
   }
-  releasedAt?: string
-  completedAt?: string
+  fulfilledAt?: string
   createdAt: string
   updatedAt: string
   statusHistory?: Array<{
@@ -126,7 +125,7 @@ const dummyPlants = [
   { id: 'plant-3', name: 'Assembly Plant', code: 'PLT-003' },
 ]
 
-const statuses: MaterialRequestStatus[] = ['PENDING', 'APPROVED', 'REJECTED', 'RELEASED', 'COMPLETED', 'DRAFT']
+const statuses: MaterialRequestStatus[] = ['PENDING', 'APPROVED', 'REJECTED', 'FULFILLED', 'CANCELLED', 'DRAFT']
 const priorities: MaterialRequestPriority[] = ['LOW', 'MEDIUM', 'HIGH', 'URGENT']
 
 export function generateDummyMaterialRequests(count: number = 35): MaterialRequest[] {
@@ -186,7 +185,7 @@ export function generateDummyMaterialRequests(count: number = 35): MaterialReque
       })
     }
     
-    if (status === 'APPROVED' || status === 'RELEASED' || status === 'COMPLETED') {
+    if (status === 'APPROVED' || status === 'FULFILLED') {
       const approver = dummyUsers[Math.floor(Math.random() * dummyUsers.length)]
       const approvedAt = new Date(requestDate.getTime() + 1000 * 60 * 60 * 24)
       statusHistory.push({
@@ -207,22 +206,13 @@ export function generateDummyMaterialRequests(count: number = 35): MaterialReque
       })
     }
     
-    if (status === 'RELEASED' || status === 'COMPLETED') {
-      const releaser = dummyUsers[Math.floor(Math.random() * dummyUsers.length)]
-      const releasedAt = new Date(requestDate.getTime() + 1000 * 60 * 60 * 48)
+    if (status === 'FULFILLED') {
+      const fulfiller = dummyUsers[Math.floor(Math.random() * dummyUsers.length)]
+      const fulfilledAt = new Date(requestDate.getTime() + 1000 * 60 * 60 * 48)
       statusHistory.push({
-        status: 'RELEASED',
-        changedBy: releaser,
-        changedAt: releasedAt.toISOString(),
-      })
-    }
-    
-    if (status === 'COMPLETED') {
-      const completedAt = new Date(requestDate.getTime() + 1000 * 60 * 60 * 72)
-      statusHistory.push({
-        status: 'COMPLETED',
-        changedBy: dummyUsers[Math.floor(Math.random() * dummyUsers.length)],
-        changedAt: completedAt.toISOString(),
+        status: 'FULFILLED',
+        changedBy: fulfiller,
+        changedAt: fulfilledAt.toISOString(),
       })
     }
     
@@ -242,10 +232,10 @@ export function generateDummyMaterialRequests(count: number = 35): MaterialReque
       itemsCount: items.length,
       totalQuantity,
       notes: Math.random() > 0.5 ? 'Additional notes and requirements for this material request' : undefined,
-      approvedBy: status === 'APPROVED' || status === 'RELEASED' || status === 'COMPLETED' 
+      approvedBy: status === 'APPROVED' || status === 'FULFILLED' 
         ? dummyUsers[Math.floor(Math.random() * dummyUsers.length)]
         : undefined,
-      approvedAt: status === 'APPROVED' || status === 'RELEASED' || status === 'COMPLETED'
+      approvedAt: status === 'APPROVED' || status === 'FULFILLED'
         ? new Date(requestDate.getTime() + 1000 * 60 * 60 * 24).toISOString()
         : undefined,
       rejectedBy: status === 'REJECTED' ? dummyUsers[Math.floor(Math.random() * dummyUsers.length)] : undefined,
@@ -253,14 +243,11 @@ export function generateDummyMaterialRequests(count: number = 35): MaterialReque
         ? new Date(requestDate.getTime() + 1000 * 60 * 60 * 24).toISOString()
         : undefined,
       rejectionReason: status === 'REJECTED' ? 'Insufficient budget or stock unavailable' : undefined,
-      releasedBy: status === 'RELEASED' || status === 'COMPLETED'
+      fulfilledBy: status === 'FULFILLED'
         ? dummyUsers[Math.floor(Math.random() * dummyUsers.length)]
         : undefined,
-      releasedAt: status === 'RELEASED' || status === 'COMPLETED'
+      fulfilledAt: status === 'FULFILLED'
         ? new Date(requestDate.getTime() + 1000 * 60 * 60 * 48).toISOString()
-        : undefined,
-      completedAt: status === 'COMPLETED'
-        ? new Date(requestDate.getTime() + 1000 * 60 * 60 * 72).toISOString()
         : undefined,
       createdAt: requestDate.toISOString(),
       updatedAt: new Date().toISOString(),
@@ -430,13 +417,12 @@ export function updateDummyMaterialRequestStatus(
     status,
     updatedAt: new Date().toISOString(),
     statusHistory,
-    approvedBy: status === 'APPROVED' || status === 'RELEASED' || status === 'COMPLETED' ? changedBy : request.approvedBy,
-    approvedAt: status === 'APPROVED' || status === 'RELEASED' || status === 'COMPLETED' ? new Date().toISOString() : request.approvedAt,
+    approvedBy: status === 'APPROVED' || status === 'FULFILLED' ? changedBy : request.approvedBy,
+    approvedAt: status === 'APPROVED' || status === 'FULFILLED' ? new Date().toISOString() : request.approvedAt,
     rejectedBy: status === 'REJECTED' ? changedBy : request.rejectedBy,
     rejectedAt: status === 'REJECTED' ? new Date().toISOString() : request.rejectedAt,
-    releasedBy: status === 'RELEASED' || status === 'COMPLETED' ? changedBy : request.releasedBy,
-    releasedAt: status === 'RELEASED' || status === 'COMPLETED' ? new Date().toISOString() : request.releasedAt,
-    completedAt: status === 'COMPLETED' ? new Date().toISOString() : request.completedAt,
+    fulfilledBy: status === 'FULFILLED' ? changedBy : request.fulfilledBy,
+    fulfilledAt: status === 'FULFILLED' ? new Date().toISOString() : request.fulfilledAt,
   }
   
   store[index] = updated

@@ -80,9 +80,9 @@ export const printInvoice = (
 
   // Format date
   const formatDate = (date: Date) => {
-    return date.toLocaleDateString('en-US', { 
-      year: 'numeric', 
-      month: 'long', 
+    return date.toLocaleDateString('en-US', {
+      year: 'numeric',
+      month: 'long',
       day: 'numeric',
       hour: '2-digit',
       minute: '2-digit'
@@ -291,9 +291,12 @@ export const printInvoice = (
               <p><strong>Location:</strong> ${invoiceData.location.name}</p>
             </div>
             <div>
-              <p><strong>Buyer:</strong> ${invoiceData.customer?.name ?? 'Walk-in Customer'}</p>
-              ${invoiceData.customer?.phone ? `<p><strong>Phone:</strong> ${invoiceData.customer.phone}</p>` : ''}
-              ${invoiceData.customer?.email ? `<p><strong>Email:</strong> ${invoiceData.customer.email}</p>` : ''}
+              <p><strong>${invoiceData.broker ? 'Broker' : 'Buyer'}:</strong> 
+                ${invoiceData.broker ? invoiceData.broker.name : (invoiceData.customer?.name ?? 'Walk-in Customer')}
+              </p>
+              ${invoiceData.broker ? `<p><strong>Code:</strong> ${invoiceData.broker.brokerCode}</p>` : ''}
+              ${(invoiceData.broker?.phone || invoiceData.customer?.phone) ? `<p><strong>Phone:</strong> ${invoiceData.broker?.phone || invoiceData.customer?.phone}</p>` : ''}
+              ${(!invoiceData.broker && invoiceData.customer?.email) ? `<p><strong>Email:</strong> ${invoiceData.customer.email}</p>` : ''}
             </div>
           </div>
           ` : ''}
@@ -374,7 +377,7 @@ export const printInvoice = (
   printWindow.document.write(printContent);
   printWindow.document.close();
   printWindow.focus();
-  
+
   // Wait for content to load, then print
   setTimeout(() => {
     printWindow.print();

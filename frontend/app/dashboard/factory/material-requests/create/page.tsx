@@ -1,6 +1,6 @@
 'use client'
 
-import { useState } from 'react'
+import { useState, useMemo, useEffect } from 'react'
 import { useRouter } from 'next/navigation'
 import { useForm, useFieldArray } from 'react-hook-form'
 import { useQuery } from '@tanstack/react-query'
@@ -14,22 +14,10 @@ import { Textarea } from '@/components/ui/textarea'
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@/components/ui/table'
 import { ProtectedRoute } from '@/components/auth/ProtectedRoute'
 import { useCreateMaterialRequest, type CreateMaterialRequestDto, type MaterialRequestPriority } from '@/hooks/useMaterialRequests'
+import { useProducts } from '@/hooks/useProducts'
+import { useWarehouses } from '@/hooks/useWarehouses'
 import { apiClient } from '@/lib/api-client'
 import { ArrowLeft, Plus, Trash2, Loader2, Save, Send, Package } from 'lucide-react'
-
-// Dummy products for selection
-const dummyProducts = [
-  { id: 'prod-1', name: 'Steel Sheets', code: 'STL-001', unit: 'KG' },
-  { id: 'prod-2', name: 'Aluminum Rods', code: 'ALM-002', unit: 'KG' },
-  { id: 'prod-3', name: 'Plastic Pellets', code: 'PLA-003', unit: 'KG' },
-  { id: 'prod-4', name: 'Copper Wire', code: 'COP-004', unit: 'M' },
-  { id: 'prod-5', name: 'Rubber Gaskets', code: 'RUB-005', unit: 'UNIT' },
-  { id: 'prod-6', name: 'Glass Panels', code: 'GLS-006', unit: 'UNIT' },
-  { id: 'prod-7', name: 'Wood Planks', code: 'WOD-007', unit: 'M' },
-  { id: 'prod-8', name: 'Paint Base', code: 'PNT-008', unit: 'L' },
-  { id: 'prod-9', name: 'Screws M6', code: 'SCR-009', unit: 'UNIT' },
-  { id: 'prod-10', name: 'Bolts M8', code: 'BLT-010', unit: 'UNIT' },
-]
 
 interface MaterialRequestFormData {
   plantId?: string
@@ -48,7 +36,9 @@ interface MaterialRequestFormData {
 export default function CreateMaterialRequestPage() {
   const router = useRouter()
   const createMutation = useCreateMaterialRequest()
+  const [warehouseProducts, setWarehouseProducts] = useState<any[]>([])
 
+  // Form state
   const {
     register,
     handleSubmit,
@@ -68,26 +58,84 @@ export default function CreateMaterialRequestPage() {
     name: 'items',
   })
 
-  // Use dummy data for warehouses and plants
-  const { data: warehousesData } = useQuery({
-    queryKey: ['warehouses'],
-    queryFn: async () => {
-      const USE_DUMMY_DATA = true
-      if (USE_DUMMY_DATA) {
-        await new Promise(resolve => setTimeout(resolve, 100))
-        const { dummyWarehouses } = await import('@/data/dummy/factory/warehouses')
-        return dummyWarehouses.map(w => ({ id: w.id, name: w.name, code: w.code }))
-      }
-      const response = await apiClient.get('/warehouses')
-      return response.data?.data || response.data || []
-    },
+  // Watch warehouse selection
+  const selectedWarehouse = watch('warehouseId')
+
+  // Use useWarehouses hook to properly fetch warehouses (handles response unwrapping)
+  const { data: warehousesData } = useWarehouses({
+    isActive: true,
+    limit: 100,
   })
-  const warehouses = warehousesData || []
+
+  // Extract warehouses array from response - useWarehouses returns { data: [...], meta: {...} }
+  const allWarehouses = Array.isArray(warehousesData?.data)
+    ? warehousesData.data
+    : []
+
+  // Filter to only show STORAGE warehouses for Material Request (dispatch warehouses not allowed)
+  const warehouses = useMemo(() => {
+    return allWarehouses.filter((w: any) => w.warehouseType === 'STORAGE')
+  }, [allWarehouses])
+
+  // Fetch products available in selected warehouse
+  const { data: warehouseProductsData, isLoading: isLoadingWarehouseProducts, error: warehouseProductsError } = useQuery({
+    queryKey: ['warehouse-products', selectedWarehouse],
+    queryFn: async () => {
+      if (!selectedWarehouse) return { data: [], count: 0 }
+      try {
+        const url = `/material-requests/warehouse/${selectedWarehouse}/products`
+        console.log('[WAREHOUSE-PRODUCTS] Fetching from URL:', url)
+        console.log('[WAREHOUSE-PRODUCTS] Selected Warehouse ID:', selectedWarehouse)
+        const response = await apiClient.get(url)
+        console.log('[WAREHOUSE-PRODUCTS] Full Response:', response?.data)
+
+        // Handle wrapped response: { success: true, data: { data: [...], count: N } }
+        const responseData = response?.data
+        if (responseData?.data && responseData.data.data) {
+          console.log('[WAREHOUSE-PRODUCTS] Unwrapped products:', responseData.data.data)
+          return responseData.data // Return { data: [...], count: N }
+        }
+
+        // Fallback for direct response structure: { data: [...], count: N }
+        if (responseData?.data && Array.isArray(responseData.data)) {
+          return responseData // Return as is
+        }
+
+        return { data: [], count: 0 }
+      } catch (error: any) {
+        console.error('[WAREHOUSE-PRODUCTS] Error Details:', {
+          message: error?.message,
+          status: error?.response?.status,
+          statusText: error?.response?.statusText,
+          url: error?.config?.url,
+          data: error?.response?.data,
+          fullError: error,
+        })
+        throw error
+      }
+    },
+    enabled: !!selectedWarehouse,
+  })
+
+  // Update warehouse products when data changes
+  useEffect(() => {
+    if (warehouseProductsError) {
+      console.error('[WAREHOUSE-PRODUCTS-EFFECT] Error:', warehouseProductsError)
+      setWarehouseProducts([])
+    } else if (warehouseProductsData?.data && Array.isArray(warehouseProductsData.data)) {
+      setWarehouseProducts(warehouseProductsData.data)
+    } else {
+      setWarehouseProducts([])
+    }
+  }, [warehouseProductsData, warehouseProductsError])
+
+  // Products to display in dropdown (from warehouse, not all products) - ensure it's always an array
+  const productOptions = Array.isArray(warehouseProducts) ? warehouseProducts : []
 
   const { data: plantsData } = useQuery({
     queryKey: ['plants'],
     queryFn: async () => {
-      const USE_DUMMY_DATA = true
+      const USE_DUMMY_DATA = process.env.NEXT_PUBLIC_USE_DUMMY_DATA === 'true'
       if (USE_DUMMY_DATA) {
         await new Promise(resolve => setTimeout(resolve, 100))
         const { getDummyPlants } = await import('@/data/dummy/factory/plants')
@@ -95,7 +143,7 @@ export default function CreateMaterialRequestPage() {
         return result.data.map(p => ({ id: p.id, name: p.name, code: p.code }))
       }
       const response = await apiClient.get('/plants')
-      return response.data?.data || response.data || []
+      return response?.data?.data || response?.data || []
     },
   })
   const plants = plantsData || []
@@ -108,6 +156,47 @@ export default function CreateMaterialRequestPage() {
       return
     }
 
+    // Validate required fields
+    if (!data.warehouseId && !data.plantId) {
+      toast.error('Please select a warehouse or plant')
+      return
+    }
+
+    // Validate items have productId and quantity > 0
+    const invalidItems = data.items.filter(item => !item.productId || item.quantity <= 0)
+    if (invalidItems.length > 0) {
+      toast.error('Please ensure all items have a product selected and quantity greater than 0')
+      return
+    }
+
+    // BUSINESS RULE: Validate requested quantity doesn't exceed available stock
+    if (data.warehouseId && Array.isArray(productOptions)) {
+      const insufficientStockItems = []
+      for (const item of data.items) {
+        if (item.productId && item.quantity > 0) {
+          const product = productOptions.find(p => p.id === item.productId)
+          if (product && product.availableQuantity < item.quantity) {
+            insufficientStockItems.push({
+              productName: product.name,
+              requested: item.quantity,
+              available: product.availableQuantity,
+            })
+          }
+        }
+      }
+
+      if (insufficientStockItems.length > 0) {
+        const itemDetails = insufficientStockItems
+          .map(it => `- ${it.productName}: Requested ${it.requested}, Available ${it.available}`)
+          .join('\n')
+        toast.error(
+          `Insufficient stock in warehouse:\n${itemDetails}\n\n` +
+          `Please reduce quantities or wait for stock replenishment.`
+        )
+        return
+      }
+    }
+
     try {
       const requestData: CreateMaterialRequestDto = {
         plantId: data.plantId || undefined,
@@ -115,7 +204,7 @@ export default function CreateMaterialRequestPage() {
         priority: data.priority,
         requiredDate: data.requiredDate || undefined,
         notes: data.notes || undefined,
-        items: data.items,
+        items: data.items.filter(item => item.productId && item.quantity > 0), // Filter out invalid items
       }
 
       await createMutation.mutateAsync(requestData)
@@ -123,7 +212,8 @@ export default function CreateMaterialRequestPage() {
       router.push('/dashboard/factory/material-requests')
     } catch (error: any) {
       console.error('Error creating material request:', error)
-      toast.error(error.response?.data?.message || 'Failed to create material request')
+      const errorMessage = error.response?.data?.message || error.message || 'Failed to create material request'
+      toast.error(errorMessage)
     }
   }
 
@@ -137,7 +227,7 @@ export default function CreateMaterialRequestPage() {
   }
 
   const totalItems = fields.length
-  const totalQuantity = fields.reduce((sum, field, index) => {
+  const totalQuantity = fields.reduce((sum: number, field: any, index: number) => {
     const quantity = watch(`items.${index}.quantity`) || 0
     return sum + quantity
   }, 0)
@@ -207,7 +297,7 @@ export default function CreateMaterialRequestPage() {
                             <SelectValue placeholder="Select plant" />
                           </SelectTrigger>
                           <SelectContent>
-                            {plants.map((plant: any) => (
+                            {Array.isArray(plants) && plants.map((plant: any) => (
                               <SelectItem key={plant.id} value={plant.id}>
                                 {plant.name} ({plant.code})
                               </SelectItem>
@@ -220,7 +310,7 @@ export default function CreateMaterialRequestPage() {
                       </div>
                     ) : (
                       <div>
-                        <Label htmlFor="warehouseId" className="text-gray-700">Warehouse *</Label>
+                        <Label htmlFor="warehouseId" className="text-gray-700">Warehouse (STORAGE only) *</Label>
                         <Select
                           value={watch('warehouseId') || ''}
                           onValueChange={(value) => setValue('warehouseId', value)}
@@ -229,13 +319,16 @@ export default function CreateMaterialRequestPage() {
                             <SelectValue placeholder="Select warehouse" />
                           </SelectTrigger>
                           <SelectContent>
-                            {warehouses.map((warehouse: any) => (
+                            {Array.isArray(warehouses) && warehouses.map((warehouse: any) => (
                               <SelectItem key={warehouse.id} value={warehouse.id}>
                                 {warehouse.name} ({warehouse.code})
                               </SelectItem>
                             ))}
                           </SelectContent>
                         </Select>
+                        {warehouses.length === 0 && (
+                          <p className="text-sm text-amber-600 mt-1">No STORAGE warehouses available. Material requests can only use STORAGE warehouses.</p>
+                        )}
                         {errors.warehouseId && (
                           <p className="text-sm text-red-600 mt-1">Warehouse is required</p>
                         )}
@@ -291,7 +384,9 @@ export default function CreateMaterialRequestPage() {
                     <div>
                       <CardTitle className="text-gray-900">Request Items</CardTitle>
                       <CardDescription className="text-gray-600">
-                        Add products and quantities needed
+                        {selectedWarehouse
+                          ? 'Add products and quantities needed from selected warehouse'
+                          : 'Select a warehouse first to see available products'}
                       </CardDescription>
                     </div>
                     <Button
@@ -332,21 +427,48 @@ export default function CreateMaterialRequestPage() {
                                   value={watch(`items.${index}.productId`) || ''}
                                   onValueChange={(value) => {
                                     setValue(`items.${index}.productId`, value)
-                                    const product = dummyProducts.find(p => p.id === value)
+                                    const product = productOptions.find(p => p.id === value)
                                     if (product) {
-                                      setValue(`items.${index}.unit`, product.unit)
+                                      // Handle different unit field names from API
+                                      const unitName =
+                                        (product as any).uom?.name ||
+                                        (product as any).uom?.symbol ||
+                                        (product as any).uomName ||
+                                        (product as any).unit ||
+                                        'UNIT'
+                                      setValue(`items.${index}.unit`, unitName)
+                                    } else {
+                                      setValue(`items.${index}.unit`, 'UNIT')
                                     }
                                   }}
+                                  disabled={isLoadingWarehouseProducts || !selectedWarehouse}
                                 >
                                   <SelectTrigger className="border-gray-300">
-                                    <SelectValue placeholder="Select product" />
+                                    <SelectValue placeholder={
+                                      !selectedWarehouse ? "Select warehouse first" :
+                                        isLoadingWarehouseProducts ? "Loading products..." :
+                                          "Select product"
+                                    } />
                                   </SelectTrigger>
                                   <SelectContent>
-                                    {dummyProducts.map((product) => (
-                                      <SelectItem key={product.id} value={product.id}>
-                                        {product.name} ({product.code})
+                                    {!selectedWarehouse ? (
+                                      <SelectItem value="no-warehouse" disabled>Please select a warehouse first</SelectItem>
+                                    ) : isLoadingWarehouseProducts ? (
+                                      <SelectItem value="loading" disabled>Loading products...</SelectItem>
+                                    ) : !Array.isArray(productOptions) || productOptions.length === 0 ? (
+                                      <SelectItem value="no-products" disabled>
+                                        No products with available stock in selected warehouse
                                       </SelectItem>
-                                    ))}
+                                    ) : (
+                                      productOptions.map((product) => {
+                                        const displayName = `${product.name} (${product.code}) - ${product.availableQuantity} available`
+                                        return (
+                                          <SelectItem key={product.id} value={product.id}>
+                                            {displayName}
+                                          </SelectItem>
+                                        )
+                                      })
+                                    )}
                                   </SelectContent>
                                 </Select>
                               </TableCell>

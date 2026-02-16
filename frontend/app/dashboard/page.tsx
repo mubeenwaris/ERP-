@@ -4,14 +4,14 @@ import { useQuery } from '@tanstack/react-query'
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card'
 import { Button } from '@/components/ui/button'
 import { apiClient } from '@/lib/api-client'
-import { 
-  Package, 
-  ShoppingCart, 
-  TrendingUp, 
-  DollarSign, 
-  Users, 
-  BarChart3, 
-  ArrowRight, 
+import {
+  Package,
+  ShoppingCart,
+  TrendingUp,
+  DollarSign,
+  Users,
+  BarChart3,
+  ArrowRight,
   Plus,
   AlertTriangle,
   Activity,
@@ -21,65 +21,28 @@ import {
 import { useBranding } from '@/hooks/useBranding'
 import { useRouter } from 'next/navigation'
 import Link from 'next/link'
-
-// Set to true to use dummy data (frontend-only mode)
-const USE_DUMMY_DATA = true
+import { useDashboard } from '@/hooks/useDashboard'
 
 export default function DashboardPage() {
   const router = useRouter()
   const { data: branding } = useBranding()
-  
-  // Fetch general inventory data
-  const { data: products, isLoading: productsLoading, error: productsError } = useQuery({
-    queryKey: ['products', 'dashboard'],
-    queryFn: async () => {
-      if (USE_DUMMY_DATA) {
-        await new Promise(resolve => setTimeout(resolve, 300))
-        const { getDummyProducts } = await import('@/data/dummy/dashboard')
-        const productsList = getDummyProducts()
-        return { data: productsList, meta: { total: productsList.length } }
-      }
-      return apiClient.get('/products?status=active').then(res => res.data)
-    },
-    retry: 1,
-    staleTime: 5 * 60 * 1000,
-  })
 
-  // Fetch stock balances
-  const { data: stockData, isLoading: stockLoading } = useQuery({
-    queryKey: ['stock-balances', 'dashboard'],
-    queryFn: async () => {
-      if (USE_DUMMY_DATA) {
-        await new Promise(resolve => setTimeout(resolve, 300))
-        const { getDummyStockBalances } = await import('@/data/dummy/dashboard')
-        const balances = getDummyStockBalances()
-        return { data: balances, meta: { total: balances.length } }
-      }
-      try {
-        const response = await apiClient.get('/stock/balances?page=1&limit=100')
-        return response.data
-      } catch {
-        return { data: [], meta: { total: 0 } }
-      }
-    },
-    retry: 1,
-    staleTime: 5 * 60 * 1000,
-  })
+  // Use new dashboard API hook
+  const { data: dashboardMetrics, isLoading: dashboardLoading, error: dashboardError } = useDashboard()
 
-  // Fetch purchases summary
+  // Fetch recent purchases for display
   const { data: purchasesData, isLoading: purchasesLoading } = useQuery({
-    queryKey: ['purchases', 'dashboard'],
+    queryKey: ['purchases', 'dashboard', 'recent'],
     queryFn: async () => {
-      if (USE_DUMMY_DATA) {
-        await new Promise(resolve => setTimeout(resolve, 300))
-        const { getDummyPurchases } = await import('@/data/dummy/dashboard')
-        const purchases = getDummyPurchases()
-        return { data: purchases, meta: { total: purchases.length } }
-      }
       try {
-        const response = await apiClient.get('/purchases?page=1&limit=10')
-        return response.data
-      } catch {
+        const response = await apiClient.get('/purchases?page=1&limit=5')
+        const responseData = response.data
+        if (responseData && typeof responseData === 'object' && 'data' in responseData && !Array.isArray(responseData.data)) {
+          return responseData.data
+        }
+        return responseData
+      } catch (error) {
+        console.error('Error fetching purchases:', error)
         return { data: [], meta: { total: 0 } }
       }
     },
@@ -87,20 +50,15 @@ export default function DashboardPage() {
     staleTime: 5 * 60 * 1000,
   })
 
-  // Fetch suppliers count
-  const { data: suppliersData, isLoading: suppliersLoading } = useQuery({
-    queryKey: ['suppliers', 'dashboard'],
+  // Fetch recent stock balances for display
+  const { data: stockData, isLoading: stockLoading } = useQuery({
+    queryKey: ['stock-balances', 'dashboard', 'recent'],
     queryFn: async () => {
-      if (USE_DUMMY_DATA) {
-        await new Promise(resolve => setTimeout(resolve, 300))
-        const { getDummySuppliers } = await import('@/data/dummy/dashboard')
-        const suppliers = getDummySuppliers()
-        return { data: suppliers, meta: { total: suppliers.length } }
-      }
       try {
-        const response = await apiClient.get('/suppliers?page=1&limit=1')
+        const response = await apiClient.get('/stock/balances?page=1&limit=5')
         return response.data
-      } catch {
+      } catch (error) {
+        console.error('Error fetching stock balances:', error)
         return { data: [], meta: { total: 0 } }
       }
     },
@@ -108,36 +66,79 @@ export default function DashboardPage() {
     staleTime: 5 * 60 * 1000,
   })
 
-  // Calculate general inventory stats
-  const productsList = products?.data || products || []
-  const totalProducts = Array.isArray(productsList) ? productsList.length : 0
-  
-  const stockBalances = stockData?.data || []
-  const totalStockValue = stockBalances.reduce((sum: number, balance: any) => {
-    const productPrice = balance.product?.price || 0
-    const quantity = balance.quantity || 0
-    return sum + (quantity * productPrice)
-  }, 0)
-  const totalStockQuantity = stockBalances.reduce((sum: number, balance: any) => sum + (balance.quantity || 0), 0)
-  const lowStockItems = stockBalances.filter((balance: any) => {
-    const reorderLevel = balance.product?.reorderLevel || 0
-    const quantity = balance.quantity || 0
-    return quantity <= reorderLevel && quantity > 0
-  }).length
+  // Extract metrics from dashboard API with safe defaults
+  const defaultMetrics = {
+    totalRevenue: 0,
+    totalCost: 0,
+    netProfit: 0,
+    profitMargin: 0,
+    totalProducts: 0,
+    totalStockQuantity: 0,
+    totalStockValue: 0,
+    pendingPurchases: 0,
+    completedPurchases: 0,
+    totalSuppliers: 0,
+    lowStockAlerts: 0,
+  }
 
-  const purchases = purchasesData?.data || []
-  const totalPurchases = purchasesData?.meta?.total || (Array.isArray(purchases) ? purchases.length : 0)
-  const pendingPurchases = purchases.filter((p: any) => p.status === 'PENDING' || p.status === 'DRAFT').length
-  const completedPurchases = purchases.filter((p: any) => p.status === 'COMPLETED').length
-  const totalPurchaseValue = purchases.reduce((sum: number, p: any) => sum + (p.totalAmount || 0), 0)
+  // Safely extract metrics, handling nested data structure or undefined values
+  const rawMetrics = (dashboardMetrics as any)?.data || dashboardMetrics || {}
+  const metrics = {
+    totalRevenue: Number(rawMetrics.totalRevenue) || 0,
+    totalCost: Number(rawMetrics.totalCost) || 0,
+    netProfit: Number(rawMetrics.netProfit) || 0,
+    profitMargin: Number(rawMetrics.profitMargin) || 0,
+    totalProducts: Number(rawMetrics.totalProducts) || 0,
+    totalStockQuantity: Number(rawMetrics.totalStockQuantity) || 0,
+    totalStockValue: Number(rawMetrics.totalStockValue) || 0,
+    pendingPurchases: Number(rawMetrics.pendingPurchases) || 0,
+    completedPurchases: Number(rawMetrics.completedPurchases) || 0,
+    totalSuppliers: Number(rawMetrics.totalSuppliers) || 0,
+    lowStockAlerts: Number(rawMetrics.lowStockAlerts) || 0,
+  }
 
-  const suppliersList = suppliersData?.data || suppliersData || []
-  const totalSuppliers = suppliersData?.meta?.total || (Array.isArray(suppliersList) ? suppliersList.length : 0)
+  // Handle wrapped response for stock balances
+  const stockBalances = Array.isArray(stockData?.data)
+    ? stockData.data
+    : Array.isArray(stockData?.data?.data)
+      ? stockData.data.data
+      : Array.isArray(stockData)
+        ? stockData
+        : []
+
+  // Handle wrapped response for purchases
+  const purchases = Array.isArray(purchasesData?.data)
+    ? purchasesData.data
+    : Array.isArray(purchasesData?.data?.data)
+      ? purchasesData.data.data
+      : Array.isArray(purchasesData)
+        ? purchasesData
+        : []
 
   const stats = [
     {
+      name: 'Total Revenue',
+      value: `$${(metrics.totalRevenue || 0).toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`,
+      icon: DollarSign,
+      color: 'text-green-600',
+      bgColor: 'bg-green-50',
+      borderColor: 'border-green-200',
+      hoverBorderColor: 'hover:border-green-300',
+      link: '/dashboard/profit',
+    },
+    {
+      name: 'Net Profit',
+      value: `$${(metrics.netProfit || 0).toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`,
+      icon: TrendingUp,
+      color: 'text-emerald-600',
+      bgColor: 'bg-emerald-50',
+      borderColor: 'border-emerald-200',
+      hoverBorderColor: 'hover:border-emerald-300',
+      link: '/dashboard/profit',
+    },
+    {
       name: 'Total Products',
-      value: totalProducts,
+      value: (metrics.totalProducts || 0).toLocaleString(),
       icon: Package,
       color: 'text-blue-600',
       bgColor: 'bg-blue-50',
@@ -147,18 +148,8 @@ export default function DashboardPage() {
     },
     {
       name: 'Total Stock Value',
-      value: `$${totalStockValue.toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`,
+      value: `$${(metrics.totalStockValue || 0).toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`,
       icon: DollarSign,
-      color: 'text-green-600',
-      bgColor: 'bg-green-50',
-      borderColor: 'border-green-200',
-      hoverBorderColor: 'hover:border-green-300',
-      link: '/dashboard/stock',
-    },
-    {
-      name: 'Total Stock Quantity',
-      value: totalStockQuantity.toLocaleString(),
-      icon: Package,
       color: 'text-purple-600',
       bgColor: 'bg-purple-50',
       borderColor: 'border-purple-200',
@@ -166,8 +157,18 @@ export default function DashboardPage() {
       link: '/dashboard/stock',
     },
     {
-      name: 'Low Stock Items',
-      value: lowStockItems,
+      name: 'Total Stock Quantity',
+      value: (metrics.totalStockQuantity || 0).toLocaleString(),
+      icon: Package,
+      color: 'text-indigo-600',
+      bgColor: 'bg-indigo-50',
+      borderColor: 'border-indigo-200',
+      hoverBorderColor: 'hover:border-indigo-300',
+      link: '/dashboard/stock',
+    },
+    {
+      name: 'Low Stock Alerts',
+      value: (metrics.lowStockAlerts || 0).toLocaleString(),
       icon: AlertTriangle,
       color: 'text-orange-600',
       bgColor: 'bg-orange-50',
@@ -176,18 +177,8 @@ export default function DashboardPage() {
       link: '/dashboard/stock/reorder',
     },
     {
-      name: 'Total Purchases',
-      value: totalPurchases,
-      icon: ShoppingCart,
-      color: 'text-cyan-600',
-      bgColor: 'bg-cyan-50',
-      borderColor: 'border-cyan-200',
-      hoverBorderColor: 'hover:border-cyan-300',
-      link: '/dashboard/purchases',
-    },
-    {
       name: 'Pending Purchases',
-      value: pendingPurchases,
+      value: (metrics.pendingPurchases || 0).toLocaleString(),
       icon: FileText,
       color: 'text-yellow-600',
       bgColor: 'bg-yellow-50',
@@ -197,30 +188,20 @@ export default function DashboardPage() {
     },
     {
       name: 'Total Suppliers',
-      value: totalSuppliers,
+      value: (metrics.totalSuppliers || 0).toLocaleString(),
       icon: Users,
-      color: 'text-indigo-600',
-      bgColor: 'bg-indigo-50',
-      borderColor: 'border-indigo-200',
-      hoverBorderColor: 'hover:border-indigo-300',
+      color: 'text-cyan-600',
+      bgColor: 'bg-cyan-50',
+      borderColor: 'border-cyan-200',
+      hoverBorderColor: 'hover:border-cyan-300',
       link: '/dashboard/suppliers',
-    },
-    {
-      name: 'Purchase Value',
-      value: `$${totalPurchaseValue.toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`,
-      icon: TrendingUp,
-      color: 'text-emerald-600',
-      bgColor: 'bg-emerald-50',
-      borderColor: 'border-emerald-200',
-      hoverBorderColor: 'hover:border-emerald-300',
-      link: '/dashboard/purchases',
     },
   ]
 
-  const isLoading = productsLoading || stockLoading || purchasesLoading || suppliersLoading
+  const isLoading = dashboardLoading || stockLoading || purchasesLoading
 
   // Handle errors
-  if (productsError) {
+  if (dashboardError) {
     return (
       <div className="factory-section">
         <div className="factory-page-container">
@@ -228,8 +209,8 @@ export default function DashboardPage() {
             <div className="text-center factory-light-card p-8">
               <h2 className="text-xl font-semibold text-gray-900 mb-2">Unable to load dashboard data</h2>
               <p className="text-gray-600 mb-4">There was an error connecting to the server.</p>
-              <button 
-                onClick={() => window.location.reload()} 
+              <button
+                onClick={() => window.location.reload()}
                 className="px-6 py-3 factory-button-primary rounded-xl transition-all duration-300 transform hover:scale-105"
               >
                 Retry
@@ -301,7 +282,7 @@ export default function DashboardPage() {
                   <CardContent className="pt-0">
                     <div className="text-4xl font-bold text-gray-900 mb-3">{stat.value}</div>
                     <div className="h-2 w-full bg-gray-100 rounded-full overflow-hidden">
-                      <div 
+                      <div
                         className={`h-full ${stat.bgColor.replace('50', '400')} rounded-full transition-all duration-500`}
                         style={{ width: typeof stat.value === 'number' && stat.value > 0 ? '100%' : '0%' }}
                       />
@@ -335,7 +316,7 @@ export default function DashboardPage() {
                 <div className="space-y-3">
                   {stockBalances.length > 0 ? (
                     stockBalances.slice(0, 5).map((balance: any, index: number) => (
-                      <Link 
+                      <Link
                         key={balance.id || index}
                         href={`/dashboard/stock/balances?productId=${balance.productId}`}
                       >
@@ -401,7 +382,7 @@ export default function DashboardPage() {
                 <div className="space-y-3">
                   {purchases.length > 0 ? (
                     purchases.slice(0, 5).map((purchase: any, index: number) => (
-                      <Link 
+                      <Link
                         key={purchase.id || index}
                         href={`/dashboard/purchases/invoice/${purchase.id}`}
                       >

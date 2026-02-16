@@ -4,20 +4,43 @@
   - A unique constraint covering the columns `[barcode]` on the table `products` will be added. If there are existing duplicate values, this will fail.
 
 */
--- AlterTable
-ALTER TABLE "products" ADD COLUMN     "barcode" TEXT,
-ADD COLUMN     "cost_price" DECIMAL(10,2),
-ADD COLUMN     "description" TEXT,
-ADD COLUMN     "images" TEXT[] DEFAULT ARRAY[]::TEXT[],
-ADD COLUMN     "is_active" BOOLEAN NOT NULL DEFAULT true,
-ADD COLUMN     "max_stock" INTEGER,
-ADD COLUMN     "min_stock" INTEGER NOT NULL DEFAULT 0,
-ADD COLUMN     "selling_price" DECIMAL(10,2),
-ADD COLUMN     "supplier_id" TEXT,
-ADD COLUMN     "supplier_name" TEXT;
+-- AlterTable (add columns only if they don't exist)
+DO $$ 
+BEGIN
+    IF NOT EXISTS (SELECT 1 FROM information_schema.columns WHERE table_name = 'products' AND column_name = 'barcode') THEN
+        ALTER TABLE "products" ADD COLUMN "barcode" TEXT;
+    END IF;
+    IF NOT EXISTS (SELECT 1 FROM information_schema.columns WHERE table_name = 'products' AND column_name = 'cost_price') THEN
+        ALTER TABLE "products" ADD COLUMN "cost_price" DECIMAL(10,2);
+    END IF;
+    IF NOT EXISTS (SELECT 1 FROM information_schema.columns WHERE table_name = 'products' AND column_name = 'description') THEN
+        ALTER TABLE "products" ADD COLUMN "description" TEXT;
+    END IF;
+    IF NOT EXISTS (SELECT 1 FROM information_schema.columns WHERE table_name = 'products' AND column_name = 'images') THEN
+        ALTER TABLE "products" ADD COLUMN "images" TEXT[] DEFAULT ARRAY[]::TEXT[];
+    END IF;
+    IF NOT EXISTS (SELECT 1 FROM information_schema.columns WHERE table_name = 'products' AND column_name = 'is_active') THEN
+        ALTER TABLE "products" ADD COLUMN "is_active" BOOLEAN NOT NULL DEFAULT true;
+    END IF;
+    IF NOT EXISTS (SELECT 1 FROM information_schema.columns WHERE table_name = 'products' AND column_name = 'max_stock') THEN
+        ALTER TABLE "products" ADD COLUMN "max_stock" INTEGER;
+    END IF;
+    IF NOT EXISTS (SELECT 1 FROM information_schema.columns WHERE table_name = 'products' AND column_name = 'min_stock') THEN
+        ALTER TABLE "products" ADD COLUMN "min_stock" INTEGER NOT NULL DEFAULT 0;
+    END IF;
+    IF NOT EXISTS (SELECT 1 FROM information_schema.columns WHERE table_name = 'products' AND column_name = 'selling_price') THEN
+        ALTER TABLE "products" ADD COLUMN "selling_price" DECIMAL(10,2);
+    END IF;
+    IF NOT EXISTS (SELECT 1 FROM information_schema.columns WHERE table_name = 'products' AND column_name = 'supplier_id') THEN
+        ALTER TABLE "products" ADD COLUMN "supplier_id" TEXT;
+    END IF;
+    IF NOT EXISTS (SELECT 1 FROM information_schema.columns WHERE table_name = 'products' AND column_name = 'supplier_name') THEN
+        ALTER TABLE "products" ADD COLUMN "supplier_name" TEXT;
+    END IF;
+END $$;
 
--- CreateTable
-CREATE TABLE "suppliers" (
+-- CreateTable (only if not exists)
+CREATE TABLE IF NOT EXISTS "suppliers" (
     "id" TEXT NOT NULL,
     "name" TEXT NOT NULL,
     "contact_person" TEXT,
@@ -31,8 +54,8 @@ CREATE TABLE "suppliers" (
     CONSTRAINT "suppliers_pkey" PRIMARY KEY ("id")
 );
 
--- CreateTable
-CREATE TABLE "product_variants" (
+-- CreateTable (only if not exists)
+CREATE TABLE IF NOT EXISTS "product_variants" (
     "id" TEXT NOT NULL,
     "product_id" TEXT NOT NULL,
     "variant_name" TEXT NOT NULL,
@@ -47,17 +70,34 @@ CREATE TABLE "product_variants" (
     CONSTRAINT "product_variants_pkey" PRIMARY KEY ("id")
 );
 
--- CreateIndex
-CREATE UNIQUE INDEX "product_variants_sku_key" ON "product_variants"("sku");
+-- CreateIndex (only if not exists)
+CREATE UNIQUE INDEX IF NOT EXISTS "product_variants_sku_key" ON "product_variants"("sku");
 
--- CreateIndex
-CREATE UNIQUE INDEX "product_variants_barcode_key" ON "product_variants"("barcode");
+-- CreateIndex (only if not exists)
+CREATE UNIQUE INDEX IF NOT EXISTS "product_variants_barcode_key" ON "product_variants"("barcode");
 
--- CreateIndex
-CREATE UNIQUE INDEX "products_barcode_key" ON "products"("barcode");
+-- CreateIndex (only if not exists)
+CREATE UNIQUE INDEX IF NOT EXISTS "products_barcode_key" ON "products"("barcode");
 
--- AddForeignKey
-ALTER TABLE "products" ADD CONSTRAINT "products_supplier_id_fkey" FOREIGN KEY ("supplier_id") REFERENCES "suppliers"("id") ON DELETE SET NULL ON UPDATE CASCADE;
-
--- AddForeignKey
-ALTER TABLE "product_variants" ADD CONSTRAINT "product_variants_product_id_fkey" FOREIGN KEY ("product_id") REFERENCES "products"("id") ON DELETE CASCADE ON UPDATE CASCADE;
+-- AddForeignKey (only if not exists)
+DO $$ 
+BEGIN
+    IF NOT EXISTS (
+        SELECT 1 FROM information_schema.table_constraints 
+        WHERE constraint_name = 'products_supplier_id_fkey'
+        AND table_name = 'products'
+    ) THEN
+        ALTER TABLE "products" ADD CONSTRAINT "products_supplier_id_fkey" 
+        FOREIGN KEY ("supplier_id") REFERENCES "suppliers"("id") 
+        ON DELETE SET NULL ON UPDATE CASCADE;
+    END IF;
+    IF NOT EXISTS (
+        SELECT 1 FROM information_schema.table_constraints 
+        WHERE constraint_name = 'product_variants_product_id_fkey'
+        AND table_name = 'product_variants'
+    ) THEN
+        ALTER TABLE "product_variants" ADD CONSTRAINT "product_variants_product_id_fkey" 
+        FOREIGN KEY ("product_id") REFERENCES "products"("id") 
+        ON DELETE CASCADE ON UPDATE CASCADE;
+    END IF;
+END $$;

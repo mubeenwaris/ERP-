@@ -1,8 +1,8 @@
-import { WinstonModule } from 'nest-winston';
-import * as winston from 'winston';
-import * as path from 'path';
+import { WinstonModule } from "nest-winston";
+import * as winston from "winston";
+import * as path from "path";
 
-const logDir = path.join(process.cwd(), 'logs');
+const logDir = path.join(process.cwd(), "logs");
 
 export const loggerConfig = WinstonModule.createLogger({
   transports: [
@@ -11,16 +11,18 @@ export const loggerConfig = WinstonModule.createLogger({
       format: winston.format.combine(
         winston.format.timestamp(),
         winston.format.colorize(),
-        winston.format.printf(({ timestamp, level, message, context, trace }) => {
-          return `${timestamp} [${context}] ${level}: ${message}${trace ? `\n${trace}` : ''}`;
-        }),
+        winston.format.printf(
+          ({ timestamp, level, message, context, trace }) => {
+            return `${timestamp} [${context}] ${level}: ${message}${trace ? `\n${trace}` : ""}`;
+          },
+        ),
       ),
     }),
-    
+
     // File transport for errors
     new winston.transports.File({
-      filename: path.join(logDir, 'error.log'),
-      level: 'error',
+      filename: path.join(logDir, "error.log"),
+      level: "error",
       format: winston.format.combine(
         winston.format.timestamp(),
         winston.format.json(),
@@ -28,10 +30,10 @@ export const loggerConfig = WinstonModule.createLogger({
       maxsize: 5242880, // 5MB
       maxFiles: 5,
     }),
-    
+
     // File transport for all logs
     new winston.transports.File({
-      filename: path.join(logDir, 'combined.log'),
+      filename: path.join(logDir, "combined.log"),
       format: winston.format.combine(
         winston.format.timestamp(),
         winston.format.json(),
@@ -39,11 +41,11 @@ export const loggerConfig = WinstonModule.createLogger({
       maxsize: 5242880, // 5MB
       maxFiles: 5,
     }),
-    
+
     // File transport for API requests
     new winston.transports.File({
-      filename: path.join(logDir, 'api.log'),
-      level: 'http',
+      filename: path.join(logDir, "api.log"),
+      level: "http",
       format: winston.format.combine(
         winston.format.timestamp(),
         winston.format.json(),

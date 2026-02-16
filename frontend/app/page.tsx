@@ -1,40 +1,30 @@
 'use client'
 
-import { useEffect, useState } from 'react'
-import { useSession } from 'next-auth/react'
+import { useEffect } from 'react'
+import { useAuth } from '@/contexts/auth-context'
 import { useRouter } from 'next/navigation'
+import { Loader2 } from 'lucide-react'
 
 export default function Home() {
-  const { data: session, status } = useSession()
+  const { isAuthenticated, isLoading } = useAuth()
   const router = useRouter()
-  const [authBypass, setAuthBypass] = useState(false)
 
   useEffect(() => {
-    if (typeof window !== 'undefined') {
-      setAuthBypass(localStorage.getItem('authBypass') === 'true')
+    if (!isLoading) {
+      if (isAuthenticated) {
+        router.push('/dashboard')
+      } else {
+        router.push('/auth/login')
+      }
     }
-  }, [])
-
-  useEffect(() => {
-    // TEMPORARY: If bypassing, go straight to dashboard
-    if (authBypass) {
-      router.push('/dashboard')
-      return
-    }
-
-    if (status === 'loading') return // Still loading
-
-    if (session) {
-      router.push('/dashboard')
-    } else {
-      router.push('/auth/login')
-    }
-  }, [session, status, router, authBypass])
+  }, [isAuthenticated, isLoading, router])
 
   // Show loading state while determining redirect
   return (
-    <div className="flex items-center justify-center min-h-screen">
-      <div className="animate-spin rounded-full h-32 w-32 border-b-2 border-primary"></div>
+    <div className="flex items-center justify-center min-h-screen bg-gray-50">
+      <div className="relative">
+        <Loader2 className="h-12 w-12 animate-spin text-green-600" />
+      </div>
     </div>
   )
 }

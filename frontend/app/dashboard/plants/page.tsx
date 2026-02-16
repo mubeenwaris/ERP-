@@ -1,6 +1,6 @@
 'use client'
 
-import { useState, useEffect } from 'react'
+import { useState, useEffect, useMemo } from 'react'
 import { useQuery, useQueryClient } from '@tanstack/react-query'
 import { useRouter } from 'next/navigation'
 import { Card, CardContent } from '@/components/ui/card'
@@ -22,6 +22,8 @@ import {
   DeletePlantModal,
   AssignManagerModal,
   PlantCard,
+  CreateProductionLineModal,
+  CreateMachineModal,
 } from '@/components/factory/plants'
 import { Plus, Search, Factory, RefreshCw, X, Loader2, Grid3x3, List, Eye, Edit, Trash2, User } from 'lucide-react'
 import { useDebounce } from '@/hooks/useDebounce'
@@ -30,21 +32,25 @@ import { dummyLocations, dummyUsers } from '@/data/dummy/factory/warehouses'
 export default function PlantsPage() {
   const router = useRouter()
   const queryClient = useQueryClient()
-  
+
   const [search, setSearch] = useState('')
   const [locationFilter, setLocationFilter] = useState<string>('all')
   const [statusFilter, setStatusFilter] = useState<string>('all')
   const [currentPage, setCurrentPage] = useState(1)
   const [viewMode, setViewMode] = useState<'grid' | 'table'>('grid')
-  
+
   // Modal states
   const [isCreateOpen, setIsCreateOpen] = useState(false)
   const [isEditOpen, setIsEditOpen] = useState(false)
   const [isDeleteOpen, setIsDeleteOpen] = useState(false)
   const [isAssignManagerOpen, setIsAssignManagerOpen] = useState(false)
+  const [isCreateLineOpen, setIsCreateLineOpen] = useState(false)
+  const [isCreateMachineOpen, setIsCreateMachineOpen] = useState(false)
   const [editingPlant, setEditingPlant] = useState<Plant | null>(null)
   const [plantToDelete, setPlantToDelete] = useState<Plant | null>(null)
   const [plantForManager, setPlantForManager] = useState<Plant | null>(null)
+  const [plantForLine, setPlantForLine] = useState<Plant | null>(null)
+  const [plantForMachine, setPlantForMachine] = useState<Plant | null>(null)
   const [isRefreshing, setIsRefreshing] = useState(false)
 
   const debouncedSearch = useDebounce(search, 300)
@@ -59,9 +65,22 @@ export default function PlantsPage() {
   }
 
   // Fetch plants
-  const { data: plantsData, isLoading } = usePlants(filters)
-  const plants = plantsData?.data || []
-  const totalPages = plantsData?.meta?.totalPages || 1
+  const { data: plantsResponse, isLoading } = usePlants(filters)
+  const plants = useMemo(() => {
+    if (!plantsResponse) return []
+    // Deep probe for data array
+    const rawData = (plantsResponse as any).data ?? plantsResponse
+    if (!Array.isArray(rawData) && typeof rawData === 'object' && rawData !== null) {
+      const arrayKey = Object.keys(rawData).find(key => Array.isArray((rawData as any)[key]))
+      if (arrayKey) return (rawData as any)[arrayKey]
+    }
+    return Array.isArray(rawData) ? rawData : []
+  }, [plantsResponse])
+
+  const totalPages = useMemo(() => {
+    if (!plantsResponse || Array.isArray(plantsResponse)) return 1
+    return (plantsResponse as any).meta?.totalPages || 1
+  }, [plantsResponse])
 
   // Use dummy locations and users
   const locations = dummyLocations
@@ -80,6 +99,16 @@ export default function PlantsPage() {
   const handleAssignManager = (plant: Plant) => {
     setPlantForManager(plant)
     setIsAssignManagerOpen(true)
+  }
+
+  const handleCreateLine = (plant: Plant) => {
+    setPlantForLine(plant)
+    setIsCreateLineOpen(true)
+  }
+
+  const handleCreateMachine = (plant: Plant) => {
+    setPlantForMachine(plant)
+    setIsCreateMachineOpen(true)
   }
 
   const handleRefresh = async () => {
@@ -133,8 +162,8 @@ export default function PlantsPage() {
                 </p>
               </div>
               <PermissionGuard requiredPermission="plants.create">
-                <Button 
-                  onClick={() => setIsCreateOpen(true)}
+                <Button
+                  onClick={() => router.push('/dashboard/factory/plants/create')}
                   className="bg-green-600 hover:bg-green-700 text-white"
                 >
                   <Plus className="h-4 w-4 mr-2" />
@@ -193,9 +222,9 @@ export default function PlantsPage() {
                       Refresh
                     </Button>
                     {(search || locationFilter !== 'all' || statusFilter !== 'all') && (
-                      <Button 
-                        variant="outline" 
-                        onClick={clearFilters} 
+                      <Button
+                        variant="outline"
+                        onClick={clearFilters}
                         className="h-11 border-gray-300 text-gray-700 hover:bg-gray-50"
                       >
                         <X className="h-4 w-4 mr-2" />
@@ -217,8 +246,8 @@ export default function PlantsPage() {
                   variant={viewMode === 'grid' ? 'default' : 'outline'}
                   size="sm"
                   onClick={() => setViewMode('grid')}
-                  className={viewMode === 'grid' 
-                    ? 'bg-green-600 hover:bg-green-700 text-white' 
+                  className={viewMode === 'grid'
+                    ? 'bg-green-600 hover:bg-green-700 text-white'
                     : 'border-gray-300 text-gray-700 hover:bg-gray-50'}
                 >
                   <Grid3x3 className="h-4 w-4 mr-2" />
@@ -228,8 +257,8 @@ export default function PlantsPage() {
                   variant={viewMode === 'table' ? 'default' : 'outline'}
                   size="sm"
                   onClick={() => setViewMode('table')}
-                  className={viewMode === 'table' 
-                    ? 'bg-green-600 hover:bg-green-700 text-white' 
+                  className={viewMode === 'table'
+                    ? 'bg-green-600 hover:bg-green-700 text-white'
                     : 'border-gray-300 text-gray-700 hover:bg-gray-50'}
                 >
                   <List className="h-4 w-4 mr-2" />
@@ -241,13 +270,15 @@ export default function PlantsPage() {
             {/* Plants Grid View */}
             {viewMode === 'grid' && plants.length > 0 && (
               <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-6">
-                {plants.map((plant: Plant) => (
+                {Array.isArray(plants) && plants.map((plant: Plant) => (
                   <PlantCard
                     key={plant.id}
                     plant={plant}
                     onEdit={handleEdit}
                     onDelete={handleDelete}
                     onAssignManager={handleAssignManager}
+                    onCreateLine={handleCreateLine}
+                    onCreateMachine={handleCreateMachine}
                   />
                 ))}
               </div>
@@ -271,7 +302,7 @@ export default function PlantsPage() {
                       </TableRow>
                     </TableHeader>
                     <TableBody>
-                      {plants.map((plant: Plant) => (
+                      {Array.isArray(plants) && plants.map((plant: Plant) => (
                         <TableRow key={plant.id} className="border-gray-200 hover:bg-gray-50">
                           <TableCell className="font-medium text-gray-900">{plant.name}</TableCell>
                           <TableCell className="text-gray-600">{plant.code}</TableCell>
@@ -338,7 +369,7 @@ export default function PlantsPage() {
                   {!search && locationFilter === 'all' && statusFilter === 'all' && (
                     <PermissionGuard requiredPermission="plants.create">
                       <Button
-                        onClick={() => setIsCreateOpen(true)}
+                        onClick={() => router.push('/dashboard/factory/plants/create')}
                         className="mt-4 bg-green-600 hover:bg-green-700 text-white"
                       >
                         <Plus className="h-4 w-4 mr-2" />
@@ -411,6 +442,26 @@ export default function PlantsPage() {
         plant={plantForManager}
         users={users}
       />
+      {plantForLine && (
+        <CreateProductionLineModal
+          isOpen={isCreateLineOpen}
+          onClose={() => {
+            setIsCreateLineOpen(false)
+            setPlantForLine(null)
+          }}
+          plantId={plantForLine.id}
+        />
+      )}
+      {plantForMachine && (
+        <CreateMachineModal
+          isOpen={isCreateMachineOpen}
+          onClose={() => {
+            setIsCreateMachineOpen(false)
+            setPlantForMachine(null)
+          }}
+          plantId={plantForMachine.id}
+        />
+      )}
     </ProtectedRoute>
   )
 }

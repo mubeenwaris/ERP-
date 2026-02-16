@@ -1,6 +1,6 @@
 'use client'
 
-import { useState, useEffect } from 'react'
+import { useState, useEffect, useMemo } from 'react'
 import { useRouter } from 'next/navigation'
 import { useForm } from 'react-hook-form'
 import { useQuery } from '@tanstack/react-query'
@@ -14,8 +14,9 @@ import { Textarea } from '@/components/ui/textarea'
 import { ProtectedRoute } from '@/components/auth/ProtectedRoute'
 import { useCreateProductionOrder, type CreateProductionOrderDto } from '@/hooks/useProductionOrders'
 import { usePlants, useProductionLines, type Plant, type ProductionLine } from '@/hooks/usePlants'
-import { ArrowLeft, Loader2, Save, Factory, Calendar, Package } from 'lucide-react'
-import { dummyProducts } from '@/data/dummy/factory/warehouse-stock'
+import { useProducts, type Product } from '@/hooks/useProducts'
+import { useWarehouses, type Warehouse } from '@/hooks/useWarehouses'
+import { ArrowLeft, Loader2, Save, Factory, Calendar, Package, Plus, Trash2, Warehouse as WarehouseIcon } from 'lucide-react'
 
 interface ProductionOrderFormData {
   workOrderId?: string
@@ -27,6 +28,12 @@ interface ProductionOrderFormData {
   plannedEndDate: string
   priority: 'LOW' | 'MEDIUM' | 'HIGH' | 'URGENT'
   notes?: string
+  sourceWarehouseId?: string
+  materials: Array<{
+    materialId: string
+    requiredQuantity: number
+    warehouseId?: string
+  }>
 }
 
 export default function CreateProductionOrderPage() {
@@ -43,18 +50,45 @@ export default function CreateProductionOrderPage() {
     defaultValues: {
       priority: 'MEDIUM',
       plannedQuantity: 100,
+      materials: [],
     },
   })
 
   // Fetch plants and production lines
-  const { data: plantsData } = usePlants({ limit: 100 })
-  const plants = plantsData?.data || []
-  
+  const { data: plantsResponse } = usePlants({ limit: 100 })
+  const plants = useMemo(() => {
+    if (!plantsResponse) return []
+    // usePlants now returns { data: [...] } structure (fixed)
+    const plantsArray = (plantsResponse as any)?.data || plantsResponse || []
+    return Array.isArray(plantsArray) ? plantsArray : []
+  }, [plantsResponse])
+
   const selectedPlantId = watch('plantId')
   const { data: productionLinesData } = useProductionLines(
     selectedPlantId ? { plantId: selectedPlantId, limit: 100 } : undefined
   )
-  const productionLines = productionLinesData?.data || []
+  const productionLines = useMemo(() => {
+    if (!productionLinesData) return []
+    // useProductionLines returns { data: [...] } structure
+    const linesArray = (productionLinesData as any)?.data || (productionLinesData as any)?.productionLines || []
+    return Array.isArray(linesArray) ? linesArray : []
+  }, [productionLinesData])
+
+  // Fetch warehouses for source selection
+  const { data: warehousesResponse } = useWarehouses({ warehouseType: 'STORAGE', limit: 100 })
+  const warehouses = useMemo(() => {
+    const data = (warehousesResponse as any)?.data || warehousesResponse || []
+    return Array.isArray(data) ? data : []
+  }, [warehousesResponse])
+
+  // Fetch products (finished goods only - filter by category or type if needed)
+  const { data: productsResponse } = useProducts({ status: 'active', limit: 100 })
+  const products = useMemo(() => {
+    if (!productsResponse) return []
+    // useProducts returns { data: [...] } structure
+    const productsArray = (productsResponse as any)?.data || productsResponse || []
+    return Array.isArray(productsArray) ? productsArray : []
+  }, [productsResponse])
 
   // Set default dates
   useEffect(() => {
@@ -63,7 +97,7 @@ export default function CreateProductionOrderPage() {
     tomorrow.setDate(tomorrow.getDate() + 1)
     const nextWeek = new Date(today)
     nextWeek.setDate(nextWeek.getDate() + 7)
-    
+
     if (!watch('plannedStartDate')) {
       setValue('plannedStartDate', tomorrow.toISOString().split('T')[0])
     }
@@ -74,24 +108,47 @@ export default function CreateProductionOrderPage() {
 
   const onSubmit = async (data: ProductionOrderFormData) => {
     try {
+      // Get product and plant names for title/description
+      const selectedProduct = products.find((p: Product) => p.id === data.productId)
+      const selectedPlant = plants.find((p: Plant) => p.id === data.plantId)
+      const productName = selectedProduct?.name || 'Product'
+      const plantName = selectedPlant?.name || 'Plant'
+
       const orderData: CreateProductionOrderDto = {
+        // Backend required fields
+        title: `Production Order: ${productName}`,
+        description: `Production order for ${productName} at ${plantName}. Quantity: ${data.plannedQuantity} units.`,
         productId: data.productId,
-        plannedQuantity: data.plannedQuantity,
+        quantity: data.plannedQuantity, // Map to backend's 'quantity' field
         plantId: data.plantId,
         productionLineId: data.productionLineId || undefined,
+        scheduledStartDate: new Date(data.plannedStartDate).toISOString(), // Map to backend's 'scheduledStartDate'
+        scheduledEndDate: new Date(data.plannedEndDate).toISOString(), // Map to backend's 'scheduledEndDate'
+        priority: data.priority || 'MEDIUM',
+        notes: data.notes?.trim() || undefined,
+        // Frontend-only fields (for compatibility)
+        plannedQuantity: data.plannedQuantity,
         plannedStartDate: new Date(data.plannedStartDate).toISOString(),
         plannedEndDate: new Date(data.plannedEndDate).toISOString(),
-        priority: data.priority,
-        notes: data.notes?.trim() || undefined,
         workOrderId: data.workOrderId || undefined,
+        materials: data.materials.length > 0 ? data.materials : undefined,
+        sourceWarehouseId: data.sourceWarehouseId || undefined,
       }
 
       await createMutation.mutateAsync(orderData)
       toast.success('Production order created successfully')
-      router.push('/dashboard/production-orders')
+      // Wait for refetch to complete before navigating
+      setTimeout(() => {
+        router.push('/dashboard/production-orders')
+      }, 500)
     } catch (error: any) {
       console.error('Error creating production order:', error)
-      toast.error(error.response?.data?.message || 'Failed to create production order')
+      // Provide better error messages
+      if ((error as any).isNetworkError || !error?.response) {
+        toast.error('Cannot connect to backend server. Please ensure the backend is running.')
+      } else {
+        toast.error(error.response?.data?.message || error.message || 'Failed to create production order')
+      }
     }
   }
 
@@ -145,11 +202,15 @@ export default function CreateProductionOrderPage() {
                             <SelectValue placeholder="Select product" />
                           </SelectTrigger>
                           <SelectContent>
-                            {dummyProducts.map((product) => (
-                              <SelectItem key={product.id} value={product.id}>
-                                {product.name} ({product.sku})
-                              </SelectItem>
-                            ))}
+                            {Array.isArray(products) && products.length > 0 ? (
+                              products.map((product: Product) => (
+                                <SelectItem key={product.id} value={product.id}>
+                                  {product.name} ({product.code || product.id})
+                                </SelectItem>
+                              ))
+                            ) : (
+                              <div className="px-2 py-1.5 text-sm text-gray-500">No products available</div>
+                            )}
                           </SelectContent>
                         </Select>
                         {errors.productId && (
@@ -164,7 +225,7 @@ export default function CreateProductionOrderPage() {
                         <Input
                           id="plannedQuantity"
                           type="number"
-                          {...register('plannedQuantity', { 
+                          {...register('plannedQuantity', {
                             required: 'Planned quantity is required',
                             min: { value: 1, message: 'Quantity must be at least 1' },
                             valueAsNumber: true,
@@ -192,7 +253,7 @@ export default function CreateProductionOrderPage() {
                             <SelectValue placeholder="Select plant" />
                           </SelectTrigger>
                           <SelectContent>
-                            {plants.map((plant: Plant) => (
+                            {Array.isArray(plants) && plants.map((plant: Plant) => (
                               <SelectItem key={plant.id} value={plant.id}>
                                 {plant.name} ({plant.code})
                               </SelectItem>
@@ -218,7 +279,7 @@ export default function CreateProductionOrderPage() {
                           </SelectTrigger>
                           <SelectContent>
                             <SelectItem value="none">No Production Line</SelectItem>
-                            {productionLines.map((line: ProductionLine) => (
+                            {Array.isArray(productionLines) && productionLines.map((line: ProductionLine) => (
                               <SelectItem key={line.id} value={line.id}>
                                 {line.name} ({line.code})
                               </SelectItem>
@@ -293,6 +354,96 @@ export default function CreateProductionOrderPage() {
                       </div>
                     </CardContent>
                   </Card>
+
+                  {/* Materials Selection */}
+                  <Card className="bg-white border border-gray-200 shadow-sm">
+                    <CardHeader className="flex flex-row items-center justify-between space-y-0">
+                      <div>
+                        <CardTitle className="text-gray-900">Required Materials</CardTitle>
+                        <CardDescription>Select materials and quantities (overrides BOM if provided)</CardDescription>
+                      </div>
+                      <Button
+                        type="button"
+                        variant="outline"
+                        size="sm"
+                        onClick={() => {
+                          const current = watch('materials') || []
+                          setValue('materials', [...current, { materialId: '', requiredQuantity: 1 }])
+                        }}
+                        className="border-green-600 text-green-600 hover:bg-green-50"
+                      >
+                        <Plus className="h-4 w-4 mr-1" /> Add Material
+                      </Button>
+                    </CardHeader>
+                    <CardContent className="space-y-4">
+                      {(watch('materials') || []).length === 0 ? (
+                        <div className="text-center py-6 border-2 border-dashed border-gray-200 rounded-lg">
+                          <p className="text-sm text-gray-500 italic">No manual materials added. Will use BOM defaults.</p>
+                        </div>
+                      ) : (
+                        <div className="space-y-4">
+                          {(watch('materials') || []).map((_, index) => (
+                            <div key={index} className="flex gap-4 items-start p-3 bg-gray-50 rounded-lg border border-gray-200">
+                              <div className="flex-1">
+                                <Select
+                                  value={watch(`materials.${index}.materialId`) || ''}
+                                  onValueChange={(val) => setValue(`materials.${index}.materialId`, val)}
+                                >
+                                  <SelectTrigger className="bg-white">
+                                    <SelectValue placeholder="Select Material" />
+                                  </SelectTrigger>
+                                  <SelectContent>
+                                    {products.map((p) => (
+                                      <SelectItem key={p.id} value={p.id}>{p.name}</SelectItem>
+                                    ))}
+                                  </SelectContent>
+                                </Select>
+                              </div>
+
+                              <div className="flex-1">
+                                <Select
+                                  value={watch(`materials.${index}.warehouseId`) || 'auto'}
+                                  onValueChange={(val) => setValue(`materials.${index}.warehouseId`, val === 'auto' ? undefined : val)}
+                                >
+                                  <SelectTrigger className="bg-white">
+                                    <SelectValue placeholder="Source (Auto)" />
+                                  </SelectTrigger>
+                                  <SelectContent>
+                                    <SelectItem value="auto">Automatic (Global/Default)</SelectItem>
+                                    {warehouses.map((w: Warehouse) => (
+                                      <SelectItem key={w.id} value={w.id}>{w.name}</SelectItem>
+                                    ))}
+                                  </SelectContent>
+                                </Select>
+                              </div>
+
+                              <div className="w-24">
+                                <Input
+                                  type="number"
+                                  placeholder="Qty"
+                                  min="1"
+                                  {...register(`materials.${index}.requiredQuantity` as any, { valueAsNumber: true })}
+                                  className="bg-white"
+                                />
+                              </div>
+                              <Button
+                                type="button"
+                                variant="ghost"
+                                size="icon"
+                                onClick={() => {
+                                  const current = watch('materials')
+                                  setValue('materials', current.filter((__, i) => i !== index))
+                                }}
+                                className="text-red-500 hover:text-red-700 hover:bg-red-50"
+                              >
+                                <Trash2 className="h-4 w-4" />
+                              </Button>
+                            </div>
+                          ))}
+                        </div>
+                      )}
+                    </CardContent>
+                  </Card>
                 </div>
 
                 {/* Right Column */}
@@ -304,6 +455,28 @@ export default function CreateProductionOrderPage() {
                       <CardDescription>Add notes or link to work order</CardDescription>
                     </CardHeader>
                     <CardContent className="space-y-4">
+                      <div>
+                        <Label className="text-gray-700 font-medium flex items-center gap-2">
+                          <WarehouseIcon className="h-4 w-4 text-green-600" />
+                          Source Warehouse (Override)
+                        </Label>
+                        <Select
+                          value={watch('sourceWarehouseId') || 'auto'}
+                          onValueChange={(val) => setValue('sourceWarehouseId', val === 'auto' ? undefined : val)}
+                        >
+                          <SelectTrigger className="mt-1.5 h-11">
+                            <SelectValue placeholder="Automatic (Plant Storage)" />
+                          </SelectTrigger>
+                          <SelectContent>
+                            <SelectItem value="auto">Automatic (Default Storage)</SelectItem>
+                            {warehouses.map((w: Warehouse) => (
+                              <SelectItem key={w.id} value={w.id}>{w.name}</SelectItem>
+                            ))}
+                          </SelectContent>
+                        </Select>
+                        <p className="text-xs text-gray-500 mt-1">Where materials will be pulled from</p>
+                      </div>
+
                       <div>
                         <Label htmlFor="workOrderId" className="text-gray-700 font-medium">
                           Work Order (Optional)
@@ -344,8 +517,8 @@ export default function CreateProductionOrderPage() {
                       <div className="flex justify-between text-sm">
                         <span className="text-gray-600">Product:</span>
                         <span className="font-medium text-gray-900">
-                          {watch('productId') 
-                            ? dummyProducts.find(p => p.id === watch('productId'))?.name || 'Not selected'
+                          {watch('productId')
+                            ? products.find((p: Product) => p.id === watch('productId'))?.name || 'Not selected'
                             : 'Not selected'}
                         </span>
                       </div>
@@ -376,7 +549,7 @@ export default function CreateProductionOrderPage() {
                       <div className="flex justify-between text-sm">
                         <span className="text-gray-600">Start Date:</span>
                         <span className="font-medium text-gray-900">
-                          {watch('plannedStartDate') 
+                          {watch('plannedStartDate')
                             ? new Date(watch('plannedStartDate')).toLocaleDateString()
                             : 'Not set'}
                         </span>

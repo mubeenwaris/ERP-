@@ -18,6 +18,8 @@ interface PlantCardProps {
   onEdit?: (plant: Plant) => void
   onDelete?: (plant: Plant) => void
   onAssignManager?: (plant: Plant) => void
+  onCreateLine?: (plant: Plant) => void
+  onCreateMachine?: (plant: Plant) => void
 }
 
 export function PlantCard({
@@ -25,6 +27,8 @@ export function PlantCard({
   onEdit,
   onDelete,
   onAssignManager,
+  onCreateLine,
+  onCreateMachine,
 }: PlantCardProps) {
   const router = useRouter()
 
@@ -71,14 +75,34 @@ export function PlantCard({
               )}
 
               <div className="flex items-center gap-4 pt-2">
-                <div className="flex items-center gap-1 text-sm text-gray-600">
-                  <Settings className="h-4 w-4" />
-                  <span>{plant.productionLinesCount} Lines</span>
-                </div>
-                <div className="flex items-center gap-1 text-sm text-gray-600">
-                  <Factory className="h-4 w-4" />
-                  <span>{plant.machinesCount} Machines</span>
-                </div>
+                {onCreateLine ? (
+                  <button
+                    onClick={() => onCreateLine(plant)}
+                    className="flex items-center gap-1 text-sm text-green-600 hover:text-green-700 hover:underline cursor-pointer transition-colors"
+                  >
+                    <Settings className="h-4 w-4" />
+                    <span>{plant.productionLinesCount} Lines</span>
+                  </button>
+                ) : (
+                  <div className="flex items-center gap-1 text-sm text-gray-600">
+                    <Settings className="h-4 w-4" />
+                    <span>{plant.productionLinesCount} Lines</span>
+                  </div>
+                )}
+                {onCreateMachine ? (
+                  <button
+                    onClick={() => onCreateMachine(plant)}
+                    className="flex items-center gap-1 text-sm text-green-600 hover:text-green-700 hover:underline cursor-pointer transition-colors"
+                  >
+                    <Factory className="h-4 w-4" />
+                    <span>{plant.machinesCount} Machines</span>
+                  </button>
+                ) : (
+                  <div className="flex items-center gap-1 text-sm text-gray-600">
+                    <Factory className="h-4 w-4" />
+                    <span>{plant.machinesCount} Machines</span>
+                  </div>
+                )}
                 {plant.activeWorkOrdersCount > 0 && (
                   <div className="flex items-center gap-1 text-sm text-green-600">
                     <Activity className="h-4 w-4" />

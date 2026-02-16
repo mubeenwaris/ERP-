@@ -6,7 +6,7 @@ import { dummyProducts } from './warehouse-stock'
 import { dummyWarehouses } from './warehouses'
 import { getDummyBatches } from './batches'
 
-export type ProductionOrderStatus = 'DRAFT' | 'PLANNED' | 'IN_PROGRESS' | 'COMPLETED' | 'CANCELLED'
+export type ProductionOrderStatus = 'DRAFT' | 'APPROVED' | 'PLANNED' | 'IN_PROGRESS' | 'COMPLETED' | 'CANCELLED' | 'all'
 
 export interface MaterialIssue {
   id: string
@@ -127,51 +127,51 @@ function generateOrderNumber(index: number): string {
 // Generate dummy production orders
 export function generateDummyProductionOrders(count: number = 50): ProductionOrder[] {
   const orders: ProductionOrder[] = []
-  const statuses: ProductionOrderStatus[] = ['DRAFT', 'PLANNED', 'IN_PROGRESS', 'COMPLETED', 'CANCELLED']
+  const statuses: ProductionOrderStatus[] = ['DRAFT', 'APPROVED', 'PLANNED', 'IN_PROGRESS', 'COMPLETED', 'CANCELLED']
   const priorities: Array<'LOW' | 'MEDIUM' | 'HIGH' | 'URGENT'> = ['LOW', 'MEDIUM', 'MEDIUM', 'HIGH', 'URGENT']
-  
+
   const plants = getDummyPlants({ limit: 100 }).data
   const productionLines = getDummyProductionLines({ limit: 100 }).data
   const batches = getDummyBatches({ limit: 100 }).data
-  
+
   for (let i = 1; i <= count; i++) {
     const status = statuses[Math.floor(Math.random() * statuses.length)]
     const priority = priorities[Math.floor(Math.random() * priorities.length)]
     const product = dummyProducts[Math.floor(Math.random() * dummyProducts.length)]
     const plant = plants[Math.floor(Math.random() * plants.length)]
     const plantLines = productionLines.filter(l => l.plantId === plant.id)
-    const productionLine = plantLines.length > 0 && Math.random() > 0.3 
+    const productionLine = plantLines.length > 0 && Math.random() > 0.3
       ? plantLines[Math.floor(Math.random() * plantLines.length)]
       : undefined
-    
+
     const today = new Date()
     const plannedStartDate = new Date(today.getTime() - Math.random() * 60 * 24 * 60 * 60 * 1000)
     const plannedEndDate = new Date(plannedStartDate.getTime() + (Math.floor(Math.random() * 30) + 5) * 24 * 60 * 60 * 1000)
-    
+
     let startDate: string | undefined
     let endDate: string | undefined
-    
+
     if (status === 'IN_PROGRESS' || status === 'COMPLETED') {
       startDate = new Date(plannedStartDate.getTime() + Math.random() * 5 * 24 * 60 * 60 * 1000).toISOString()
     }
-    
+
     if (status === 'COMPLETED') {
       endDate = new Date(startDate ? new Date(startDate).getTime() : plannedEndDate.getTime() + Math.random() * 10 * 24 * 60 * 60 * 1000).toISOString()
     }
-    
+
     const plannedQuantity = Math.floor(Math.random() * 900) + 100 // 100-1000
-    const completedQuantity = status === 'COMPLETED' 
+    const completedQuantity = status === 'COMPLETED'
       ? plannedQuantity - Math.floor(Math.random() * Math.floor(plannedQuantity * 0.1)) // 90-100% of planned
       : status === 'IN_PROGRESS'
         ? Math.floor(Math.random() * Math.floor(plannedQuantity * 0.8)) // 0-80% of planned
         : 0
-    
+
     const progressPercentage = plannedQuantity > 0 ? Math.round((completedQuantity / plannedQuantity) * 100) : 0
-    
+
     // Generate material issues (from BOM)
     const materialIssues: MaterialIssue[] = []
     const materialCount = Math.floor(Math.random() * 5) + 2 // 2-6 materials
-    
+
     for (let j = 0; j < materialCount; j++) {
       const material = dummyProducts[Math.floor(Math.random() * dummyProducts.length)]
       const warehouse = dummyWarehouses[Math.floor(Math.random() * dummyWarehouses.length)]
@@ -179,12 +179,12 @@ export function generateDummyProductionOrders(count: number = 50): ProductionOrd
       const batch = materialBatches.length > 0 && Math.random() > 0.3
         ? materialBatches[Math.floor(Math.random() * materialBatches.length)]
         : undefined
-      
+
       const requiredQuantity = Math.floor(Math.random() * 500) + 50
       const issuedQuantity = status === 'IN_PROGRESS' || status === 'COMPLETED'
         ? Math.floor(Math.random() * requiredQuantity) + Math.floor(requiredQuantity * 0.7) // 70-100% issued
         : 0
-      
+
       materialIssues.push({
         id: `issue-${i}-${j}`,
         materialId: material.id,
@@ -213,13 +213,13 @@ export function generateDummyProductionOrders(count: number = 50): ProductionOrd
         } : undefined,
       })
     }
-    
+
     // Generate finished goods batches
     const finishedGoodsBatches: FinishedGoodsBatch[] = []
     if (status === 'COMPLETED' && completedQuantity > 0) {
       const batchCount = Math.floor(Math.random() * 3) + 1 // 1-3 batches
       const quantityPerBatch = Math.floor(completedQuantity / batchCount)
-      
+
       for (let k = 0; k < batchCount; k++) {
         const dispatchWarehouse = dummyWarehouses[Math.floor(Math.random() * dummyWarehouses.length)]
         finishedGoodsBatches.push({
@@ -235,7 +235,7 @@ export function generateDummyProductionOrders(count: number = 50): ProductionOrd
         })
       }
     }
-    
+
     const order: ProductionOrder = {
       id: `po-${i}`,
       orderNumber: generateOrderNumber(i),
@@ -276,7 +276,7 @@ export function generateDummyProductionOrders(count: number = 50): ProductionOrd
         completedQuantity,
         plannedQuantity,
         percentage: progressPercentage,
-        lastUpdated: status === 'IN_PROGRESS' || status === 'COMPLETED' 
+        lastUpdated: status === 'IN_PROGRESS' || status === 'COMPLETED'
           ? new Date().toISOString()
           : plannedStartDate.toISOString(),
         qualityChecks: status === 'COMPLETED' ? Math.floor(Math.random() * 5) + 1 : 0,
@@ -293,10 +293,10 @@ export function generateDummyProductionOrders(count: number = 50): ProductionOrd
       createdAt: plannedStartDate.toISOString(),
       updatedAt: new Date(plannedStartDate.getTime() + Math.random() * 30 * 24 * 60 * 60 * 1000).toISOString(),
     }
-    
+
     orders.push(order)
   }
-  
+
   return orders
 }
 
@@ -329,28 +329,28 @@ export function getDummyProductionOrders(filters?: {
 }): { data: ProductionOrder[]; meta: { total: number; page: number; limit: number; totalPages: number } } {
   const store = initializeProductionOrdersStore()
   let orders = [...store]
-  
+
   // Apply filters
   if (filters?.status) {
     orders = orders.filter(o => o.status === filters.status)
   }
-  
+
   if (filters?.plantId) {
     orders = orders.filter(o => o.plantId === filters.plantId)
   }
-  
+
   if (filters?.productionLineId) {
     orders = orders.filter(o => o.productionLineId === filters.productionLineId)
   }
-  
+
   if (filters?.productId) {
     orders = orders.filter(o => o.productId === filters.productId)
   }
-  
+
   if (filters?.priority) {
     orders = orders.filter(o => o.priority === filters.priority)
   }
-  
+
   if (filters?.search) {
     const searchLower = filters.search.toLowerCase()
     orders = orders.filter(o =>
@@ -361,7 +361,7 @@ export function getDummyProductionOrders(filters?: {
       o.productionLine?.name.toLowerCase().includes(searchLower)
     )
   }
-  
+
   // Pagination
   const page = filters?.page || 1
   const limit = filters?.limit || 20
@@ -370,7 +370,7 @@ export function getDummyProductionOrders(filters?: {
   const startIndex = (page - 1) * limit
   const endIndex = startIndex + limit
   const paginatedOrders = orders.slice(startIndex, endIndex)
-  
+
   return {
     data: paginatedOrders,
     meta: {
@@ -398,7 +398,7 @@ export function createDummyProductionOrder(order: Omit<ProductionOrder, 'id' | '
     createdAt: new Date().toISOString(),
     updatedAt: new Date().toISOString(),
   }
-  
+
   store.push(newOrder)
   return newOrder
 }
@@ -408,13 +408,13 @@ export function updateDummyProductionOrder(id: string, updates: Partial<Producti
   const store = initializeProductionOrdersStore()
   const index = store.findIndex(o => o.id === id)
   if (index === -1) return null
-  
+
   const updated = {
     ...store[index],
     ...updates,
     updatedAt: new Date().toISOString(),
   }
-  
+
   // Recalculate progress if quantities changed
   if (updates.completedQuantity !== undefined || updates.plannedQuantity !== undefined) {
     const completed = updates.completedQuantity ?? updated.completedQuantity
@@ -427,7 +427,7 @@ export function updateDummyProductionOrder(id: string, updates: Partial<Producti
       lastUpdated: new Date().toISOString(),
     }
   }
-  
+
   store[index] = updated
   return updated
 }
@@ -437,7 +437,7 @@ export function deleteDummyProductionOrder(id: string): boolean {
   const store = initializeProductionOrdersStore()
   const index = store.findIndex(o => o.id === id)
   if (index === -1) return false
-  
+
   store.splice(index, 1)
   return true
 }

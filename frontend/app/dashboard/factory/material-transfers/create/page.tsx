@@ -14,24 +14,21 @@ import { Textarea } from '@/components/ui/textarea'
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@/components/ui/table'
 import { ProtectedRoute } from '@/components/auth/ProtectedRoute'
 import { useCreateMaterialTransfer, type CreateMaterialTransferDto } from '@/hooks/useMaterialTransfers'
+import { useProducts } from '@/hooks/useProducts'
+import { usePlants } from '@/hooks/usePlants'
 import { apiClient } from '@/lib/api-client'
 import { ArrowLeft, Plus, Trash2, Loader2, Package } from 'lucide-react'
 
-// Dummy products for selection
-const dummyProducts = [
-  { id: 'prod-1', name: 'Steel Sheets', code: 'STL-001', unit: 'KG' },
-  { id: 'prod-2', name: 'Aluminum Rods', code: 'ALM-002', unit: 'KG' },
-  { id: 'prod-3', name: 'Plastic Pellets', code: 'PLA-003', unit: 'KG' },
-  { id: 'prod-4', name: 'Copper Wire', code: 'COP-004', unit: 'M' },
-  { id: 'prod-5', name: 'Rubber Gaskets', code: 'RUB-005', unit: 'UNIT' },
-]
-
 interface MaterialTransferFormData {
+  title: string
+  description: string
+  transferType: 'WAREHOUSE_TO_WAREHOUSE' | 'WAREHOUSE_TO_PLANT' | 'PLANT_TO_WAREHOUSE' | 'PLANT_TO_PLANT' | 'DEPARTMENT_TO_DEPARTMENT'
+  priority: 'LOW' | 'MEDIUM' | 'HIGH' | 'URGENT'
   fromWarehouseId: string
   fromZoneId?: string
   toWarehouseId: string
   toZoneId?: string
-  transferDate: string
+  scheduledDate: string
   expectedDeliveryDate?: string
   notes?: string
   items: Array<{
@@ -43,9 +40,56 @@ interface MaterialTransferFormData {
   }>
 }
 
+// Helper function to determine source and destination location types based on transfer type
+function getLocationTypes(transferType: string) {
+  const typeMap: Record<string, { source: string; destination: string }> = {
+    'WAREHOUSE_TO_WAREHOUSE': { source: 'WAREHOUSE', destination: 'WAREHOUSE' },
+    'WAREHOUSE_TO_PLANT': { source: 'WAREHOUSE', destination: 'PLANT' },
+    'PLANT_TO_WAREHOUSE': { source: 'PLANT', destination: 'WAREHOUSE' },
+    'PLANT_TO_PLANT': { source: 'PLANT', destination: 'PLANT' },
+    'DEPARTMENT_TO_DEPARTMENT': { source: 'DEPARTMENT', destination: 'DEPARTMENT' },
+  }
+  return typeMap[transferType] || { source: 'WAREHOUSE', destination: 'WAREHOUSE' }
+}
+
+// Helper function to get location type label
+function getLocationTypeLabel(locationType: string): string {
+  const labels: Record<string, string> = {
+    'WAREHOUSE': 'Warehouse',
+    'PLANT': 'Plant',
+    'DEPARTMENT': 'Department',
+  }
+  return labels[locationType] || locationType
+}
+
+// Helper function to get correct locations based on location type
+function getLocationsByType(locationType: string, warehouses: any[], plants: any[], departments: any[]) {
+  if (locationType === 'WAREHOUSE') {
+    return warehouses
+  } else if (locationType === 'PLANT') {
+    return plants
+  } else if (locationType === 'DEPARTMENT') {
+    return departments
+  }
+  return warehouses
+}
+
 export default function CreateMaterialTransferPage() {
   const router = useRouter()
   const createMutation = useCreateMaterialTransfer()
+
+  // Load active products from API (real-time fetch)
+  const { data: productsData, isLoading: isLoadingProducts } = useProducts({
+    status: 'active',
+    limit: 100,
+  })
+
+  // Unwrap products from response - useProducts returns { data: [...], meta: {...} }
+  const products: any[] = Array.isArray((productsData as any)?.data)
+    ? (productsData as any).data
+    : Array.isArray(productsData)
+      ? productsData
+      : []
 
   const {
     register,
@@ -56,7 +100,11 @@ export default function CreateMaterialTransferPage() {
     formState: { errors },
   } = useForm<MaterialTransferFormData>({
     defaultValues: {
-      transferDate: new Date().toISOString().split('T')[0],
+      title: '',
+      description: '',
+      transferType: 'WAREHOUSE_TO_WAREHOUSE',
+      priority: 'MEDIUM',
+      scheduledDate: new Date().toISOString().split('T')[0],
       items: [],
     },
   })
@@ -66,31 +114,83 @@ export default function CreateMaterialTransferPage() {
     name: 'items',
   })
 
-  // Use dummy data for warehouses
+  // Load warehouses (dummy in dev, real from backend in production)
   const { data: warehousesData } = useQuery({
     queryKey: ['warehouses'],
     queryFn: async () => {
-      const USE_DUMMY_DATA = true
+      const USE_DUMMY_DATA = process.env.NEXT_PUBLIC_USE_DUMMY_DATA === 'true'
       if (USE_DUMMY_DATA) {
         await new Promise(resolve => setTimeout(resolve, 100))
         const { dummyWarehouses } = await import('@/data/dummy/factory/warehouses')
+        // In dummy mode return a flat array
         return dummyWarehouses.map(w => ({ id: w.id, name: w.name, code: w.code }))
       }
       const response = await apiClient.get('/warehouses')
-      return response.data?.data || response.data || []
+      const root = response.data
+      const payload = root?.data ?? root
+
+      if (payload && Array.isArray((payload as any).data)) {
+        return payload
+      }
+      if (Array.isArray(payload)) {
+        return { data: payload, meta: { total: (payload as any).length } }
+      }
+      return { data: [], meta: { total: 0 } }
     },
   })
-  const warehouses = warehousesData || []
+
+  // Normalize warehouses to a flat array for rendering
+  const warehouses = Array.isArray((warehousesData as any)?.data)
+    ? (warehousesData as any).data
+    : Array.isArray(warehousesData as any)
+      ? (warehousesData as any)
+      : []
+
+  // Load plants for transfer type that include plants
+  const { data: plantsData } = usePlants({ limit: 100, status: 'ACTIVE' })
+  const plants = Array.isArray((plantsData as any)?.data)
+    ? (plantsData as any).data
+    : Array.isArray(plantsData as any)
+      ? (plantsData as any)
+      : []
+
+  // Load departments (using Production Lines API)
+  const { data: departmentsData } = useQuery({
+    queryKey: ['departments'],
+    queryFn: async () => {
+      try {
+        const response = await apiClient.get('/production-lines?limit=100&status=ACTIVE')
+        const root = response.data
+        const payload = root?.data ?? root
+
+        if (Array.isArray((payload as any)?.data)) {
+          return (payload as any).data
+        }
+        if (Array.isArray(payload)) {
+          return payload
+        }
+        return []
+      } catch (error) {
+        console.error('Error loading departments:', error)
+        return []
+      }
+    },
+  })
+  const departments = Array.isArray(departmentsData) ? departmentsData : []
 
   const fromWarehouseId = watch('fromWarehouseId')
   const toWarehouseId = watch('toWarehouseId')
+  const transferType = watch('transferType')
+
+  // Get location types based on transfer type
+  const { source: sourceLocationType, destination: destinationLocationType } = getLocationTypes(transferType)
 
   // Fetch zones for selected warehouses (using dummy data)
   const { data: fromZonesData } = useQuery({
     queryKey: ['warehouse-zones', fromWarehouseId],
     queryFn: async () => {
       if (!fromWarehouseId) return []
-      const USE_DUMMY_DATA = true
+      const USE_DUMMY_DATA = process.env.NEXT_PUBLIC_USE_DUMMY_DATA === 'true'
       if (USE_DUMMY_DATA) {
         await new Promise(resolve => setTimeout(resolve, 100))
         const { getAllDummyZones } = await import('@/data/dummy/factory/warehouses')
@@ -108,7 +208,7 @@ export default function CreateMaterialTransferPage() {
     queryKey: ['warehouse-zones', toWarehouseId],
     queryFn: async () => {
       if (!toWarehouseId) return []
-      const USE_DUMMY_DATA = true
+      const USE_DUMMY_DATA = process.env.NEXT_PUBLIC_USE_DUMMY_DATA === 'true'
       if (USE_DUMMY_DATA) {
         await new Promise(resolve => setTimeout(resolve, 100))
         const { getAllDummyZones } = await import('@/data/dummy/factory/warehouses')
@@ -133,16 +233,31 @@ export default function CreateMaterialTransferPage() {
       return
     }
 
+    if (!data.title || !data.description) {
+      toast.error('Title and description are required')
+      return
+    }
+
     try {
       const transferData: CreateMaterialTransferDto = {
-        fromWarehouseId: data.fromWarehouseId,
-        fromZoneId: data.fromZoneId || undefined,
-        toWarehouseId: data.toWarehouseId,
-        toZoneId: data.toZoneId || undefined,
-        transferDate: new Date(data.transferDate).toISOString(),
+        title: data.title,
+        description: data.description,
+        transferType: data.transferType,
+        priority: data.priority,
+        scheduledDate: new Date(data.scheduledDate).toISOString(),
         expectedDeliveryDate: data.expectedDeliveryDate ? new Date(data.expectedDeliveryDate).toISOString() : undefined,
+        sourceLocationType: sourceLocationType as any,
+        sourceLocationId: data.fromWarehouseId,
+        sourceLocationDetails: data.fromZoneId ? `Zone: ${data.fromZoneId}` : undefined,
+        destinationLocationType: destinationLocationType as any,
+        destinationLocationId: data.toWarehouseId,
+        destinationLocationDetails: data.toZoneId ? `Zone: ${data.toZoneId}` : undefined,
         notes: data.notes || undefined,
-        items: data.items,
+        items: data.items.map(item => ({
+          materialId: item.productId, // Backend expects materialId, not productId
+          quantity: Number(item.quantity) || 0, // Convert string to number
+          specifications: item.notes || undefined,
+        })),
       }
 
       await createMutation.mutateAsync(transferData)
@@ -164,7 +279,7 @@ export default function CreateMaterialTransferPage() {
   }
 
   const totalItems = fields.length
-  const totalQuantity = fields.reduce((sum, field, index) => {
+  const totalQuantity = fields.reduce((sum: number, field: any, index: number) => {
     const quantity = watch(`items.${index}.quantity`) || 0
     return sum + quantity
   }, 0)
@@ -201,8 +316,68 @@ export default function CreateMaterialTransferPage() {
                 </CardHeader>
                 <CardContent className="space-y-4">
                   <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
+                    <div className="md:col-span-2">
+                      <Label htmlFor="title" className="text-gray-700">Title *</Label>
+                      <Input
+                        id="title"
+                        {...register('title', { required: 'Title is required' })}
+                        placeholder="e.g., Transfer raw materials from warehouse to production line"
+                        className="mt-1 border-gray-300"
+                      />
+                      {errors.title && <p className="text-red-500 text-sm mt-1">{errors.title.message as string}</p>}
+                    </div>
+
+                    <div className="md:col-span-2">
+                      <Label htmlFor="description" className="text-gray-700">Description *</Label>
+                      <Textarea
+                        id="description"
+                        {...register('description', { required: 'Description is required' })}
+                        placeholder="Detailed description of material transfer"
+                        className="mt-1 border-gray-300"
+                        rows={3}
+                      />
+                      {errors.description && <p className="text-red-500 text-sm mt-1">{errors.description.message as string}</p>}
+                    </div>
+
                     <div>
-                      <Label htmlFor="fromWarehouseId" className="text-gray-700">From Warehouse *</Label>
+                      <Label htmlFor="transferType" className="text-gray-700">Transfer Type *</Label>
+                      <Select
+                        value={watch('transferType') || 'WAREHOUSE_TO_WAREHOUSE'}
+                        onValueChange={(value) => setValue('transferType', value as any)}
+                      >
+                        <SelectTrigger className="mt-1 border-gray-300">
+                          <SelectValue placeholder="Select transfer type" />
+                        </SelectTrigger>
+                        <SelectContent>
+                          <SelectItem value="WAREHOUSE_TO_WAREHOUSE">Warehouse to Warehouse</SelectItem>
+                          <SelectItem value="WAREHOUSE_TO_PLANT">Warehouse to Plant</SelectItem>
+                          <SelectItem value="PLANT_TO_WAREHOUSE">Plant to Warehouse</SelectItem>
+                          <SelectItem value="PLANT_TO_PLANT">Plant to Plant</SelectItem>
+                          <SelectItem value="DEPARTMENT_TO_DEPARTMENT">Department to Department</SelectItem>
+                        </SelectContent>
+                      </Select>
+                    </div>
+
+                    <div>
+                      <Label htmlFor="priority" className="text-gray-700">Priority *</Label>
+                      <Select
+                        value={watch('priority') || 'MEDIUM'}
+                        onValueChange={(value) => setValue('priority', value as any)}
+                      >
+                        <SelectTrigger className="mt-1 border-gray-300">
+                          <SelectValue placeholder="Select priority" />
+                        </SelectTrigger>
+                        <SelectContent>
+                          <SelectItem value="LOW">Low</SelectItem>
+                          <SelectItem value="MEDIUM">Medium</SelectItem>
+                          <SelectItem value="HIGH">High</SelectItem>
+                          <SelectItem value="URGENT">Urgent</SelectItem>
+                        </SelectContent>
+                      </Select>
+                    </div>
+
+                    <div>
+                      <Label htmlFor="fromWarehouseId" className="text-gray-700">From {getLocationTypeLabel(sourceLocationType)} *</Label>
                       <Select
                         value={watch('fromWarehouseId') || ''}
                         onValueChange={(value) => {
@@ -211,12 +386,12 @@ export default function CreateMaterialTransferPage() {
                         }}
                       >
                         <SelectTrigger className="mt-1 border-gray-300">
-                          <SelectValue placeholder="Select warehouse" />
+                          <SelectValue placeholder={`Select ${getLocationTypeLabel(sourceLocationType).toLowerCase()}`} />
                         </SelectTrigger>
                         <SelectContent>
-                          {warehouses.map((warehouse: any) => (
-                            <SelectItem key={warehouse.id} value={warehouse.id}>
-                              {warehouse.name} ({warehouse.code})
+                          {getLocationsByType(sourceLocationType, warehouses, plants, departments).map((location: any) => (
+                            <SelectItem key={location.id} value={location.id}>
+                              {location.name} ({location.code})
                             </SelectItem>
                           ))}
                         </SelectContent>
@@ -244,7 +419,7 @@ export default function CreateMaterialTransferPage() {
                     </div>
 
                     <div>
-                      <Label htmlFor="toWarehouseId" className="text-gray-700">To Warehouse *</Label>
+                      <Label htmlFor="toWarehouseId" className="text-gray-700">To {getLocationTypeLabel(destinationLocationType)} *</Label>
                       <Select
                         value={watch('toWarehouseId') || ''}
                         onValueChange={(value) => {
@@ -253,14 +428,14 @@ export default function CreateMaterialTransferPage() {
                         }}
                       >
                         <SelectTrigger className="mt-1 border-gray-300">
-                          <SelectValue placeholder="Select warehouse" />
+                          <SelectValue placeholder={`Select ${getLocationTypeLabel(destinationLocationType).toLowerCase()}`} />
                         </SelectTrigger>
                         <SelectContent>
-                          {warehouses
-                            .filter((w: any) => w.id !== fromWarehouseId)
-                            .map((warehouse: any) => (
-                              <SelectItem key={warehouse.id} value={warehouse.id}>
-                                {warehouse.name} ({warehouse.code})
+                          {getLocationsByType(destinationLocationType, warehouses, plants, departments)
+                            .filter((loc: any) => loc.id !== fromWarehouseId)
+                            .map((location: any) => (
+                              <SelectItem key={location.id} value={location.id}>
+                                {location.name} ({location.code})
                               </SelectItem>
                             ))}
                         </SelectContent>
@@ -288,11 +463,11 @@ export default function CreateMaterialTransferPage() {
                     </div>
 
                     <div>
-                      <Label htmlFor="transferDate" className="text-gray-700">Transfer Date *</Label>
+                      <Label htmlFor="scheduledDate" className="text-gray-700">Scheduled Date *</Label>
                       <Input
-                        id="transferDate"
+                        id="scheduledDate"
                         type="date"
-                        {...register('transferDate', { required: 'Transfer date is required' })}
+                        {...register('scheduledDate', { required: 'Scheduled date is required' })}
                         className="mt-1 border-gray-300"
                       />
                     </div>
@@ -370,21 +545,28 @@ export default function CreateMaterialTransferPage() {
                                   value={watch(`items.${index}.productId`) || ''}
                                   onValueChange={(value) => {
                                     setValue(`items.${index}.productId`, value)
-                                    const product = dummyProducts.find(p => p.id === value)
+                                    const product = products.find((p: any) => p.id === value)
                                     if (product) {
-                                      setValue(`items.${index}.unit`, product.unit)
+                                      setValue(`items.${index}.unit`, product.unitOfMeasure || product.unit || 'UNIT')
                                     }
                                   }}
+                                  disabled={isLoadingProducts}
                                 >
                                   <SelectTrigger className="border-gray-300">
-                                    <SelectValue placeholder="Select product" />
+                                    <SelectValue placeholder={isLoadingProducts ? "Loading products..." : "Select product"} />
                                   </SelectTrigger>
                                   <SelectContent>
-                                    {dummyProducts.map((product) => (
-                                      <SelectItem key={product.id} value={product.id}>
-                                        {product.name} ({product.code})
+                                    {products.length === 0 && !isLoadingProducts ? (
+                                      <SelectItem value="no-products" disabled>
+                                        No products available
                                       </SelectItem>
-                                    ))}
+                                    ) : (
+                                      products.map((product: any) => (
+                                        <SelectItem key={product.id} value={product.id}>
+                                          {product.name} {product.code ? `(${product.code})` : ''}
+                                        </SelectItem>
+                                      ))
+                                    )}
                                   </SelectContent>
                                 </Select>
                               </TableCell>

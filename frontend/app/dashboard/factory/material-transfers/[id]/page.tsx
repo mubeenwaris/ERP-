@@ -11,16 +11,19 @@ import { ProtectedRoute } from '@/components/auth/ProtectedRoute'
 import { PermissionGuard } from '@/components/auth/PermissionGuard'
 import {
   useMaterialTransfer,
+  useApproveMaterialTransfer,
+  useStartMaterialTransfer,
   useReceiveMaterialTransfer,
-  useCompleteMaterialTransfer,
+  useCancelMaterialTransfer,
   type MaterialTransferStatus,
 } from '@/hooks/useMaterialTransfers'
 import { toast } from 'react-hot-toast'
-import { ArrowLeft, Loader2, Package, CheckCircle, MapPin, Calendar, User, ArrowLeftRight } from 'lucide-react'
+import { ArrowLeft, Loader2, Package, CheckCircle, MapPin, Calendar, User, ArrowLeftRight, X, Truck, Ban } from 'lucide-react'
 import { format } from 'date-fns'
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from '@/components/ui/dialog'
 import { Input } from '@/components/ui/input'
 import { Label } from '@/components/ui/label'
+import { Textarea } from '@/components/ui/textarea'
 
 export default function MaterialTransferDetailsPage() {
   const params = useParams()
@@ -28,49 +31,92 @@ export default function MaterialTransferDetailsPage() {
   const transferId = params.id as string
 
   const { data: transfer, isLoading } = useMaterialTransfer(transferId)
+  const approveMutation = useApproveMaterialTransfer()
+  const startMutation = useStartMaterialTransfer()
   const receiveMutation = useReceiveMaterialTransfer()
-  const completeMutation = useCompleteMaterialTransfer()
+  const cancelMutation = useCancelMaterialTransfer()
 
   const [showReceiveDialog, setShowReceiveDialog] = useState(false)
+  const [showApproveDialog, setShowApproveDialog] = useState(false)
+  const [showStartDialog, setShowStartDialog] = useState(false)
+  const [showCancelDialog, setShowCancelDialog] = useState(false)
   const [receivedQuantities, setReceivedQuantities] = useState<Record<string, number>>({})
+  const [damagedQuantities, setDamagedQuantities] = useState<Record<string, number>>({})
+  const [approveComments, setApproveComments] = useState('')
+  const [startTransportDetails, setStartTransportDetails] = useState('')
+  const [cancelComments, setCancelComments] = useState('')
+  const [receiveComments, setReceiveComments] = useState('')
 
   const getStatusBadge = (status: MaterialTransferStatus) => {
-    const badges: Record<MaterialTransferStatus, { label: string; className: string }> = {
+    const badges: Record<string, { label: string; className: string }> = {
       PENDING: { label: 'Pending', className: 'bg-yellow-100 text-yellow-700 border-yellow-200' },
+      APPROVED: { label: 'Approved', className: 'bg-blue-100 text-blue-700 border-blue-200' },
       IN_TRANSIT: { label: 'In Transit', className: 'bg-blue-100 text-blue-700 border-blue-200' },
       RECEIVED: { label: 'Received', className: 'bg-green-100 text-green-700 border-green-200' },
-      COMPLETED: { label: 'Completed', className: 'bg-gray-100 text-gray-700 border-gray-200' },
       CANCELLED: { label: 'Cancelled', className: 'bg-red-100 text-red-700 border-red-200' },
     }
     const badge = badges[status] || badges.PENDING
     return <Badge className={badge.className}>{badge.label}</Badge>
   }
 
+  const handleApprove = async () => {
+    try {
+      await approveMutation.mutateAsync({ id: transferId, comments: approveComments })
+      toast.success('Transfer approved successfully')
+      setShowApproveDialog(false)
+      setApproveComments('')
+    } catch (error: any) {
+      toast.error(error.response?.data?.message || 'Failed to approve transfer')
+    }
+  }
+
+  const handleStart = async () => {
+    try {
+      await startMutation.mutateAsync({ id: transferId, transportDetails: startTransportDetails })
+      toast.success('Transfer started successfully')
+      setShowStartDialog(false)
+      setStartTransportDetails('')
+    } catch (error: any) {
+      toast.error(error.response?.data?.message || 'Failed to start transfer')
+    }
+  }
+
   const handleReceive = async () => {
     if (!transfer) return
 
     const items = transfer.items.map((item: any) => ({
-      itemId: item.id,
-      receivedQuantity: receivedQuantities[item.id] || item.quantity,
-      notes: '',
+      id: item.id,
+      actualQuantity: receivedQuantities[item.id] || item.quantity,
+      damagedQuantity: damagedQuantities[item.id] || 0,
+      receivingNotes: '',
     }))
 
     try {
-      await receiveMutation.mutateAsync({ id: transferId, data: { items } })
+      await receiveMutation.mutateAsync({ 
+        id: transferId, 
+        data: { 
+          receivingComments: receiveComments,
+          items 
+        } 
+      })
       toast.success('Transfer received successfully')
       setShowReceiveDialog(false)
       setReceivedQuantities({})
+      setDamagedQuantities({})
+      setReceiveComments('')
     } catch (error: any) {
       toast.error(error.response?.data?.message || 'Failed to receive transfer')
     }
   }
 
-  const handleComplete = async () => {
+  const handleCancel = async () => {
     try {
-      await completeMutation.mutateAsync(transferId)
-      toast.success('Transfer completed successfully')
+      await cancelMutation.mutateAsync({ id: transferId, comments: cancelComments })
+      toast.success('Transfer cancelled successfully')
+      setShowCancelDialog(false)
+      setCancelComments('')
     } catch (error: any) {
-      toast.error(error.response?.data?.message || 'Failed to complete transfer')
+      toast.error(error.response?.data?.message || 'Failed to cancel transfer')
     }
   }
 
@@ -129,42 +175,108 @@ export default function MaterialTransferDetailsPage() {
                 <div>
                   <h1 className="text-3xl font-bold text-gray-900">{transfer.transferNumber}</h1>
                   <p className="text-gray-600 mt-1">
-                    {transfer.fromWarehouse.name} → {transfer.toWarehouse.name}
+                    {transfer.fromWarehouse?.name || 
+                     (transfer as any).sourceLocationDetails || 
+                     `${(transfer as any).sourceLocationType || 'Location'}: ${(transfer as any).sourceLocationId?.slice(0, 8) || 'N/A'}`} → {' '}
+                    {transfer.toWarehouse?.name || 
+                     (transfer as any).destinationLocationDetails || 
+                     `${(transfer as any).destinationLocationType || 'Location'}: ${(transfer as any).destinationLocationId?.slice(0, 8) || 'N/A'}`}
                   </p>
                 </div>
               </div>
-              <div className="flex gap-2">
+              <div className="flex gap-2 flex-wrap">
+                {transfer.status === 'PENDING' && (
+                  <>
+                    <PermissionGuard requiredPermission="material-transfers.approve">
+                      <Button
+                        onClick={() => setShowApproveDialog(true)}
+                        disabled={approveMutation.isPending}
+                        className="bg-blue-600 hover:bg-blue-700 text-white"
+                      >
+                        <CheckCircle className="h-4 w-4 mr-2" />
+                        Approve
+                      </Button>
+                    </PermissionGuard>
+                    <PermissionGuard requiredPermission="material-transfers.cancel">
+                      <Button
+                        onClick={() => setShowCancelDialog(true)}
+                        disabled={cancelMutation.isPending}
+                        variant="destructive"
+                      >
+                        <Ban className="h-4 w-4 mr-2" />
+                        Cancel
+                      </Button>
+                    </PermissionGuard>
+                  </>
+                )}
+                {transfer.status === 'APPROVED' && (
+                  <>
+                    <PermissionGuard requiredPermission="material-transfers.start">
+                      <Button
+                        onClick={() => setShowStartDialog(true)}
+                        disabled={startMutation.isPending}
+                        className="bg-blue-600 hover:bg-blue-700 text-white"
+                      >
+                        <Truck className="h-4 w-4 mr-2" />
+                        Start Transfer
+                      </Button>
+                    </PermissionGuard>
+                    <PermissionGuard requiredPermission="material-transfers.cancel">
+                      <Button
+                        onClick={() => setShowCancelDialog(true)}
+                        disabled={cancelMutation.isPending}
+                        variant="destructive"
+                      >
+                        <Ban className="h-4 w-4 mr-2" />
+                        Cancel
+                      </Button>
+                    </PermissionGuard>
+                  </>
+                )}
                 {transfer.status === 'IN_TRANSIT' && (
-                  <PermissionGuard requiredPermission="material-transfers.receive">
-                    <Button
-                      onClick={() => {
-                        // Initialize received quantities with original quantities
-                        const initialQuantities: Record<string, number> = {}
-                        transfer.items.forEach((item: any) => {
-                          initialQuantities[item.id] = item.quantity
-                        })
-                        setReceivedQuantities(initialQuantities)
-                        setShowReceiveDialog(true)
-                      }}
-                      disabled={receiveMutation.isPending}
-                      className="bg-green-600 hover:bg-green-700 text-white"
-                    >
-                      <CheckCircle className="h-4 w-4 mr-2" />
-                      Receive Transfer
-                    </Button>
-                  </PermissionGuard>
+                  <>
+                    <PermissionGuard requiredPermission="material-transfers.receive">
+                      <Button
+                        onClick={() => {
+                          // Initialize received quantities with original quantities
+                          const initialQuantities: Record<string, number> = {}
+                          const initialDamaged: Record<string, number> = {}
+                          transfer.items.forEach((item: any) => {
+                            initialQuantities[item.id] = item.quantity
+                            initialDamaged[item.id] = 0
+                          })
+                          setReceivedQuantities(initialQuantities)
+                          setDamagedQuantities(initialDamaged)
+                          setShowReceiveDialog(true)
+                        }}
+                        disabled={receiveMutation.isPending}
+                        className="bg-green-600 hover:bg-green-700 text-white"
+                      >
+                        <CheckCircle className="h-4 w-4 mr-2" />
+                        Receive Transfer
+                      </Button>
+                    </PermissionGuard>
+                    <PermissionGuard requiredPermission="material-transfers.cancel">
+                      <Button
+                        onClick={() => setShowCancelDialog(true)}
+                        disabled={cancelMutation.isPending}
+                        variant="destructive"
+                      >
+                        <Ban className="h-4 w-4 mr-2" />
+                        Cancel
+                      </Button>
+                    </PermissionGuard>
+                  </>
                 )}
                 {transfer.status === 'RECEIVED' && (
-                  <PermissionGuard requiredPermission="material-transfers.complete">
-                    <Button
-                      onClick={handleComplete}
-                      disabled={completeMutation.isPending}
-                      className="bg-green-600 hover:bg-green-700 text-white"
-                    >
-                      <CheckCircle className="h-4 w-4 mr-2" />
-                      Complete Transfer
-                    </Button>
-                  </PermissionGuard>
+                  <div className="text-sm text-gray-600 italic">
+                    Transfer completed
+                  </div>
+                )}
+                {transfer.status === 'CANCELLED' && (
+                  <div className="text-sm text-gray-600 italic">
+                    Transfer cancelled
+                  </div>
                 )}
               </div>
             </div>
@@ -192,7 +304,7 @@ export default function MaterialTransferDetailsPage() {
                   value="items"
                   className="data-[state=active]:bg-green-50 data-[state=active]:text-green-700"
                 >
-                  Items ({transfer.itemsCount})
+                  Items ({transfer.itemsCount || transfer.items?.length || 0})
                 </TabsTrigger>
               </TabsList>
 
@@ -214,7 +326,14 @@ export default function MaterialTransferDetailsPage() {
                           <MapPin className="h-4 w-4" />
                           From Location
                         </p>
-                        <p className="text-gray-900 font-medium">{transfer.fromWarehouse.name}</p>
+                        <p className="text-gray-900 font-medium">
+                          {transfer.fromWarehouse?.name || 
+                           (transfer as any).sourceLocationDetails || 
+                           `${(transfer as any).sourceLocationType || 'Location'}: ${(transfer as any).sourceLocationId?.slice(0, 8) || 'N/A'}`}
+                        </p>
+                        {(transfer as any).sourceLocationDetails && !transfer.fromWarehouse?.name && (
+                          <p className="text-gray-600 text-sm">{(transfer as any).sourceLocationType || 'Location'}</p>
+                        )}
                         {transfer.fromZone && (
                           <p className="text-gray-600 text-sm">Zone: {transfer.fromZone.name}</p>
                         )}
@@ -224,7 +343,14 @@ export default function MaterialTransferDetailsPage() {
                           <ArrowLeftRight className="h-4 w-4" />
                           To Location
                         </p>
-                        <p className="text-gray-900 font-medium">{transfer.toWarehouse.name}</p>
+                        <p className="text-gray-900 font-medium">
+                          {transfer.toWarehouse?.name || 
+                           (transfer as any).destinationLocationDetails || 
+                           `${(transfer as any).destinationLocationType || 'Location'}: ${(transfer as any).destinationLocationId?.slice(0, 8) || 'N/A'}`}
+                        </p>
+                        {(transfer as any).destinationLocationDetails && !transfer.toWarehouse?.name && (
+                          <p className="text-gray-600 text-sm">{(transfer as any).destinationLocationType || 'Location'}</p>
+                        )}
                         {transfer.toZone && (
                           <p className="text-gray-600 text-sm">Zone: {transfer.toZone.name}</p>
                         )}
@@ -234,7 +360,11 @@ export default function MaterialTransferDetailsPage() {
                           <Calendar className="h-4 w-4" />
                           Transfer Date
                         </p>
-                        <p className="text-gray-900">{format(new Date(transfer.transferDate), 'MMM dd, yyyy HH:mm')}</p>
+                        <p className="text-gray-900">
+                          {transfer.transferDate ? format(new Date(transfer.transferDate), 'MMM dd, yyyy HH:mm') : 
+                           (transfer as any).scheduledDate ? format(new Date((transfer as any).scheduledDate), 'MMM dd, yyyy HH:mm') : 
+                           'N/A'}
+                        </p>
                       </div>
                       {transfer.expectedDeliveryDate && (
                         <div>
@@ -266,19 +396,37 @@ export default function MaterialTransferDetailsPage() {
                       <div>
                         <p className="text-sm text-gray-600 mb-1 flex items-center gap-2">
                           <User className="h-4 w-4" />
-                          Created By
+                          Requested By
                         </p>
-                        <p className="text-gray-900 font-medium">{transfer.createdBy.name}</p>
-                        <p className="text-gray-600 text-sm">{transfer.createdBy.email}</p>
+                        <p className="text-gray-900 font-medium">
+                          {transfer.requestedBy?.name || transfer.createdBy?.name || 'N/A'}
+                        </p>
+                        <p className="text-gray-600 text-sm">
+                          {transfer.requestedBy?.email || transfer.createdBy?.email || 'N/A'}
+                        </p>
                         <p className="text-gray-600 text-sm mt-1">
-                          {format(new Date(transfer.createdAt), 'MMM dd, yyyy HH:mm')}
+                          {transfer.createdAt ? format(new Date(transfer.createdAt), 'MMM dd, yyyy HH:mm') : 'N/A'}
                         </p>
                       </div>
                       {transfer.receivedBy && (
                         <div>
                           <p className="text-sm text-gray-600 mb-1">Received By</p>
-                          <p className="text-gray-900 font-medium">{transfer.receivedBy.name}</p>
-                          <p className="text-gray-600 text-sm">{transfer.receivedBy.email}</p>
+                          <p className="text-gray-900 font-medium">{transfer.receivedBy?.name || 'N/A'}</p>
+                          <p className="text-gray-600 text-sm">{transfer.receivedBy?.email || 'N/A'}</p>
+                        </div>
+                      )}
+                      {transfer.approvedBy && (
+                        <div>
+                          <p className="text-sm text-gray-600 mb-1">Approved By</p>
+                          <p className="text-gray-900 font-medium">{transfer.approvedBy?.name || 'N/A'}</p>
+                          <p className="text-gray-600 text-sm">{transfer.approvedBy?.email || 'N/A'}</p>
+                        </div>
+                      )}
+                      {transfer.transporter && (
+                        <div>
+                          <p className="text-sm text-gray-600 mb-1">Transporter</p>
+                          <p className="text-gray-900 font-medium">{transfer.transporter?.name || 'N/A'}</p>
+                          <p className="text-gray-600 text-sm">{transfer.transporter?.email || 'N/A'}</p>
                         </div>
                       )}
                     </CardContent>
@@ -292,7 +440,7 @@ export default function MaterialTransferDetailsPage() {
                   <CardHeader>
                     <CardTitle className="text-gray-900">Transfer Items</CardTitle>
                     <CardDescription className="text-gray-600">
-                      {transfer.itemsCount} item{transfer.itemsCount !== 1 ? 's' : ''} • Total: {transfer.totalQuantity.toLocaleString()}
+                      {transfer.itemsCount || transfer.items?.length || 0} item{(transfer.itemsCount || transfer.items?.length || 0) !== 1 ? 's' : ''} • Total: {(transfer.totalQuantity || (transfer.items?.reduce((sum: number, item: any) => sum + (item.quantity || 0), 0) || 0)).toLocaleString()}
                     </CardDescription>
                   </CardHeader>
                   <CardContent>
@@ -312,28 +460,28 @@ export default function MaterialTransferDetailsPage() {
                           {transfer.items.map((item: any) => (
                             <TableRow key={item.id} className="border-gray-200 hover:bg-gray-50">
                               <TableCell className="font-medium text-gray-900">
-                                {item.product.name}
+                                {item.material?.name || item.product?.name || 'Unknown'}
                               </TableCell>
                               <TableCell className="text-gray-600 font-mono text-sm">
                                 {item.batch?.batchNumber || '-'}
                               </TableCell>
                               <TableCell className="text-gray-900 font-semibold">
-                                {item.quantity.toLocaleString()}
+                                {(item.quantity || 0).toLocaleString()}
                               </TableCell>
                               <TableCell className="text-gray-900 font-semibold">
-                                {item.receivedQuantity !== undefined ? (
-                                  <span className={item.receivedQuantity === item.quantity ? 'text-green-600' : 'text-orange-600'}>
-                                    {item.receivedQuantity.toLocaleString()}
+                                {item.actualQuantity != null ? (
+                                  <span className={Number(item.actualQuantity) === Number(item.quantity) ? 'text-green-600' : 'text-orange-600'}>
+                                    {Number(item.actualQuantity).toLocaleString()}
                                   </span>
                                 ) : (
                                   <span className="text-gray-400">-</span>
                                 )}
                               </TableCell>
                               <TableCell className="text-gray-600">
-                                {item.unit}
+                                {item.material?.uom?.symbol || item.unit || '-'}
                               </TableCell>
                               <TableCell className="text-gray-600 text-sm">
-                                {item.notes || '-'}
+                                {item.receivingNotes || item.notes || '-'}
                               </TableCell>
                             </TableRow>
                           ))}
@@ -345,6 +493,114 @@ export default function MaterialTransferDetailsPage() {
               </TabsContent>
             </Tabs>
 
+            {/* Approve Dialog */}
+            <Dialog open={showApproveDialog} onOpenChange={setShowApproveDialog}>
+              <DialogContent className="bg-white max-w-lg">
+                <DialogHeader>
+                  <DialogTitle className="text-gray-900">Approve Transfer</DialogTitle>
+                  <DialogDescription className="text-gray-600">
+                    Approve this material transfer to proceed
+                  </DialogDescription>
+                </DialogHeader>
+                <div className="space-y-4 py-4">
+                  <div>
+                    <Label htmlFor="approve-comments" className="text-gray-700">Comments (Optional)</Label>
+                    <Textarea
+                      id="approve-comments"
+                      value={approveComments}
+                      onChange={(e) => setApproveComments(e.target.value)}
+                      className="mt-1 border-gray-300"
+                      rows={3}
+                      placeholder="Add any approval comments..."
+                    />
+                  </div>
+                </div>
+                <DialogFooter>
+                  <Button
+                    variant="outline"
+                    onClick={() => {
+                      setShowApproveDialog(false)
+                      setApproveComments('')
+                    }}
+                    className="border-gray-300"
+                  >
+                    Cancel
+                  </Button>
+                  <Button
+                    onClick={handleApprove}
+                    disabled={approveMutation.isPending}
+                    className="bg-blue-600 hover:bg-blue-700 text-white"
+                  >
+                    {approveMutation.isPending ? (
+                      <>
+                        <Loader2 className="h-4 w-4 mr-2 animate-spin" />
+                        Approving...
+                      </>
+                    ) : (
+                      <>
+                        <CheckCircle className="h-4 w-4 mr-2" />
+                        Approve
+                      </>
+                    )}
+                  </Button>
+                </DialogFooter>
+              </DialogContent>
+            </Dialog>
+
+            {/* Start Transfer Dialog */}
+            <Dialog open={showStartDialog} onOpenChange={setShowStartDialog}>
+              <DialogContent className="bg-white max-w-lg">
+                <DialogHeader>
+                  <DialogTitle className="text-gray-900">Start Transfer</DialogTitle>
+                  <DialogDescription className="text-gray-600">
+                    Start the transfer and deduct stock from source warehouse
+                  </DialogDescription>
+                </DialogHeader>
+                <div className="space-y-4 py-4">
+                  <div>
+                    <Label htmlFor="transport-details" className="text-gray-700">Transport Details (Optional)</Label>
+                    <Textarea
+                      id="transport-details"
+                      value={startTransportDetails}
+                      onChange={(e) => setStartTransportDetails(e.target.value)}
+                      className="mt-1 border-gray-300"
+                      rows={3}
+                      placeholder="Add transport details, vehicle info, etc..."
+                    />
+                  </div>
+                </div>
+                <DialogFooter>
+                  <Button
+                    variant="outline"
+                    onClick={() => {
+                      setShowStartDialog(false)
+                      setStartTransportDetails('')
+                    }}
+                    className="border-gray-300"
+                  >
+                    Cancel
+                  </Button>
+                  <Button
+                    onClick={handleStart}
+                    disabled={startMutation.isPending}
+                    className="bg-blue-600 hover:bg-blue-700 text-white"
+                  >
+                    {startMutation.isPending ? (
+                      <>
+                        <Loader2 className="h-4 w-4 mr-2 animate-spin" />
+                        Starting...
+                      </>
+                    ) : (
+                      <>
+                        <Truck className="h-4 w-4 mr-2" />
+                        Start Transfer
+                      </>
+                    )}
+                  </Button>
+                </DialogFooter>
+              </DialogContent>
+            </Dialog>
+
             {/* Receive Dialog */}
             <Dialog open={showReceiveDialog} onOpenChange={setShowReceiveDialog}>
               <DialogContent className="bg-white max-w-2xl">
@@ -354,32 +610,59 @@ export default function MaterialTransferDetailsPage() {
                     Verify and update received quantities for each item
                   </DialogDescription>
                 </DialogHeader>
-                <div className="space-y-4 py-4 max-h-[60vh] overflow-y-auto">
+                <div className="space-y-4 py-4 max-h-[50vh] overflow-y-auto">
                   {transfer.items.map((item: any) => (
-                    <div key={item.id} className="space-y-2 p-4 border border-gray-200 rounded-lg">
-                      <div className="flex justify-between items-center">
-                        <div>
-                          <p className="font-medium text-gray-900">{item.product.name}</p>
-                          <p className="text-sm text-gray-600">Expected: {item.quantity.toLocaleString()} {item.unit}</p>
-                        </div>
-                      </div>
+                    <div key={item.id} className="space-y-3 p-4 border border-gray-200 rounded-lg">
                       <div>
-                        <Label htmlFor={`received-${item.id}`} className="text-gray-700">Received Quantity *</Label>
-                        <Input
-                          id={`received-${item.id}`}
-                          type="number"
-                          min="0"
-                          step="0.01"
-                          value={receivedQuantities[item.id] || item.quantity}
-                          onChange={(e) => setReceivedQuantities({
-                            ...receivedQuantities,
-                            [item.id]: parseFloat(e.target.value) || 0,
-                          })}
-                          className="mt-1 border-gray-300"
-                        />
+                        <p className="font-medium text-gray-900">{item.material?.name || item.product?.name || 'Unknown'}</p>
+                        <p className="text-sm text-gray-600">Expected: {(item.quantity || 0).toLocaleString()} {item.material?.uom?.symbol || item.unit || ''}</p>
+                      </div>
+                      <div className="grid grid-cols-2 gap-4">
+                        <div>
+                          <Label htmlFor={`received-${item.id}`} className="text-gray-700">Actual Quantity *</Label>
+                          <Input
+                            id={`received-${item.id}`}
+                            type="number"
+                            min="0"
+                            step="0.01"
+                            value={receivedQuantities[item.id] ?? item.quantity}
+                            onChange={(e) => setReceivedQuantities({
+                              ...receivedQuantities,
+                              [item.id]: parseFloat(e.target.value) || 0,
+                            })}
+                            className="mt-1 border-gray-300"
+                          />
+                        </div>
+                        <div>
+                          <Label htmlFor={`damaged-${item.id}`} className="text-gray-700">Damaged Quantity</Label>
+                          <Input
+                            id={`damaged-${item.id}`}
+                            type="number"
+                            min="0"
+                            step="0.01"
+                            max={receivedQuantities[item.id] ?? item.quantity}
+                            value={damagedQuantities[item.id] ?? 0}
+                            onChange={(e) => setDamagedQuantities({
+                              ...damagedQuantities,
+                              [item.id]: parseFloat(e.target.value) || 0,
+                            })}
+                            className="mt-1 border-gray-300"
+                          />
+                        </div>
                       </div>
                     </div>
                   ))}
+                  <div>
+                    <Label htmlFor="receive-comments" className="text-gray-700">Receiving Comments (Optional)</Label>
+                    <Textarea
+                      id="receive-comments"
+                      value={receiveComments}
+                      onChange={(e) => setReceiveComments(e.target.value)}
+                      className="mt-1 border-gray-300"
+                      rows={3}
+                      placeholder="Add any receiving comments..."
+                    />
+                  </div>
                 </div>
                 <DialogFooter>
                   <Button
@@ -387,6 +670,8 @@ export default function MaterialTransferDetailsPage() {
                     onClick={() => {
                       setShowReceiveDialog(false)
                       setReceivedQuantities({})
+                      setDamagedQuantities({})
+                      setReceiveComments('')
                     }}
                     className="border-gray-300"
                   >
@@ -406,6 +691,61 @@ export default function MaterialTransferDetailsPage() {
                       <>
                         <CheckCircle className="h-4 w-4 mr-2" />
                         Confirm Receive
+                      </>
+                    )}
+                  </Button>
+                </DialogFooter>
+              </DialogContent>
+            </Dialog>
+
+            {/* Cancel Dialog */}
+            <Dialog open={showCancelDialog} onOpenChange={setShowCancelDialog}>
+              <DialogContent className="bg-white max-w-lg">
+                <DialogHeader>
+                  <DialogTitle className="text-gray-900">Cancel Transfer</DialogTitle>
+                  <DialogDescription className="text-gray-600">
+                    Cancel this material transfer. This action cannot be undone.
+                  </DialogDescription>
+                </DialogHeader>
+                <div className="space-y-4 py-4">
+                  <div>
+                    <Label htmlFor="cancel-comments" className="text-gray-700">Cancellation Reason *</Label>
+                    <Textarea
+                      id="cancel-comments"
+                      value={cancelComments}
+                      onChange={(e) => setCancelComments(e.target.value)}
+                      className="mt-1 border-gray-300"
+                      rows={3}
+                      placeholder="Please provide a reason for cancellation..."
+                      required
+                    />
+                  </div>
+                </div>
+                <DialogFooter>
+                  <Button
+                    variant="outline"
+                    onClick={() => {
+                      setShowCancelDialog(false)
+                      setCancelComments('')
+                    }}
+                    className="border-gray-300"
+                  >
+                    Close
+                  </Button>
+                  <Button
+                    onClick={handleCancel}
+                    disabled={cancelMutation.isPending || !cancelComments.trim()}
+                    variant="destructive"
+                  >
+                    {cancelMutation.isPending ? (
+                      <>
+                        <Loader2 className="h-4 w-4 mr-2 animate-spin" />
+                        Cancelling...
+                      </>
+                    ) : (
+                      <>
+                        <Ban className="h-4 w-4 mr-2" />
+                        Cancel Transfer
                       </>
                     )}
                   </Button>

@@ -12,7 +12,7 @@ import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@
 import { ProtectedRoute } from '@/components/auth/ProtectedRoute'
 import { PermissionGuard } from '@/components/auth/PermissionGuard'
 import { useBatches, type BatchFilters, type Batch } from '@/hooks/useBatches'
-import { BatchCard, BatchDetailsModal, EditBatchModal } from '@/components/factory/batches'
+import { BatchCard, BatchDetailsModal, EditBatchModal, CreateBatchModal } from '@/components/factory/batches'
 import { useWarehouses, type Warehouse } from '@/hooks/useWarehouses'
 import { dummyProducts } from '@/data/dummy/factory/warehouse-stock'
 import { 
@@ -29,6 +29,7 @@ import {
   MapPin,
   Loader2,
   RefreshCw,
+  Plus,
 } from 'lucide-react'
 import { format } from 'date-fns'
 import { useDebounce } from '@/hooks/useDebounce'
@@ -50,6 +51,7 @@ export default function BatchesPage() {
   const [selectedBatch, setSelectedBatch] = useState<Batch | null>(null)
   const [isDetailsOpen, setIsDetailsOpen] = useState(false)
   const [isEditOpen, setIsEditOpen] = useState(false)
+  const [isCreateOpen, setIsCreateOpen] = useState(false)
   
   // Sync URL params with state
   useEffect(() => {
@@ -161,6 +163,15 @@ export default function BatchesPage() {
                 </p>
               </div>
               <div className="flex gap-2">
+                <PermissionGuard requiredPermission="stock.create">
+                  <Button
+                    onClick={() => setIsCreateOpen(true)}
+                    className="factory-button-primary"
+                  >
+                    <Plus className="mr-2 h-4 w-4" />
+                    Create Batch
+                  </Button>
+                </PermissionGuard>
                 <Button
                   variant="outline"
                   onClick={() => refetch()}
@@ -536,6 +547,14 @@ export default function BatchesPage() {
           setSelectedBatch(null)
         }}
         batch={selectedBatch}
+      />
+      
+      <CreateBatchModal
+        isOpen={isCreateOpen}
+        onClose={() => {
+          setIsCreateOpen(false)
+          refetch()
+        }}
       />
     </ProtectedRoute>
   )

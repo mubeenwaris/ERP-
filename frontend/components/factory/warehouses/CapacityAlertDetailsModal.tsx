@@ -12,7 +12,7 @@ import type { CapacityAlert } from '@/hooks/useWarehouses'
 import { getDummyDataStore } from '@/hooks/useWarehouses'
 
 // Set to true to use dummy data (frontend-only mode)
-const USE_DUMMY_DATA = true
+const USE_DUMMY_DATA = process.env.NEXT_PUBLIC_USE_DUMMY_DATA === 'true'
 
 interface CapacityAlertDetailsModalProps {
   isOpen: boolean

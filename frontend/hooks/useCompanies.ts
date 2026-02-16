@@ -1,6 +1,11 @@
 import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query'
 import { apiClient } from '@/lib/api-client'
 
+const getUseDummyData = () => {
+  const isAuthBypass = typeof window !== 'undefined' && localStorage.getItem('authBypass') === 'true';
+  return process.env.NEXT_PUBLIC_USE_DUMMY_DATA === 'true' || isAuthBypass;
+}
+
 export interface Company {
   id: string
   name: string
@@ -15,6 +20,9 @@ export const useCompanies = (params?: { search?: string; page?: number; limit?: 
   return useQuery<{ data: Company[]; meta: any }>({
     queryKey: ['companies', params],
     queryFn: async () => {
+      if (getUseDummyData()) {
+        return { data: [], meta: { total: 0 } }
+      }
       const searchParams = new URLSearchParams()
       if (params?.search) searchParams.set('search', params.search)
       if (params?.page) searchParams.set('page', String(params.page))

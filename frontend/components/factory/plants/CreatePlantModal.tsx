@@ -45,9 +45,15 @@ export function CreatePlantModal({
       name: '',
       code: '',
       locationId: '',
+      plantType: 'MANUFACTURING',
+      capacity: 'MEDIUM',
+      address: '',
       managerId: undefined,
-      status: 'ACTIVE',
       description: '',
+      contactPhone: '',
+      contactEmail: '',
+      contactPerson: '',
+      operatingHours: '',
     },
   })
 
@@ -57,32 +63,122 @@ export function CreatePlantModal({
         name: plant.name,
         code: plant.code,
         locationId: plant.locationId,
+        plantType: (plant.plantType as any) || 'MANUFACTURING',
+        capacity: (plant.capacity as any) || 'MEDIUM',
+        address: plant.address || '',
         managerId: plant.managerId || undefined,
-        status: plant.status,
         description: plant.description || '',
+        contactPhone: (plant as any).contactPhone || '',
+        contactEmail: (plant as any).contactEmail || '',
+        contactPerson: (plant as any).contactPerson || '',
+        operatingHours: (plant as any).operatingHours || '',
       })
     } else {
       reset({
         name: '',
         code: '',
         locationId: '',
+        plantType: 'MANUFACTURING',
+        capacity: 'MEDIUM',
+        address: '',
         managerId: undefined,
-        status: 'ACTIVE',
         description: '',
+        contactPhone: '',
+        contactEmail: '',
+        contactPerson: '',
+        operatingHours: '',
       })
     }
   }, [plant, reset])
 
   const onSubmit = async (data: CreatePlantDto & { locationId: string; managerId?: string }) => {
     try {
+      // Build plant data object, only including fields with actual values
       const cleanedData: CreatePlantDto = {
-        ...data,
-        description: data.description?.trim() || undefined,
-        managerId: data.managerId === 'none' ? undefined : data.managerId,
+        name: data.name.trim(),
+        code: data.code.trim(),
+        locationId: data.locationId,
+        plantType: data.plantType,
+        capacity: data.capacity,
+        address: data.address.trim(),
+      }
+
+      // Only add optional fields if they have values
+      if (data.managerId && data.managerId !== 'none') {
+        cleanedData.managerId = data.managerId
+      }
+
+      const description = data.description?.trim()
+      if (description) {
+        cleanedData.description = description
+      }
+
+      const contactPhone = data.contactPhone?.trim()
+      if (contactPhone) {
+        cleanedData.contactPhone = contactPhone
+      }
+
+      const contactEmail = data.contactEmail?.trim()
+      if (contactEmail) {
+        cleanedData.contactEmail = contactEmail
+      }
+
+      const contactPerson = data.contactPerson?.trim()
+      if (contactPerson) {
+        cleanedData.contactPerson = contactPerson
+      }
+
+      const operatingHours = data.operatingHours?.trim()
+      if (operatingHours) {
+        cleanedData.operatingHours = operatingHours
       }
 
       if (isEdit && plant) {
-        await updateMutation.mutateAsync({ id: plant.id, data: cleanedData })
+        // For updates, build payload with only provided fields
+        const updateData: any = {}
+        
+        // Only include fields that are different from existing plant or explicitly provided
+        const addIfChanged = (key: string, newValue: any, oldValue: any) => {
+          if (newValue !== undefined && newValue !== null && newValue !== '') {
+            if (typeof newValue === 'string' && newValue.trim() !== '') {
+              const trimmed = newValue.trim()
+              if (trimmed !== (oldValue || '')) {
+                updateData[key] = trimmed
+              }
+            } else if (newValue !== oldValue) {
+              updateData[key] = newValue
+            }
+          }
+        }
+        
+        addIfChanged('name', cleanedData.name, plant.name)
+        addIfChanged('code', cleanedData.code, plant.code)
+        addIfChanged('locationId', cleanedData.locationId, plant.locationId)
+        addIfChanged('plantType', cleanedData.plantType, plant.plantType)
+        addIfChanged('capacity', cleanedData.capacity, plant.capacity)
+        addIfChanged('address', cleanedData.address, plant.address)
+        addIfChanged('managerId', cleanedData.managerId, plant.managerId)
+        addIfChanged('description', cleanedData.description, plant.description)
+        addIfChanged('contactPhone', cleanedData.contactPhone, plant.contactPhone)
+        addIfChanged('contactEmail', cleanedData.contactEmail, plant.contactEmail)
+        addIfChanged('contactPerson', cleanedData.contactPerson, plant.contactPerson)
+        addIfChanged('operatingHours', cleanedData.operatingHours, plant.operatingHours)
+        
+        // Handle number fields
+        if (cleanedData.totalArea !== undefined && cleanedData.totalArea !== null) {
+          const num = Number(cleanedData.totalArea)
+          if (!isNaN(num) && num >= 0 && num !== plant.totalArea) {
+            updateData.totalArea = num
+          }
+        }
+        if (cleanedData.productionCapacity !== undefined && cleanedData.productionCapacity !== null) {
+          const num = Number(cleanedData.productionCapacity)
+          if (!isNaN(num) && num >= 0 && num !== plant.productionCapacity) {
+            updateData.productionCapacity = num
+          }
+        }
+        
+        await updateMutation.mutateAsync({ id: plant.id, data: updateData })
         toast.success('Plant updated successfully')
       } else {
         await createMutation.mutateAsync(cleanedData)
@@ -156,7 +252,7 @@ export function CreatePlantModal({
                   <SelectValue placeholder="Select location" />
                 </SelectTrigger>
                 <SelectContent>
-                  {locations.map((location) => (
+                  {Array.isArray(locations) && locations.map((location) => (
                     <SelectItem key={location.id} value={location.id}>
                       {location.name}
                     </SelectItem>
@@ -168,24 +264,68 @@ export function CreatePlantModal({
               )}
             </div>
             <div>
-              <Label htmlFor="status" className="text-gray-700 font-medium">
-                Status <span className="text-red-500">*</span>
+              <Label htmlFor="plantType" className="text-gray-700 font-medium">
+                Plant Type <span className="text-red-500">*</span>
               </Label>
               <Select
-                value={watch('status') || 'ACTIVE'}
-                onValueChange={(value) => setValue('status', value as 'ACTIVE' | 'INACTIVE' | 'MAINTENANCE', { shouldValidate: true })}
+                value={watch('plantType') || 'MANUFACTURING'}
+                onValueChange={(value) => setValue('plantType', value as CreatePlantDto['plantType'], { shouldValidate: true })}
               >
                 <SelectTrigger className="mt-1.5 h-11 border-gray-300 focus:ring-2 focus:ring-green-500 focus:border-green-500">
-                  <SelectValue placeholder="Select status" />
+                  <SelectValue placeholder="Select plant type" />
                 </SelectTrigger>
                 <SelectContent>
-                  <SelectItem value="ACTIVE">Active</SelectItem>
-                  <SelectItem value="INACTIVE">Inactive</SelectItem>
-                  <SelectItem value="MAINTENANCE">Maintenance</SelectItem>
+                  <SelectItem value="MANUFACTURING">Manufacturing</SelectItem>
+                  <SelectItem value="ASSEMBLY">Assembly</SelectItem>
+                  <SelectItem value="PACKAGING">Packaging</SelectItem>
+                  <SelectItem value="WAREHOUSE">Warehouse</SelectItem>
+                  <SelectItem value="QUALITY_CONTROL">Quality Control</SelectItem>
+                  <SelectItem value="RESEARCH_DEVELOPMENT">Research & Development</SelectItem>
+                  <SelectItem value="ADMINISTRATION">Administration</SelectItem>
+                  <SelectItem value="MIXED">Mixed</SelectItem>
                 </SelectContent>
               </Select>
-              {errors.status && (
-                <p className="text-sm text-red-600 mt-1">{errors.status.message}</p>
+              {errors.plantType && (
+                <p className="text-sm text-red-600 mt-1">{errors.plantType.message}</p>
+              )}
+            </div>
+          </div>
+
+          <div className="grid grid-cols-2 gap-4">
+            <div>
+              <Label htmlFor="capacity" className="text-gray-700 font-medium">
+                Capacity <span className="text-red-500">*</span>
+              </Label>
+              <Select
+                value={watch('capacity') || 'MEDIUM'}
+                onValueChange={(value) => setValue('capacity', value as CreatePlantDto['capacity'], { shouldValidate: true })}
+              >
+                <SelectTrigger className="mt-1.5 h-11 border-gray-300 focus:ring-2 focus:ring-green-500 focus:border-green-500">
+                  <SelectValue placeholder="Select capacity" />
+                </SelectTrigger>
+                <SelectContent>
+                  <SelectItem value="SMALL">Small</SelectItem>
+                  <SelectItem value="MEDIUM">Medium</SelectItem>
+                  <SelectItem value="LARGE">Large</SelectItem>
+                  <SelectItem value="EXTRA_LARGE">Extra Large</SelectItem>
+                </SelectContent>
+              </Select>
+              {errors.capacity && (
+                <p className="text-sm text-red-600 mt-1">{errors.capacity.message}</p>
+              )}
+            </div>
+            <div>
+              <Label htmlFor="address" className="text-gray-700 font-medium">
+                Address <span className="text-red-500">*</span>
+              </Label>
+              <Input
+                id="address"
+                {...register('address', { required: 'Address is required' })}
+                placeholder="Enter plant address"
+                className="mt-1.5 h-11 border-gray-300 focus:ring-2 focus:ring-green-500 focus:border-green-500"
+              />
+              {errors.address && (
+                <p className="text-sm text-red-600 mt-1">{errors.address.message}</p>
               )}
             </div>
           </div>
@@ -203,7 +343,7 @@ export function CreatePlantModal({
               </SelectTrigger>
               <SelectContent>
                 <SelectItem value="none">No Manager</SelectItem>
-                {users.map((user) => (
+                {Array.isArray(users) && users.map((user) => (
                   <SelectItem key={user.id} value={user.id}>
                     {user.name} ({user.email})
                   </SelectItem>
@@ -223,6 +363,57 @@ export function CreatePlantModal({
               rows={3}
               className="mt-1.5 border-gray-300 focus:ring-2 focus:ring-green-500 focus:border-green-500"
             />
+          </div>
+
+          <div className="grid grid-cols-2 gap-4">
+            <div>
+              <Label htmlFor="contactPerson" className="text-gray-700 font-medium">
+                Contact Person
+              </Label>
+              <Input
+                id="contactPerson"
+                {...register('contactPerson')}
+                placeholder="Enter contact person name"
+                className="mt-1.5 h-11 border-gray-300 focus:ring-2 focus:ring-green-500 focus:border-green-500"
+              />
+            </div>
+            <div>
+              <Label htmlFor="contactPhone" className="text-gray-700 font-medium">
+                Contact Phone
+              </Label>
+              <Input
+                id="contactPhone"
+                {...register('contactPhone')}
+                placeholder="Enter contact phone"
+                className="mt-1.5 h-11 border-gray-300 focus:ring-2 focus:ring-green-500 focus:border-green-500"
+              />
+            </div>
+          </div>
+
+          <div className="grid grid-cols-2 gap-4">
+            <div>
+              <Label htmlFor="contactEmail" className="text-gray-700 font-medium">
+                Contact Email
+              </Label>
+              <Input
+                id="contactEmail"
+                type="email"
+                {...register('contactEmail')}
+                placeholder="Enter contact email"
+                className="mt-1.5 h-11 border-gray-300 focus:ring-2 focus:ring-green-500 focus:border-green-500"
+              />
+            </div>
+            <div>
+              <Label htmlFor="operatingHours" className="text-gray-700 font-medium">
+                Operating Hours
+              </Label>
+              <Input
+                id="operatingHours"
+                {...register('operatingHours')}
+                placeholder="e.g., 9:00 AM - 5:00 PM"
+                className="mt-1.5 h-11 border-gray-300 focus:ring-2 focus:ring-green-500 focus:border-green-500"
+              />
+            </div>
           </div>
 
           <DialogFooter className="gap-2">

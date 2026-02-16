@@ -1,23 +1,30 @@
-import { ApiProperty } from '@nestjs/swagger';
-import { IsString, IsNumber, IsArray, IsOptional, IsEnum, IsDateString } from 'class-validator';
+import { ApiProperty } from "@nestjs/swagger";
+import {
+  IsString,
+  IsNumber,
+  IsArray,
+  IsOptional,
+  IsEnum,
+  IsDateString,
+} from "class-validator";
 
 export enum ImportStatus {
-  PENDING = 'pending',
-  PROCESSING = 'processing',
-  COMPLETED = 'completed',
-  FAILED = 'failed',
+  PENDING = "pending",
+  PROCESSING = "processing",
+  COMPLETED = "completed",
+  FAILED = "failed",
 }
 
 export class BulkImportRecordDto {
-  @ApiProperty({ example: 'uuid' })
+  @ApiProperty({ example: "uuid" })
   @IsString()
   id: string;
 
-  @ApiProperty({ example: 'products-import-2024-01-15.xlsx' })
+  @ApiProperty({ example: "products-import-2024-01-15.xlsx" })
   @IsString()
   fileName: string;
 
-  @ApiProperty({ example: 'products-import-2024-01-15.xlsx' })
+  @ApiProperty({ example: "products-import-2024-01-15.xlsx" })
   @IsString()
   originalFileName: string;
 
@@ -37,41 +44,44 @@ export class BulkImportRecordDto {
   @IsNumber()
   failedRecords: number;
 
-  @ApiProperty({ example: ['Row 10: Invalid SKU format', 'Row 25: Missing required field'], required: false })
+  @ApiProperty({
+    example: ["Row 10: Invalid SKU format", "Row 25: Missing required field"],
+    required: false,
+  })
   @IsOptional()
   @IsArray()
   @IsString({ each: true })
   errors?: string[];
 
-  @ApiProperty({ example: '2024-01-15T10:30:00Z' })
+  @ApiProperty({ example: "2024-01-15T10:30:00Z" })
   @IsDateString()
   createdAt: string;
 
-  @ApiProperty({ example: '2024-01-15T10:35:00Z', required: false })
+  @ApiProperty({ example: "2024-01-15T10:35:00Z", required: false })
   @IsOptional()
   @IsDateString()
   completedAt?: string;
 
-  @ApiProperty({ example: 'uuid' })
+  @ApiProperty({ example: "uuid" })
   @IsString()
   userId: string;
 
-  @ApiProperty({ example: 'John Doe' })
+  @ApiProperty({ example: "John Doe" })
   @IsString()
   userName: string;
 
-  @ApiProperty({ example: 'john@example.com' })
+  @ApiProperty({ example: "john@example.com" })
   @IsString()
   userEmail: string;
 
-  @ApiProperty({ 
+  @ApiProperty({
     example: {
       productsCreated: 80,
       productsUpdated: 15,
       categoriesCreated: 3,
-      uomsCreated: 2
+      uomsCreated: 2,
     },
-    required: false 
+    required: false,
   })
   @IsOptional()
   summary?: {

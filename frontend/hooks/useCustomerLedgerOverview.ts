@@ -20,10 +20,14 @@ export const useCustomerLedgerOverview = (searchTerm?: string) => {
   return useQuery({
     queryKey: ['customer-ledger-overview', searchTerm],
     queryFn: async () => {
-      const response = await apiClient.get('/customers/ledger-overview', {
+      const { data: response } = await apiClient.get('/customers/ledger-overview', {
         params: { search: searchTerm }
       });
-      return response.data as CustomerLedgerSummary[];
+      // Backend ResponseInterceptor wraps: { success: true, data: [...], message: "..." }
+      // Extract the actual data from the wrapped response
+      const responseData = response?.data || response;
+      // Ensure we return an array
+      return Array.isArray(responseData) ? responseData : (responseData?.data || []) as CustomerLedgerSummary[];
     },
     staleTime: 0, // Always consider data stale to ensure fresh data on page visit
     refetchOnMount: 'always', // Always refetch when component mounts

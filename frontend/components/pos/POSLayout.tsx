@@ -3,11 +3,13 @@
 import { useState, useEffect, useRef } from 'react';
 import { toast } from 'react-hot-toast';
 import { Card, CardContent } from '@/components/ui/card';
+import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select';
 import { AlertTriangle, X } from 'lucide-react';
 import { apiClient } from '@/lib/api-client';
 import { useProducts } from '@/hooks/pos/useProducts';
 import { useCart } from '@/hooks/pos/useCart';
 import { useCustomers, Customer } from '@/hooks/pos/useCustomers';
+import { useBrokers } from '@/hooks/useBrokers';
 import { useLocations } from '@/hooks/pos/useLocations';
 import { useSales } from '@/hooks/pos/useSales';
 import { useHeldInvoices, HeldInvoice } from '@/hooks/pos/useHeldInvoices';
@@ -15,6 +17,7 @@ import ProductSearch from './ProductSearch';
 import ServiceForm from './ServiceForm';
 import ProductList from './ProductList';
 import CustomerForm from './CustomerForm';
+import BrokerForm from './BrokerForm';
 import BiltyForm from './BiltyForm';
 import CartItems from './CartItems';
 import OrderSummary from './OrderSummary';
@@ -36,9 +39,9 @@ interface POSLayoutProps {
   onViewHeldInvoices?: () => void;
 }
 
-export default function POSLayout({ 
-  selectedLocation, 
-  onLocationSwitch, 
+export default function POSLayout({
+  selectedLocation,
+  onLocationSwitch,
   onNavigateToDashboard,
   onHoldInvoice: onHoldInvoiceProp,
   onViewHeldInvoices: onViewHeldInvoicesProp,
@@ -84,6 +87,9 @@ export default function POSLayout({
     searchCustomers
   } = useCustomers();
 
+  const { data: brokers = [] } = useBrokers();
+
+
   const {
     isCompletingSale,
     showReceiptModal,
@@ -108,7 +114,7 @@ export default function POSLayout({
   const [searchLoading, setSearchLoading] = useState(false);
   const [searchTimeout, setSearchTimeout] = useState<NodeJS.Timeout | null>(null);
   const [selectedSearchIndex, setSelectedSearchIndex] = useState(-1);
-  
+
   // Customer search state
   const [customerSearchTerm, setCustomerSearchTerm] = useState('');
   const [customerSearchResults, setCustomerSearchResults] = useState<Customer[]>([]);
@@ -119,7 +125,7 @@ export default function POSLayout({
   // Add refs for blur handler timeouts to track and clean them up
   const searchBlurTimeoutRef = useRef<NodeJS.Timeout | null>(null);
   const customerSearchBlurTimeoutRef = useRef<NodeJS.Timeout | null>(null);
-  const [editingQuantities, setEditingQuantities] = useState<{[key: string]: string}>({});
+  const [editingQuantities, setEditingQuantities] = useState<{ [key: string]: string }>({});
   const [displayedProducts, setDisplayedProducts] = useState<Product[]>([]);
   const [currentPage, setCurrentPage] = useState(1);
   const [isLoadingMore, setIsLoadingMore] = useState(false);
@@ -143,6 +149,16 @@ export default function POSLayout({
   const [showInvoicePreviewModal, setShowInvoicePreviewModal] = useState(false);
   const [isSavingInvoice, setIsSavingInvoice] = useState(false);
 
+  // Broker state
+  const [salespersonType, setSalespersonType] = useState<'CUSTOMER' | 'BROKER'>('CUSTOMER');
+  const [selectedBroker, setSelectedBroker] = useState<any>(null);
+  const [brokerSearchTerm, setBrokerSearchTerm] = useState('');
+  const [brokerSearchResults, setBrokerSearchResults] = useState<any[]>([]);
+  const [showBrokerSearchDropdown, setShowBrokerSearchDropdown] = useState(false);
+  const [brokerSearchLoading, setBrokerSearchLoading] = useState(false);
+  const brokerSearchBlurTimeoutRef = useRef<NodeJS.Timeout | null>(null);
+
+
   const { holdInvoice } = useHeldInvoices();
 
   const PRODUCTS_PER_PAGE = 20;
@@ -150,7 +166,7 @@ export default function POSLayout({
   // Check if cash register is open for selected location
   useEffect(() => {
     let isMounted = true;
-    
+
     const checkCashRegister = async () => {
       if (!selectedLocation?.id) {
         if (isMounted) {
@@ -165,16 +181,16 @@ export default function POSLayout({
         }
         const response = await apiClient.get(`/cash-in-hand/current-balance/${selectedLocation.id}`);
         const cashInHand = response.data?.cashInHand;
-        
+
         if (!isMounted) return;
-        
+
         if (cashInHand) {
           // Check if record is for today and status is OPEN
           const today = new Date();
           const recordDate = new Date(cashInHand.date);
           today.setHours(0, 0, 0, 0);
           recordDate.setHours(0, 0, 0, 0);
-          
+
           const isToday = recordDate.getTime() === today.getTime();
           setIsCashRegisterOpen(isToday && cashInHand.status === 'OPEN');
         } else {
@@ -182,7 +198,7 @@ export default function POSLayout({
         }
       } catch (error: any) {
         if (!isMounted) return;
-        
+
         // 404 means no cash in hand record exists (not opened)
         if (error.response?.status === 404) {
           setIsCashRegisterOpen(false);
@@ -199,7 +215,7 @@ export default function POSLayout({
     };
 
     checkCashRegister();
-    
+
     return () => {
       isMounted = false;
     };
@@ -244,15 +260,15 @@ export default function POSLayout({
   // Search functionality
   const handleSearchInput = (value: string) => {
     setSearchTerm(value);
-    
+
     if (searchTimeout) {
       clearTimeout(searchTimeout);
     }
-    
+
     const timeout = setTimeout(() => {
       performSearch(value);
     }, 300);
-    
+
     setSearchTimeout(timeout);
   };
 
@@ -267,22 +283,22 @@ export default function POSLayout({
     setSearchLoading(true);
     try {
       const results = await searchProducts(searchTerm);
-      
+
       // Check if component is still mounted before updating state
       // (This check is implicit - if the component unmounts, React will handle it,
       // but we ensure we don't set state unnecessarily)
-      
+
       if (!Array.isArray(results)) {
         setSearchResults([]);
         setShowSearchDropdown(false);
         return;
       }
-      
+
       const productsWithStock = results.filter(product => {
         const stock = getProductStockQuantity(product);
         return stock > 0;
       });
-      
+
       setSearchResults(productsWithStock);
       if (productsWithStock.length > 0) {
         setShowSearchDropdown(true);
@@ -320,7 +336,7 @@ export default function POSLayout({
     if (searchBlurTimeoutRef.current) {
       clearTimeout(searchBlurTimeoutRef.current);
     }
-    
+
     // Set new timeout and store reference
     searchBlurTimeoutRef.current = setTimeout(() => {
       setShowSearchDropdown(false);
@@ -334,13 +350,13 @@ export default function POSLayout({
     switch (e.key) {
       case 'ArrowDown':
         e.preventDefault();
-        setSelectedSearchIndex(prev => 
+        setSelectedSearchIndex(prev =>
           prev < searchResults.length - 1 ? prev + 1 : 0
         );
         break;
       case 'ArrowUp':
         e.preventDefault();
-        setSelectedSearchIndex(prev => 
+        setSelectedSearchIndex(prev =>
           prev > 0 ? prev - 1 : searchResults.length - 1
         );
         break;
@@ -368,15 +384,15 @@ export default function POSLayout({
   // Customer search functionality
   const handleCustomerSearchInput = (value: string) => {
     setCustomerSearchTerm(value);
-    
+
     if (customerSearchTimeout) {
       clearTimeout(customerSearchTimeout);
     }
-    
+
     const timeout = setTimeout(() => {
       performCustomerSearch(value);
     }, 300);
-    
+
     setCustomerSearchTimeout(timeout);
   };
 
@@ -390,17 +406,17 @@ export default function POSLayout({
     setCustomerSearchLoading(true);
     try {
       const results = await searchCustomers(searchTerm);
-      
+
       // Check if component is still mounted before updating state
       // (This check is implicit - if the component unmounts, React will handle it,
       // but we ensure we don't set state unnecessarily)
-      
+
       if (!Array.isArray(results)) {
         setCustomerSearchResults([]);
         setShowCustomerSearchDropdown(false);
         return;
       }
-      
+
       setCustomerSearchResults(results);
       setShowCustomerSearchDropdown(results.length > 0);
     } catch (error) {
@@ -431,7 +447,7 @@ export default function POSLayout({
     if (customerSearchBlurTimeoutRef.current) {
       clearTimeout(customerSearchBlurTimeoutRef.current);
     }
-    
+
     // Set new timeout and store reference
     customerSearchBlurTimeoutRef.current = setTimeout(() => {
       setShowCustomerSearchDropdown(false);
@@ -445,13 +461,13 @@ export default function POSLayout({
     switch (e.key) {
       case 'ArrowDown':
         e.preventDefault();
-        setSelectedCustomerSearchIndex(prev => 
+        setSelectedCustomerSearchIndex(prev =>
           prev < customerSearchResults.length - 1 ? prev + 1 : -1
         );
         break;
       case 'ArrowUp':
         e.preventDefault();
-        setSelectedCustomerSearchIndex(prev => 
+        setSelectedCustomerSearchIndex(prev =>
           prev > -1 ? prev - 1 : customerSearchResults.length - 1
         );
         break;
@@ -471,15 +487,62 @@ export default function POSLayout({
     }
   };
 
+  // Broker search functionality
+  const handleBrokerSearchInput = (value: string) => {
+    setBrokerSearchTerm(value);
+    performBrokerSearch(value);
+  };
+
+  const performBrokerSearch = async (searchTerm: string) => {
+    if (searchTerm.length < 2) {
+      setBrokerSearchResults([]);
+      setShowBrokerSearchDropdown(false);
+      return;
+    }
+
+    setBrokerSearchLoading(true);
+    try {
+      const response = await apiClient.get('/brokers', { params: { search: searchTerm } });
+      const results = response.data.data;
+      setBrokerSearchResults(results || []);
+      setShowBrokerSearchDropdown((results || []).length > 0);
+    } catch (error) {
+      console.error('Error searching brokers:', error);
+      setBrokerSearchResults([]);
+      setShowBrokerSearchDropdown(false);
+    } finally {
+      setBrokerSearchLoading(false);
+    }
+  };
+
+  const handleBrokerSelect = (broker: any | null) => {
+    setSelectedBroker(broker);
+    setBrokerSearchTerm('');
+    setBrokerSearchResults([]);
+    setShowBrokerSearchDropdown(false);
+  };
+
+  const handleBrokerSearchBlur = () => {
+    brokerSearchBlurTimeoutRef.current = setTimeout(() => {
+      setShowBrokerSearchDropdown(false);
+    }, 200);
+  };
+
+  const handleBrokerSearchFocus = () => {
+    if (brokerSearchResults.length > 0) {
+      setShowBrokerSearchDropdown(true);
+    }
+  };
+
   // Product list pagination
   const loadMoreProducts = () => {
     if (isLoadingMore) return;
-    
+
     setIsLoadingMore(true);
     const startIndex = currentPage * PRODUCTS_PER_PAGE;
     const endIndex = startIndex + PRODUCTS_PER_PAGE;
     const newProducts = filteredProducts.slice(startIndex, endIndex);
-    
+
     setDisplayedProducts(prev => [...prev, ...newProducts]);
     setCurrentPage(prev => prev + 1);
     setIsLoadingMore(false);
@@ -579,12 +642,14 @@ export default function POSLayout({
         taxAmount,
         totalAmount,
         changeGiven,
-        paymentData.isCreditSale
+        paymentData.isCreditSale,
+        selectedBroker
       );
 
       // Clear cart and reset form
       clearCart();
       setSelectedCustomer(null);
+      setSelectedBroker(null);
       setAmountPaid(0);
       setChangeGiven(0);
       setSaleNotes('');
@@ -641,6 +706,7 @@ export default function POSLayout({
       await holdInvoice({
         locationId: selectedLocation.id,
         customerId: selectedCustomer?.id,
+        brokerId: selectedBroker?.id,
         name: data.name || undefined,
         items: mappedItems,
         subtotal,
@@ -681,13 +747,13 @@ export default function POSLayout({
         const quantity = Number(item.quantity) || 0;
         const itemDiscountAmount = Number(item.itemDiscountAmount) || 0;
         const itemTaxAmount = Number(item.itemTaxAmount) || 0;
-        
+
         // Calculate lineSubtotal (quantity * unitPrice)
         const lineSubtotal = unitPrice * quantity;
-        
+
         // Calculate lineTotal (lineSubtotal - discount + tax)
         const lineTotal = lineSubtotal - itemDiscountAmount + itemTaxAmount;
-        
+
         return {
           id: item.id || `restored_${Date.now()}_${index}`,
           productId: item.productId,
@@ -703,13 +769,17 @@ export default function POSLayout({
           lineTotal: lineTotal,
         };
       });
-      
+
       // Restore items to cart
       setCartItems(restoredItems);
-      
+
       // Restore customer if available
       if (heldInvoice.customer) {
         setSelectedCustomer(heldInvoice.customer);
+        setSalespersonType('CUSTOMER');
+      } else if (heldInvoice.broker) {
+        setSelectedBroker(heldInvoice.broker);
+        setSalespersonType('BROKER');
       }
 
       // Restore discount
@@ -757,6 +827,7 @@ export default function POSLayout({
       invoiceNumber,
       date: new Date(),
       customer: selectedCustomer,
+      broker: selectedBroker,
       customerBalanceDue: existingBalance,
       projectedBalanceAfterInvoice,
       biltyAddress: biltyData.address || undefined,
@@ -916,19 +987,19 @@ export default function POSLayout({
                 <h3 className="text-sm font-semibold mb-3 text-slate-900">
                   Search product by name / barcode
                 </h3>
-              <ProductSearch
-                searchTerm={searchTerm}
-                onSearchChange={handleSearchInput}
-                onProductSelect={handleProductSelect}
-                searchResults={searchResults}
-                showDropdown={showSearchDropdown}
-                searchLoading={searchLoading}
-                selectedIndex={selectedSearchIndex}
-                onSearchFocus={handleSearchFocus}
-                onSearchBlur={handleSearchBlur}
-                onSearchKeyDown={handleSearchKeyDown}
-                getProductStockQuantity={getProductStockQuantity}
-              />
+                <ProductSearch
+                  searchTerm={searchTerm}
+                  onSearchChange={handleSearchInput}
+                  onProductSelect={handleProductSelect}
+                  searchResults={searchResults}
+                  showDropdown={showSearchDropdown}
+                  searchLoading={searchLoading}
+                  selectedIndex={selectedSearchIndex}
+                  onSearchFocus={handleSearchFocus}
+                  onSearchBlur={handleSearchBlur}
+                  onSearchKeyDown={handleSearchKeyDown}
+                  getProductStockQuantity={getProductStockQuantity}
+                />
                 <ServiceForm onAddService={handleAddService} />
               </CardContent>
             </Card>
@@ -953,25 +1024,60 @@ export default function POSLayout({
 
           {/* Middle Panel - Customer and Bilty Address Cards */}
           <section className="lg:col-span-3 flex flex-col gap-3">
-            {/* Customer Details Card */}
+            {/* Client (Customer/Broker) Selection Card */}
             <Card className="bg-gradient-to-br from-emerald-50 via-white to-sky-50 border border-emerald-200 shadow-lg rounded-2xl hover:border-emerald-300 hover:shadow-xl transition-all">
               <CardContent className="p-4">
-                <h3 className="text-sm font-semibold mb-3 text-slate-900">Customer</h3>
-                <CustomerForm
-                  customers={customers}
-                  selectedCustomer={selectedCustomer}
-                  onCustomerSelect={handleCustomerSelect}
-                  onCreateCustomer={createCustomer}
-                  customerSearchTerm={customerSearchTerm}
-                  onCustomerSearchChange={handleCustomerSearchInput}
-                  customerSearchResults={customerSearchResults}
-                  showCustomerSearchDropdown={showCustomerSearchDropdown}
-                  customerSearchLoading={customerSearchLoading}
-                  selectedCustomerSearchIndex={selectedCustomerSearchIndex}
-                  onCustomerSearchFocus={handleCustomerSearchFocus}
-                  onCustomerSearchBlur={handleCustomerSearchBlur}
-                  onCustomerSearchKeyDown={handleCustomerSearchKeyDown}
-                />
+                <div className="flex items-center justify-between mb-3">
+                  <h3 className="text-sm font-semibold text-slate-900">
+                    {salespersonType === 'CUSTOMER' ? 'Customer' : 'Broker'}
+                  </h3>
+                  <Select
+                    value={salespersonType}
+                    onValueChange={(value: 'CUSTOMER' | 'BROKER') => {
+                      setSalespersonType(value);
+                      if (value === 'CUSTOMER') setSelectedBroker(null);
+                      else setSelectedCustomer(null);
+                    }}
+                  >
+                    <SelectTrigger className="w-[120px] h-8 text-[11px] bg-white/50 border-emerald-100 rounded-lg">
+                      <SelectValue placeholder="Type" />
+                    </SelectTrigger>
+                    <SelectContent>
+                      <SelectItem value="CUSTOMER">Customer Sale</SelectItem>
+                      <SelectItem value="BROKER">Broker Sale</SelectItem>
+                    </SelectContent>
+                  </Select>
+                </div>
+
+                {salespersonType === 'CUSTOMER' ? (
+                  <CustomerForm
+                    customers={customers}
+                    selectedCustomer={selectedCustomer}
+                    onCustomerSelect={handleCustomerSelect}
+                    onCreateCustomer={createCustomer}
+                    customerSearchTerm={customerSearchTerm}
+                    onCustomerSearchChange={handleCustomerSearchInput}
+                    customerSearchResults={customerSearchResults}
+                    showCustomerSearchDropdown={showCustomerSearchDropdown}
+                    customerSearchLoading={customerSearchLoading}
+                    selectedCustomerSearchIndex={selectedCustomerSearchIndex}
+                    onCustomerSearchFocus={handleCustomerSearchFocus}
+                    onCustomerSearchBlur={handleCustomerSearchBlur}
+                    onCustomerSearchKeyDown={handleCustomerSearchKeyDown}
+                  />
+                ) : (
+                  <BrokerForm
+                    onBrokerSelect={handleBrokerSelect}
+                    selectedBroker={selectedBroker}
+                    searchTerm={brokerSearchTerm}
+                    onSearchChange={handleBrokerSearchInput}
+                    searchResults={brokerSearchResults}
+                    showDropdown={showBrokerSearchDropdown}
+                    isLoading={brokerSearchLoading}
+                    onSearchFocus={handleBrokerSearchFocus}
+                    onSearchBlur={handleBrokerSearchBlur}
+                  />
+                )}
               </CardContent>
             </Card>
 
@@ -1045,6 +1151,7 @@ export default function POSLayout({
           totalAmount={totalAmount}
           isProcessing={isCompletingSale}
           selectedCustomer={selectedCustomer}
+          selectedBroker={selectedBroker}
         />
 
         {/* Receipt Preview Modal */}

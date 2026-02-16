@@ -1,21 +1,24 @@
 import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query'
 import { apiClient } from '@/lib/api-client'
-import { 
-  getDummyMaterialRequests, 
-  getMaterialRequestById, 
+import {
+  getDummyMaterialRequests,
+  getMaterialRequestById,
   createDummyMaterialRequest,
   updateDummyMaterialRequest,
   updateDummyMaterialRequestStatus,
   getDummyMaterialRequestsStore,
-  type MaterialRequest, 
-  type MaterialRequestStatus, 
-  type MaterialRequestPriority, 
-  type MaterialRequestItem 
+  type MaterialRequest,
+  type MaterialRequestStatus,
+  type MaterialRequestPriority,
+  type MaterialRequestItem
 } from '@/data/dummy/factory/material-requests'
 import { dummyUsers } from '@/data/dummy/factory/warehouses'
 
 // Use dummy data when backend is not available
-const USE_DUMMY_DATA = true // Set to false when backend is ready
+const getUseDummyData = () => {
+  const isAuthBypass = typeof window !== 'undefined' && localStorage.getItem('authBypass') === 'true';
+  return process.env.NEXT_PUBLIC_USE_DUMMY_DATA === 'true' || isAuthBypass;
+}
 
 export interface MaterialRequestFilters {
   page?: number
@@ -34,13 +37,68 @@ export function useMaterialRequests(filters?: MaterialRequestFilters) {
   return useQuery({
     queryKey: ['material-requests', filters],
     queryFn: async () => {
-      if (USE_DUMMY_DATA) {
+      if (getUseDummyData()) {
         await new Promise(resolve => setTimeout(resolve, 300))
         return getDummyMaterialRequests(filters)
       }
-      
+
       const response = await apiClient.get('/material-requests', { params: filters })
-      return response.data
+
+      // Backend responses are wrapped by the global ResponseInterceptor as:
+      // { success: boolean; message: string; data: any }
+      // For material requests, the service/repository return:
+      // { requests: MaterialRequest[]; total: number }
+      //
+      // This block normalizes that shape into:
+      // { data: MaterialRequest[]; meta: { total, page, limit, totalPages } }
+      const root = response.data
+      const payload = root?.data ?? root
+
+      // Preferred shape: { requests, total }
+      if (payload && Array.isArray(payload.requests)) {
+        const page = filters?.page ?? 1
+        const limit = filters?.limit ?? 20
+        const total = payload.total ?? payload.requests.length
+        const totalPages = Math.max(1, Math.ceil(total / limit))
+
+        return {
+          data: payload.requests,
+          meta: {
+            total,
+            page,
+            limit,
+            totalPages,
+          },
+        }
+      }
+
+      // Fallback: backend returned a plain array
+      if (Array.isArray(payload)) {
+        const page = filters?.page ?? 1
+        const limit = filters?.limit ?? 20
+        const total = payload.length
+
+        return {
+          data: payload,
+          meta: {
+            total,
+            page,
+            limit,
+            totalPages: 1,
+          },
+        }
+      }
+
+      // Defensive fallback: no usable data
+      return {
+        data: [],
+        meta: {
+          total: 0,
+          page: 1,
+          limit: 20,
+          totalPages: 1,
+        },
+      }
     },
   })
 }
@@ -49,15 +107,20 @@ export function useMaterialRequest(id: string) {
   return useQuery({
     queryKey: ['material-request', id],
     queryFn: async () => {
-      if (USE_DUMMY_DATA) {
+      if (getUseDummyData()) {
         await new Promise(resolve => setTimeout(resolve, 200))
         const request = getMaterialRequestById(id)
         if (!request) throw new Error('Material request not found')
         return request
       }
-      
+
       const response = await apiClient.get(`/material-requests/${id}`)
-      return response.data
+      // Backend responses are wrapped by the global ResponseInterceptor as:
+      // { success: boolean; message: string; data: MaterialRequest }
+      // Unwrap to return the actual material request entity
+      const root = response.data
+      const payload = root?.data ?? root
+      return payload
     },
     enabled: !!id,
   })
@@ -84,20 +147,45 @@ export interface CreateMaterialRequestDto {
   }>
 }
 
+// Backend DTO structure (what the API actually expects)
+interface BackendCreateMaterialRequestDto {
+  requestNumber: string // Required by DTO validation, backend may regenerate
+  title: string
+  description: string
+  requestType: 'PRODUCTION' | 'MAINTENANCE' | 'QUALITY_CONTROL' | 'RESEARCH' | 'GENERAL'
+  priority: MaterialRequestPriority
+  requiredDate: string // ISO date string, required
+  plantId?: string // Optional - backend will auto-assign if not provided
+  warehouseId?: string // Optional - warehouse to fetch products from
+  productionOrderId?: string
+  departmentId?: string
+  requestedById?: string
+  approvedById?: string
+  notes?: string
+  status?: 'DRAFT' | 'PENDING' | 'APPROVED' | 'REJECTED' | 'FULFILLED' | 'CANCELLED'
+  materials: Array<{
+    materialId: string // productId mapped to materialId
+    requestedQuantity: number // quantity mapped to requestedQuantity
+  }>
+}
+
 export function useCreateMaterialRequest() {
   const queryClient = useQueryClient()
-  
+
   return useMutation({
     mutationFn: async (data: CreateMaterialRequestDto) => {
-      if (USE_DUMMY_DATA) {
+      // #region agent log
+      fetch('http://127.0.0.1:7242/ingest/56a9e1c9-01c1-40be-a4cd-798dd9e71b5f',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({location:'useMaterialRequests.ts:151',message:'createMaterialRequest - input data',data:{plantId:data.plantId,warehouseId:data.warehouseId,priority:data.priority,requiredDate:data.requiredDate,itemsCount:data.items?.length,items:data.items?.map(i=>({productId:i.productId,quantity:i.quantity,unit:i.unit}))},timestamp:Date.now(),sessionId:'debug-session',runId:'run1',hypothesisId:'A'})}).catch(()=>{});
+      // #endregion
+      if (getUseDummyData()) {
         await new Promise(resolve => setTimeout(resolve, 500))
-        
+
         // Get current user (dummy)
         const currentUser = dummyUsers[0]
-        
+
         // Get products for items
         const { dummyProducts } = await import('@/data/dummy/factory/material-requests')
-        
+
         const items = data.items.map(item => {
           const product = dummyProducts.find(p => p.id === item.productId)
           return {
@@ -114,9 +202,9 @@ export function useCreateMaterialRequest() {
             notes: item.notes,
           }
         })
-        
+
         const totalQuantity = items.reduce((sum, item) => sum + item.quantity, 0)
-        
+
         const newRequest = createDummyMaterialRequest({
           requestedBy: currentUser,
           requestDate: new Date().toISOString(),
@@ -132,7 +220,7 @@ export function useCreateMaterialRequest() {
           totalQuantity,
           notes: data.notes,
         })
-        
+
         queryClient.setQueryData(['material-requests'], (old: any) => {
           if (!old) return { data: [newRequest], meta: { total: 1, page: 1, limit: 20, totalPages: 1 } }
           return {
@@ -141,12 +229,129 @@ export function useCreateMaterialRequest() {
             meta: { ...old.meta, total: old.meta.total + 1 },
           }
         })
-        
+
         return newRequest
       }
-      
-      const response = await apiClient.post('/material-requests', data)
-      return response.data
+
+      // Transform frontend DTO to backend DTO format
+      // Backend requires: title, description, requestType, requiredDate (required), plantId (required), materials array
+      if (!data.plantId && !data.warehouseId) {
+        throw new Error('Either plant or warehouse must be selected')
+      }
+
+      if (!data.items || data.items.length === 0) {
+        throw new Error('At least one item is required')
+      }
+
+      // #region agent log
+      fetch('http://127.0.0.1:7242/ingest/56a9e1c9-01c1-40be-a4cd-798dd9e71b5f',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({location:'useMaterialRequests.ts:174',message:'createMaterialRequest - checking plantId/warehouseId',data:{hasPlantId:!!data.plantId,hasWarehouseId:!!data.warehouseId,plantId:data.plantId,warehouseId:data.warehouseId},timestamp:Date.now(),sessionId:'debug-session',runId:'run1',hypothesisId:'E'})}).catch(()=>{});
+      // #endregion
+
+      // Backend requires plantId (valid plant UUID), not warehouseId
+      // If warehouse is selected, we need to get a plant
+      let finalPlantId = data.plantId
+      if (!finalPlantId && data.warehouseId) {
+        // #region agent log
+        fetch('http://127.0.0.1:7242/ingest/56a9e1c9-01c1-40be-a4cd-798dd9e71b5f',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({location:'useMaterialRequests.ts:181',message:'createMaterialRequest - warehouse selected, fetching first active plant',data:{warehouseId:data.warehouseId},timestamp:Date.now(),sessionId:'debug-session',runId:'run1',hypothesisId:'F'})}).catch(()=>{});
+        // #endregion
+        
+        // Fetch first active plant as fallback when warehouse is selected
+        try {
+          const plantsResponse = await apiClient.get('/plants?status=ACTIVE&limit=1')
+          // Backend ResponseInterceptor wraps: { success: true, data: { data: [...], meta: {...} }, message: "..." }
+          // OR: { success: true, data: { plants: [...], total: number }, message: "..." }
+          const responseData = plantsResponse.data?.data || plantsResponse.data || {}
+          // Extract plants array - check both formats
+          const plantsArray = Array.isArray(responseData?.data) 
+            ? responseData.data 
+            : Array.isArray(responseData?.plants)
+            ? responseData.plants
+            : Array.isArray(responseData)
+            ? responseData
+            : []
+          
+          // #region agent log
+          fetch('http://127.0.0.1:7242/ingest/56a9e1c9-01c1-40be-a4cd-798dd9e71b5f',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({location:'useMaterialRequests.ts:200',message:'createMaterialRequest - plants fetched',data:{plantsCount:plantsArray.length,firstPlantId:plantsArray[0]?.id,responseStructure:Object.keys(responseData)},timestamp:Date.now(),sessionId:'debug-session',runId:'run1',hypothesisId:'F'})}).catch(()=>{});
+          // #endregion
+          
+          if (plantsArray.length > 0 && plantsArray[0]?.id) {
+            finalPlantId = plantsArray[0].id
+          } else {
+            throw new Error('No active plants found. Please select a plant instead of warehouse, or create a plant first.')
+          }
+        } catch (error: any) {
+          // #region agent log
+          fetch('http://127.0.0.1:7242/ingest/56a9e1c9-01c1-40be-a4cd-798dd9e71b5f',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({location:'useMaterialRequests.ts:211',message:'createMaterialRequest - failed to fetch plants',data:{error:error.message,errorStatus:error.response?.status},timestamp:Date.now(),sessionId:'debug-session',runId:'run1',hypothesisId:'F'})}).catch(()=>{});
+          // #endregion
+          throw new Error('No active plants found. Material requests require a plant. Please select a plant or create one first.')
+        }
+      }
+
+      if (!finalPlantId) {
+        throw new Error('Plant ID is required. Please select a plant.')
+      }
+
+      // Generate title and description from items
+      const itemDescriptions = data.items.map(item => {
+        // We'll need to fetch product names, but for now use productId
+        return `Product ${item.productId}: ${item.quantity} ${item.unit}`
+      }).join('; ')
+
+      // Ensure requiredDate is in ISO format (required by backend)
+      let requiredDate: string
+      if (data.requiredDate) {
+        // If it's just a date (YYYY-MM-DD), convert to ISO string
+        const date = new Date(data.requiredDate)
+        requiredDate = date.toISOString()
+      } else {
+        // Default to 7 days from now if not provided
+        requiredDate = new Date(Date.now() + 7 * 24 * 60 * 60 * 1000).toISOString()
+      }
+
+      // Generate temporary request number (backend will regenerate if needed)
+      // Format: MR-YYYYMMDD-HHMMSS for uniqueness
+      const now = new Date()
+      const year = now.getFullYear()
+      const month = String(now.getMonth() + 1).padStart(2, '0')
+      const day = String(now.getDate()).padStart(2, '0')
+      const hours = String(now.getHours()).padStart(2, '0')
+      const minutes = String(now.getMinutes()).padStart(2, '0')
+      const seconds = String(now.getSeconds()).padStart(2, '0')
+      const tempRequestNumber = `MR-${year}${month}${day}-${hours}${minutes}${seconds}`
+
+      const backendDto: BackendCreateMaterialRequestDto = {
+        requestNumber: tempRequestNumber, // Temporary, backend will regenerate if needed
+        title: `Material Request - ${new Date().toLocaleDateString()}`,
+        description: data.notes || itemDescriptions || 'Material request for production',
+        requestType: 'GENERAL', // Default type, can be enhanced later
+        priority: data.priority,
+        requiredDate: requiredDate,
+        plantId: finalPlantId, // Use resolved plantId
+        warehouseId: data.warehouseId, // Include warehouse ID if selected
+        notes: data.notes,
+        status: 'DRAFT', // Create as draft by default
+        materials: data.items.map(item => ({
+          materialId: item.productId, // Map productId to materialId
+          requestedQuantity: Number(item.quantity) || 0, // Map quantity to requestedQuantity, ensure it's a number
+        })).filter(item => item.requestedQuantity > 0), // Filter out items with zero quantity
+      }
+
+      // #region agent log
+      fetch('http://127.0.0.1:7242/ingest/56a9e1c9-01c1-40be-a4cd-798dd9e71b5f',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({location:'useMaterialRequests.ts:209',message:'createMaterialRequest - backendDto before API call',data:{requestNumber:backendDto.requestNumber,title:backendDto.title,description:backendDto.description,requestType:backendDto.requestType,priority:backendDto.priority,requiredDate:backendDto.requiredDate,plantId:backendDto.plantId,warehouseId:backendDto.warehouseId,materialsCount:backendDto.materials.length,materials:backendDto.materials},timestamp:Date.now(),sessionId:'debug-session',runId:'run1',hypothesisId:'B'})}).catch(()=>{});
+      // #endregion
+
+      try {
+        const response = await apiClient.post('/material-requests', backendDto)
+        // #region agent log
+        fetch('http://127.0.0.1:7242/ingest/56a9e1c9-01c1-40be-a4cd-798dd9e71b5f',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({location:'useMaterialRequests.ts:232',message:'createMaterialRequest - API success',data:{status:response.status},timestamp:Date.now(),sessionId:'debug-session',runId:'run1',hypothesisId:'C'})}).catch(()=>{});
+        // #endregion
+        return response.data
+      } catch (error: any) {
+        // #region agent log
+        fetch('http://127.0.0.1:7242/ingest/56a9e1c9-01c1-40be-a4cd-798dd9e71b5f',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({location:'useMaterialRequests.ts:237',message:'createMaterialRequest - API error',data:{status:error.response?.status,statusText:error.response?.statusText,errorMessage:error.response?.data?.message,errorData:error.response?.data,fullError:error.toString()},timestamp:Date.now(),sessionId:'debug-session',runId:'run1',hypothesisId:'D'})}).catch(()=>{});
+        // #endregion
+        throw error
+      }
     },
     onSuccess: () => {
       queryClient.invalidateQueries({ queryKey: ['material-requests'] })
@@ -168,10 +373,10 @@ export interface UpdateMaterialRequestDto {
 
 export function useUpdateMaterialRequest() {
   const queryClient = useQueryClient()
-  
+
   return useMutation({
     mutationFn: async ({ id, data }: { id: string; data: UpdateMaterialRequestDto }) => {
-      if (USE_DUMMY_DATA) {
+      if (getUseDummyData()) {
         await new Promise(resolve => setTimeout(resolve, 500))
         // Convert DTO items to MaterialRequestItem format
         const { dummyProducts } = await import('@/data/dummy/factory/material-requests')
@@ -196,20 +401,20 @@ export function useUpdateMaterialRequest() {
             notes: item.notes,
           }
         }) || undefined
-        
+
         const updateData: Partial<MaterialRequest> = {
           ...data,
           items,
         }
         const updated = updateDummyMaterialRequest(id, updateData)
         if (!updated) throw new Error('Material request not found')
-        
+
         queryClient.setQueryData(['material-request', id], updated)
         queryClient.invalidateQueries({ queryKey: ['material-requests'] })
-        
+
         return updated
       }
-      
+
       const response = await apiClient.patch(`/material-requests/${id}`, data)
       return response.data
     },
@@ -222,22 +427,23 @@ export function useUpdateMaterialRequest() {
 
 export function useApproveMaterialRequest() {
   const queryClient = useQueryClient()
-  
+
   return useMutation({
     mutationFn: async ({ id, notes }: { id: string; notes?: string }) => {
-      if (USE_DUMMY_DATA) {
+      if (getUseDummyData()) {
         await new Promise(resolve => setTimeout(resolve, 500))
         const currentUser = dummyUsers[0]
         const updated = updateDummyMaterialRequestStatus(id, 'APPROVED', currentUser, notes)
         if (!updated) throw new Error('Material request not found')
-        
+
         queryClient.setQueryData(['material-request', id], updated)
         queryClient.invalidateQueries({ queryKey: ['material-requests'] })
-        
+
         return updated
       }
-      
-      const response = await apiClient.post(`/material-requests/${id}/approve`, { notes })
+
+      // Backend expects PATCH /material-requests/:id/approve with body { comments }
+      const response = await apiClient.patch(`/material-requests/${id}/approve`, { comments: notes })
       return response.data
     },
     onSuccess: (_, variables) => {
@@ -249,29 +455,30 @@ export function useApproveMaterialRequest() {
 
 export function useRejectMaterialRequest() {
   const queryClient = useQueryClient()
-  
+
   return useMutation({
     mutationFn: async ({ id, reason }: { id: string; reason: string }) => {
-      if (USE_DUMMY_DATA) {
+      if (getUseDummyData()) {
         await new Promise(resolve => setTimeout(resolve, 500))
         const currentUser = dummyUsers[0]
         const updated = updateDummyMaterialRequestStatus(id, 'REJECTED', currentUser, reason)
         if (!updated) throw new Error('Material request not found')
-        
+
         // Update rejection reason
         const store = getDummyMaterialRequestsStore()
         const index = store.findIndex(r => r.id === id)
         if (index !== -1) {
           store[index] = { ...updated, rejectionReason: reason }
         }
-        
+
         queryClient.setQueryData(['material-request', id], store[index])
         queryClient.invalidateQueries({ queryKey: ['material-requests'] })
-        
+
         return store[index]
       }
-      
-      const response = await apiClient.post(`/material-requests/${id}/reject`, { reason })
+
+      // Backend expects PATCH /material-requests/:id/reject with body { comments }
+      const response = await apiClient.patch(`/material-requests/${id}/reject`, { comments: reason })
       return response.data
     },
     onSuccess: (_, variables) => {
@@ -281,51 +488,25 @@ export function useRejectMaterialRequest() {
   })
 }
 
-export function useReleaseMaterialRequest() {
+export function useSubmitMaterialRequest() {
   const queryClient = useQueryClient()
-  
-  return useMutation({
-    mutationFn: async ({ id, batchSelections }: { id: string; batchSelections?: Array<{ itemId: string; batchId: string; quantity: number }> }) => {
-      if (USE_DUMMY_DATA) {
-        await new Promise(resolve => setTimeout(resolve, 500))
-        const currentUser = dummyUsers[0]
-        const updated = updateDummyMaterialRequestStatus(id, 'RELEASED', currentUser)
-        if (!updated) throw new Error('Material request not found')
-        
-        queryClient.setQueryData(['material-request', id], updated)
-        queryClient.invalidateQueries({ queryKey: ['material-requests'] })
-        
-        return updated
-      }
-      
-      const response = await apiClient.post(`/material-requests/${id}/release`, { batchSelections })
-      return response.data
-    },
-    onSuccess: (_, variables) => {
-      queryClient.invalidateQueries({ queryKey: ['material-requests'] })
-      queryClient.invalidateQueries({ queryKey: ['material-request', variables.id] })
-    },
-  })
-}
 
-export function useCompleteMaterialRequest() {
-  const queryClient = useQueryClient()
-  
   return useMutation({
     mutationFn: async (id: string) => {
-      if (USE_DUMMY_DATA) {
+      if (getUseDummyData()) {
         await new Promise(resolve => setTimeout(resolve, 500))
         const currentUser = dummyUsers[0]
-        const updated = updateDummyMaterialRequestStatus(id, 'COMPLETED', currentUser)
+        const updated = updateDummyMaterialRequestStatus(id, 'PENDING', currentUser)
         if (!updated) throw new Error('Material request not found')
-        
+
         queryClient.setQueryData(['material-request', id], updated)
         queryClient.invalidateQueries({ queryKey: ['material-requests'] })
-        
+
         return updated
       }
-      
-      const response = await apiClient.post(`/material-requests/${id}/complete`)
+
+      // Backend expects PATCH /material-requests/:id/submit
+      const response = await apiClient.patch(`/material-requests/${id}/submit`)
       return response.data
     },
     onSuccess: (_, id) => {
@@ -335,16 +516,47 @@ export function useCompleteMaterialRequest() {
   })
 }
 
+export function useFulfillMaterialRequest() {
+  const queryClient = useQueryClient()
+
+  return useMutation({
+    mutationFn: async ({ id, warehouseId }: { id: string; warehouseId?: string }) => {
+      if (getUseDummyData()) {
+        await new Promise(resolve => setTimeout(resolve, 500))
+        const currentUser = dummyUsers[0]
+        const updated = updateDummyMaterialRequestStatus(id, 'FULFILLED', currentUser)
+        if (!updated) throw new Error('Material request not found')
+
+        queryClient.setQueryData(['material-request', id], updated)
+        queryClient.invalidateQueries({ queryKey: ['material-requests'] })
+        queryClient.invalidateQueries({ queryKey: ['warehouse-stock'] })
+
+        return updated
+      }
+
+      const response = await apiClient.patch(`/material-requests/${id}/fulfill`, { warehouseId })
+      return response.data
+    },
+    onSuccess: (_, variables) => {
+      queryClient.invalidateQueries({ queryKey: ['material-requests'] })
+      queryClient.invalidateQueries({ queryKey: ['material-request', variables.id] })
+      queryClient.invalidateQueries({ queryKey: ['warehouse-stock'] })
+      queryClient.invalidateQueries({ queryKey: ['warehouse-stock-summary'] })
+      queryClient.invalidateQueries({ queryKey: ['warehouse-stock-transactions'] })
+    },
+  })
+}
+
 export function useDeleteMaterialRequest() {
   const queryClient = useQueryClient()
-  
+
   return useMutation({
     mutationFn: async (id: string) => {
-      if (USE_DUMMY_DATA) {
+      if (getUseDummyData()) {
         await new Promise(resolve => setTimeout(resolve, 500))
         return { id }
       }
-      
+
       const response = await apiClient.delete(`/material-requests/${id}`)
       return response.data
     },

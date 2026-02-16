@@ -146,15 +146,44 @@ export default function EditPurchaseOrderPage() {
     name: 'items',
   })
 
-  const { data: suppliers } = useQuery<{ data: Supplier[] }>({
+  const { data: suppliers } = useQuery<Supplier[]>({
     queryKey: ['suppliers'],
     queryFn: async () => {
       const response = await apiClient.get('/suppliers')
-      return response.data
+      const responseData = response.data
+
+      // Handle wrapped response: { success, message, data: { data: [...], meta: {...} } }
+      if (
+        responseData &&
+        typeof responseData === 'object' &&
+        'data' in responseData &&
+        responseData.data &&
+        typeof responseData.data === 'object' &&
+        'data' in responseData.data &&
+        Array.isArray(responseData.data.data)
+      ) {
+        return responseData.data.data as Supplier[]
+      }
+
+      // Handle { data: [...] } or direct array
+      if (
+        responseData &&
+        typeof responseData === 'object' &&
+        'data' in responseData &&
+        Array.isArray(responseData.data)
+      ) {
+        return responseData.data as Supplier[]
+      }
+
+      if (Array.isArray(responseData)) {
+        return responseData as Supplier[]
+      }
+
+      return [] as Supplier[]
     },
     staleTime: 5 * 60 * 1000,
   })
-  const supplierList = suppliers?.data ?? []
+  const supplierList: Supplier[] = Array.isArray(suppliers) ? suppliers : []
 
   const { data: products } = useQuery<{ data: Product[] }>({
     queryKey: ['products', { search: searchTerm || '' }],
@@ -175,13 +204,28 @@ export default function EditPurchaseOrderPage() {
     enabled: Boolean(purchaseOrderId),
     queryFn: async () => {
       const response = await apiClient.get(`/purchases/${purchaseOrderId}`)
-      return response.data
+      const responseData = response.data
+
+      // Handle wrapped response: { success, message, data: {...} } or direct object
+      if (
+        responseData &&
+        typeof responseData === 'object' &&
+        'data' in responseData &&
+        responseData.data &&
+        !Array.isArray(responseData.data)
+      ) {
+        return responseData.data as PurchaseOrderResponse
+      }
+
+      return responseData as PurchaseOrderResponse
     },
     refetchOnWindowFocus: false,
   })
 
   useEffect(() => {
     if (!purchaseOrder) return
+
+    const items = Array.isArray(purchaseOrder.items) ? purchaseOrder.items : []
 
     form.reset({
       supplierId: purchaseOrder.supplier?.id || purchaseOrder.supplierId || '',
@@ -192,7 +236,7 @@ export default function EditPurchaseOrderPage() {
       status: purchaseOrder.status,
       paymentStatus: purchaseOrder.paymentStatus,
       amountPaid: Number(purchaseOrder.amountPaid || 0),
-      items: purchaseOrder.items.map((item) => ({
+      items: items.map((item) => ({
         id: item.id,
         productId: item.productId,
         productName: item.product.name,
@@ -206,7 +250,7 @@ export default function EditPurchaseOrderPage() {
     })
 
     replace(
-      purchaseOrder.items.map((item) => ({
+      items.map((item) => ({
         id: item.id,
         productId: item.productId,
         productName: item.product.name,
@@ -313,12 +357,12 @@ export default function EditPurchaseOrderPage() {
   // Ensure supplierId is set when both order and suppliers are loaded
   useEffect(() => {
     if (!purchaseOrder) return
-    if (!suppliers?.data || suppliers.data.length === 0) return
+    if (!suppliers || suppliers.length === 0) return
     const supplierIdFromOrder = purchaseOrder.supplier?.id || purchaseOrder.supplierId || ''
     if (supplierIdFromOrder && supplierIdFromOrder !== form.getValues('supplierId')) {
       form.setValue('supplierId', supplierIdFromOrder, { shouldDirty: false })
     }
-  }, [purchaseOrder, suppliers?.data, form])
+  }, [purchaseOrder, suppliers, form])
 
   if (isLoading) {
     return (
@@ -378,321 +422,321 @@ export default function EditPurchaseOrderPage() {
         )}
 
         <fieldset disabled={isReadOnly} className="space-y-6">
-        <Card>
-          <CardHeader>
-            <CardTitle className="text-white">Order Information</CardTitle>
-            <CardDescription className="text-gray-400">
-              Update supplier and key order details
-            </CardDescription>
-          </CardHeader>
-          <CardContent className="space-y-4">
-            <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
-              <div className="space-y-2">
-                <Label className="text-gray-300">Supplier *</Label>
-                <Select
-                  value={supplierIdValue}
-                  onValueChange={(value) => form.setValue('supplierId', value)}
-                >
-                  <SelectTrigger className="bg-gray-700 border-gray-600 text-white">
-                    <SelectValue placeholder="Select supplier" />
-                  </SelectTrigger>
-                  <SelectContent>
-                    {supplierList.map((supplier) => (
-                      <SelectItem key={supplier.id} value={supplier.id}>
-                        {supplier.name}
-                      </SelectItem>
-                    ))}
-                  </SelectContent>
-                </Select>
-                {form.formState.errors.supplierId && (
-                  <p className="text-sm text-red-400">{form.formState.errors.supplierId.message}</p>
-                )}
-              </div>
-              <div className="space-y-2">
-                <Label className="text-gray-300">Reference Number</Label>
-                <Input
-                  {...form.register('referenceNo')}
-                  placeholder="PO-REF-123"
-                  className="bg-gray-700 border-gray-600 text-white"
-                />
-              </div>
-              <div className="space-y-2">
-                <Label className="text-gray-300">Order Date *</Label>
-                <Input
-                  type="date"
-                  {...form.register('orderDate')}
-                  className="bg-gray-700 border-gray-600 text-white"
-                />
-                {form.formState.errors.orderDate && (
-                  <p className="text-sm text-red-400">{form.formState.errors.orderDate.message}</p>
-                )}
-              </div>
-              <div className="space-y-2">
-                <Label className="text-gray-300">Expected Date</Label>
-                <Input
-                  type="date"
-                  {...form.register('expectedDate')}
-                  className="bg-gray-700 border-gray-600 text-white"
-                />
-              </div>
-            </div>
-            <div className="space-y-2">
-              <Label className="text-gray-300">Remarks</Label>
-              <Textarea
-                rows={3}
-                {...form.register('remarks')}
-                placeholder="Add notes for this purchase order"
-                className="bg-gray-700 border-gray-600 text-white"
-              />
-            </div>
-            <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
-              <div className="space-y-2">
-                <Label className="text-gray-300">Order Status</Label>
-                <Select
-                  value={form.watch('status') || 'PENDING'}
-                  onValueChange={(value) => form.setValue('status', value as any)}
-                >
-                  <SelectTrigger className="bg-gray-700 border-gray-600 text-white">
-                    <SelectValue />
-                  </SelectTrigger>
-                  <SelectContent>
-                    <SelectItem value="PENDING">Pending</SelectItem>
-                    <SelectItem value="PARTIAL">Partial</SelectItem>
-                    <SelectItem value="CANCELLED">Cancelled</SelectItem>
-                    <SelectItem value="RECEIVED">Received</SelectItem>
-                  </SelectContent>
-                </Select>
-              </div>
-              <div className="space-y-2">
-                <Label className="text-gray-300">Payment Status</Label>
-                <Select
-                  value={form.watch('paymentStatus') || 'PENDING'}
-                  onValueChange={(value) => form.setValue('paymentStatus', value as any)}
-                >
-                  <SelectTrigger className="bg-gray-700 border-gray-600 text-white">
-                    <SelectValue />
-                  </SelectTrigger>
-                  <SelectContent>
-                    <SelectItem value="PENDING">Pending</SelectItem>
-                    <SelectItem value="PARTIAL">Partial</SelectItem>
-                    <SelectItem value="PAID">Paid</SelectItem>
-                  </SelectContent>
-                </Select>
-              </div>
-              <div className="space-y-2">
-                <Label className="text-gray-300">Amount Paid</Label>
-                <Input
-                  type="number"
-                  step="0.01"
-                  min="0"
-                  {...form.register('amountPaid', {
-                    valueAsNumber: true,
-                    setValueAs: (value) => {
-                      if (value === '' || value === null || value === undefined) {
-                        return 0
-                      }
-                      const parsed = Number(value)
-                      return Number.isNaN(parsed) ? 0 : parsed
-                    },
-                  })}
-                  className="bg-gray-700 border-gray-600 text-white"
-                />
-                {form.formState.errors.amountPaid && (
-                  <p className="text-sm text-red-400">
-                    {form.formState.errors.amountPaid.message}
-                  </p>
-                )}
-              </div>
-            </div>
-          </CardContent>
-        </Card>
-
-        <Card>
-          <CardHeader>
-            <CardTitle className="text-white">Order Items</CardTitle>
-            <CardDescription className="text-gray-400">
-              Update quantities, prices, and add or remove products
-            </CardDescription>
-          </CardHeader>
-          <CardContent className="space-y-4">
-            <div className="flex gap-2 items-center">
-              <div className="relative flex-1">
-                <Search className="absolute left-3 top-1/2 transform -translate-y-1/2 text-gray-400 h-4 w-4" />
-                <Input
-                  placeholder="Search products by name or SKU..."
-                  value={searchTerm}
-                  onChange={(event) => {
-                    setSearchTerm(event.target.value)
-                    setShowProductSearch(true)
-                  }}
-                  className="pl-10 bg-gray-700 border-gray-600 text-white"
-                />
-              </div>
-              <Button
-                type="button"
-                variant="outline"
-                className="border-gray-600 text-gray-300 hover:bg-gray-700"
-                onClick={() => setShowProductSearch((prev) => !prev)}
-              >
-                <Search className="h-4 w-4 mr-2" />
-                Search
-              </Button>
-            </div>
-
-            {showProductSearch && products?.data && (
-              <div className="border border-gray-600 rounded-lg bg-gray-700 max-h-60 overflow-y-auto">
-                {products.data.map((product) => (
-                  <div
-                    key={product.id}
-                    className="p-3 hover:bg-gray-600 cursor-pointer border-b border-gray-600 last:border-b-0"
-                    onClick={() => handleAddProduct(product)}
-                  >
-                    <div className="flex justify-between items-center">
-                      <div>
-                        <div className="font-medium text-white">{product.name}</div>
-                        <div className="text-sm text-gray-400">SKU: {product.sku}</div>
-                      </div>
-                      <div className="text-right text-sm text-gray-300">
-                        <div>Cost: Rs. {Number(product.costPrice || 0).toFixed(2)}</div>
-                        <div>Retail: Rs. {Number(product.sellingPrice || 0).toFixed(2)}</div>
-                      </div>
-                    </div>
-                  </div>
-                ))}
-              </div>
-            )}
-
-            {fields.length > 0 ? (
-              <div className="overflow-x-auto">
-                <Table>
-                  <TableHeader>
-                    <TableRow className="border-gray-700">
-                      <TableHead className="text-gray-300">Product</TableHead>
-                      <TableHead className="text-gray-300">Quantity</TableHead>
-                      <TableHead className="text-gray-300">Cost Price</TableHead>
-                      <TableHead className="text-gray-300">Retail Price</TableHead>
-                      <TableHead className="text-gray-300">Expiry</TableHead>
-                      <TableHead className="text-gray-300">Line Total</TableHead>
-                      <TableHead className="text-gray-300">Actions</TableHead>
-                    </TableRow>
-                  </TableHeader>
-                  <TableBody>
-                    {fields.map((field, index) => (
-                      <TableRow key={field.id} className="border-gray-700">
-                        <TableCell className="text-white">
-                          <div>
-                            <div className="font-medium">
-                              {field.productName || 'Product'}
-                            </div>
-                            <div className="text-sm text-gray-400">
-                              SKU: {field.productSku || 'N/A'}
-                            </div>
-                          </div>
-                        </TableCell>
-                        <TableCell>
-                          <Input
-                            type="number"
-                            min="0.01"
-                            step="0.01"
-                            className="w-24 bg-gray-700 border-gray-600 text-white"
-                            {...form.register(`items.${index}.quantity`, {
-                              valueAsNumber: true,
-                              onChange: (event) =>
-                                handleQuantityChange(index, parseFloat(event.target.value) || 0),
-                            })}
-                          />
-                        </TableCell>
-                        <TableCell>
-                          <Input
-                            type="number"
-                            min="0"
-                            step="0.01"
-                            className="w-24 bg-gray-700 border-gray-600 text-white"
-                            {...form.register(`items.${index}.costPrice`, {
-                              valueAsNumber: true,
-                              onChange: (event) =>
-                                handleCostPriceChange(index, parseFloat(event.target.value) || 0),
-                            })}
-                          />
-                        </TableCell>
-                        <TableCell>
-                          <Input
-                            type="number"
-                            min="0"
-                            step="0.01"
-                            className="w-24 bg-gray-700 border-gray-600 text-white"
-                            {...form.register(`items.${index}.retailPrice`, {
-                              valueAsNumber: true,
-                              onChange: (event) =>
-                                handleRetailPriceChange(index, parseFloat(event.target.value) || 0),
-                            })}
-                          />
-                        </TableCell>
-                        <TableCell>
-                          <Input
-                            type="date"
-                            className="bg-gray-700 border-gray-600 text-white"
-                            {...form.register(`items.${index}.expiryDate`)}
-                          />
-                        </TableCell>
-                        <TableCell className="text-white font-medium">
-                          Rs. {Number(form.watch(`items.${index}.totalPrice`) || 0).toFixed(2)}
-                        </TableCell>
-                        <TableCell>
-                          <Button
-                            type="button"
-                            variant="ghost"
-                            size="sm"
-                            className="text-red-400 hover:text-red-300"
-                            onClick={() => remove(index)}
-                            disabled={fields.length === 1}
-                          >
-                            <Trash2 className="h-4 w-4" />
-                          </Button>
-                        </TableCell>
-                      </TableRow>
-                    ))}
-                  </TableBody>
-                </Table>
-              </div>
-            ) : (
-              <div className="text-center py-10 text-gray-400">
-                <Package className="h-12 w-12 mx-auto mb-4 opacity-50" />
-                <p>No products selected. Search and add products to this order.</p>
-              </div>
-            )}
-          </CardContent>
-        </Card>
-
-        {fields.length > 0 && (
-          <Card className="bg-gray-800/50 border-gray-700">
+          <Card>
             <CardHeader>
-              <CardTitle className="text-white">Order Summary</CardTitle>
+              <CardTitle className="text-white">Order Information</CardTitle>
+              <CardDescription className="text-gray-400">
+                Update supplier and key order details
+              </CardDescription>
             </CardHeader>
             <CardContent className="space-y-4">
-              <div className="flex justify-between text-gray-300">
-                <span>Total Items</span>
-                <span className="text-white font-semibold">{fields.length}</span>
+              <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
+                <div className="space-y-2">
+                  <Label className="text-gray-300">Supplier *</Label>
+                  <Select
+                    value={supplierIdValue}
+                    onValueChange={(value) => form.setValue('supplierId', value)}
+                  >
+                    <SelectTrigger className="bg-gray-700 border-gray-600 text-white">
+                      <SelectValue placeholder="Select supplier" />
+                    </SelectTrigger>
+                    <SelectContent>
+                      {supplierList.map((supplier) => (
+                        <SelectItem key={supplier.id} value={supplier.id}>
+                          {supplier.name}
+                        </SelectItem>
+                      ))}
+                    </SelectContent>
+                  </Select>
+                  {form.formState.errors.supplierId && (
+                    <p className="text-sm text-red-400">{form.formState.errors.supplierId.message}</p>
+                  )}
+                </div>
+                <div className="space-y-2">
+                  <Label className="text-gray-300">Reference Number</Label>
+                  <Input
+                    {...form.register('referenceNo')}
+                    placeholder="PO-REF-123"
+                    className="bg-gray-700 border-gray-600 text-white"
+                  />
+                </div>
+                <div className="space-y-2">
+                  <Label className="text-gray-300">Order Date *</Label>
+                  <Input
+                    type="date"
+                    {...form.register('orderDate')}
+                    className="bg-gray-700 border-gray-600 text-white"
+                  />
+                  {form.formState.errors.orderDate && (
+                    <p className="text-sm text-red-400">{form.formState.errors.orderDate.message}</p>
+                  )}
+                </div>
+                <div className="space-y-2">
+                  <Label className="text-gray-300">Expected Date</Label>
+                  <Input
+                    type="date"
+                    {...form.register('expectedDate')}
+                    className="bg-gray-700 border-gray-600 text-white"
+                  />
+                </div>
               </div>
-              <div className="flex justify-between text-gray-300">
-                <span>Total Quantity</span>
-                <span className="text-white font-semibold">
-                  {watchedItems.reduce((sum, item) => sum + (item.quantity || 0), 0)}
-                </span>
+              <div className="space-y-2">
+                <Label className="text-gray-300">Remarks</Label>
+                <Textarea
+                  rows={3}
+                  {...form.register('remarks')}
+                  placeholder="Add notes for this purchase order"
+                  className="bg-gray-700 border-gray-600 text-white"
+                />
               </div>
-              <div className="flex justify-between text-lg font-bold">
-                <span className="text-white">Total Amount</span>
-                <span className="text-white">Rs. {Number(totalAmount).toFixed(2)}</span>
+              <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
+                <div className="space-y-2">
+                  <Label className="text-gray-300">Order Status</Label>
+                  <Select
+                    value={form.watch('status') || 'PENDING'}
+                    onValueChange={(value) => form.setValue('status', value as any)}
+                  >
+                    <SelectTrigger className="bg-gray-700 border-gray-600 text-white">
+                      <SelectValue />
+                    </SelectTrigger>
+                    <SelectContent>
+                      <SelectItem value="PENDING">Pending</SelectItem>
+                      <SelectItem value="PARTIAL">Partial</SelectItem>
+                      <SelectItem value="CANCELLED">Cancelled</SelectItem>
+                      <SelectItem value="RECEIVED">Received</SelectItem>
+                    </SelectContent>
+                  </Select>
+                </div>
+                <div className="space-y-2">
+                  <Label className="text-gray-300">Payment Status</Label>
+                  <Select
+                    value={form.watch('paymentStatus') || 'PENDING'}
+                    onValueChange={(value) => form.setValue('paymentStatus', value as any)}
+                  >
+                    <SelectTrigger className="bg-gray-700 border-gray-600 text-white">
+                      <SelectValue />
+                    </SelectTrigger>
+                    <SelectContent>
+                      <SelectItem value="PENDING">Pending</SelectItem>
+                      <SelectItem value="PARTIAL">Partial</SelectItem>
+                      <SelectItem value="PAID">Paid</SelectItem>
+                    </SelectContent>
+                  </Select>
+                </div>
+                <div className="space-y-2">
+                  <Label className="text-gray-300">Amount Paid</Label>
+                  <Input
+                    type="number"
+                    step="0.01"
+                    min="0"
+                    {...form.register('amountPaid', {
+                      valueAsNumber: true,
+                      setValueAs: (value) => {
+                        if (value === '' || value === null || value === undefined) {
+                          return 0
+                        }
+                        const parsed = Number(value)
+                        return Number.isNaN(parsed) ? 0 : parsed
+                      },
+                    })}
+                    className="bg-gray-700 border-gray-600 text-white"
+                  />
+                  {form.formState.errors.amountPaid && (
+                    <p className="text-sm text-red-400">
+                      {form.formState.errors.amountPaid.message}
+                    </p>
+                  )}
+                </div>
               </div>
             </CardContent>
           </Card>
-        )}
 
-        {form.formState.errors.items && (
-          <div className="text-sm text-red-400">
-            {form.formState.errors.items.message}
-          </div>
-        )}
+          <Card>
+            <CardHeader>
+              <CardTitle className="text-white">Order Items</CardTitle>
+              <CardDescription className="text-gray-400">
+                Update quantities, prices, and add or remove products
+              </CardDescription>
+            </CardHeader>
+            <CardContent className="space-y-4">
+              <div className="flex gap-2 items-center">
+                <div className="relative flex-1">
+                  <Search className="absolute left-3 top-1/2 transform -translate-y-1/2 text-gray-400 h-4 w-4" />
+                  <Input
+                    placeholder="Search products by name or SKU..."
+                    value={searchTerm}
+                    onChange={(event) => {
+                      setSearchTerm(event.target.value)
+                      setShowProductSearch(true)
+                    }}
+                    className="pl-10 bg-gray-700 border-gray-600 text-white"
+                  />
+                </div>
+                <Button
+                  type="button"
+                  variant="outline"
+                  className="border-gray-600 text-gray-300 hover:bg-gray-700"
+                  onClick={() => setShowProductSearch((prev) => !prev)}
+                >
+                  <Search className="h-4 w-4 mr-2" />
+                  Search
+                </Button>
+              </div>
+
+              {showProductSearch && products?.data && (
+                <div className="border border-gray-600 rounded-lg bg-gray-700 max-h-60 overflow-y-auto">
+                  {products.data.map((product) => (
+                    <div
+                      key={product.id}
+                      className="p-3 hover:bg-gray-600 cursor-pointer border-b border-gray-600 last:border-b-0"
+                      onClick={() => handleAddProduct(product)}
+                    >
+                      <div className="flex justify-between items-center">
+                        <div>
+                          <div className="font-medium text-white">{product.name}</div>
+                          <div className="text-sm text-gray-400">SKU: {product.sku}</div>
+                        </div>
+                        <div className="text-right text-sm text-gray-300">
+                          <div>Cost: Rs. {Number(product.costPrice || 0).toFixed(2)}</div>
+                          <div>Retail: Rs. {Number(product.sellingPrice || 0).toFixed(2)}</div>
+                        </div>
+                      </div>
+                    </div>
+                  ))}
+                </div>
+              )}
+
+              {fields.length > 0 ? (
+                <div className="overflow-x-auto">
+                  <Table>
+                    <TableHeader>
+                      <TableRow className="border-gray-700">
+                        <TableHead className="text-gray-300">Product</TableHead>
+                        <TableHead className="text-gray-300">Quantity</TableHead>
+                        <TableHead className="text-gray-300">Cost Price</TableHead>
+                        <TableHead className="text-gray-300">Retail Price</TableHead>
+                        <TableHead className="text-gray-300">Expiry</TableHead>
+                        <TableHead className="text-gray-300">Line Total</TableHead>
+                        <TableHead className="text-gray-300">Actions</TableHead>
+                      </TableRow>
+                    </TableHeader>
+                    <TableBody>
+                      {fields.map((field, index) => (
+                        <TableRow key={field.id} className="border-gray-700">
+                          <TableCell className="text-white">
+                            <div>
+                              <div className="font-medium">
+                                {field.productName || 'Product'}
+                              </div>
+                              <div className="text-sm text-gray-400">
+                                SKU: {field.productSku || 'N/A'}
+                              </div>
+                            </div>
+                          </TableCell>
+                          <TableCell>
+                            <Input
+                              type="number"
+                              min="0.01"
+                              step="0.01"
+                              className="w-24 bg-gray-700 border-gray-600 text-white"
+                              {...form.register(`items.${index}.quantity`, {
+                                valueAsNumber: true,
+                                onChange: (event) =>
+                                  handleQuantityChange(index, parseFloat(event.target.value) || 0),
+                              })}
+                            />
+                          </TableCell>
+                          <TableCell>
+                            <Input
+                              type="number"
+                              min="0"
+                              step="0.01"
+                              className="w-24 bg-gray-700 border-gray-600 text-white"
+                              {...form.register(`items.${index}.costPrice`, {
+                                valueAsNumber: true,
+                                onChange: (event) =>
+                                  handleCostPriceChange(index, parseFloat(event.target.value) || 0),
+                              })}
+                            />
+                          </TableCell>
+                          <TableCell>
+                            <Input
+                              type="number"
+                              min="0"
+                              step="0.01"
+                              className="w-24 bg-gray-700 border-gray-600 text-white"
+                              {...form.register(`items.${index}.retailPrice`, {
+                                valueAsNumber: true,
+                                onChange: (event) =>
+                                  handleRetailPriceChange(index, parseFloat(event.target.value) || 0),
+                              })}
+                            />
+                          </TableCell>
+                          <TableCell>
+                            <Input
+                              type="date"
+                              className="bg-gray-700 border-gray-600 text-white"
+                              {...form.register(`items.${index}.expiryDate`)}
+                            />
+                          </TableCell>
+                          <TableCell className="text-white font-medium">
+                            Rs. {Number(form.watch(`items.${index}.totalPrice`) || 0).toFixed(2)}
+                          </TableCell>
+                          <TableCell>
+                            <Button
+                              type="button"
+                              variant="ghost"
+                              size="sm"
+                              className="text-red-400 hover:text-red-300"
+                              onClick={() => remove(index)}
+                              disabled={fields.length === 1}
+                            >
+                              <Trash2 className="h-4 w-4" />
+                            </Button>
+                          </TableCell>
+                        </TableRow>
+                      ))}
+                    </TableBody>
+                  </Table>
+                </div>
+              ) : (
+                <div className="text-center py-10 text-gray-400">
+                  <Package className="h-12 w-12 mx-auto mb-4 opacity-50" />
+                  <p>No products selected. Search and add products to this order.</p>
+                </div>
+              )}
+            </CardContent>
+          </Card>
+
+          {fields.length > 0 && (
+            <Card className="bg-gray-800/50 border-gray-700">
+              <CardHeader>
+                <CardTitle className="text-white">Order Summary</CardTitle>
+              </CardHeader>
+              <CardContent className="space-y-4">
+                <div className="flex justify-between text-gray-300">
+                  <span>Total Items</span>
+                  <span className="text-white font-semibold">{fields.length}</span>
+                </div>
+                <div className="flex justify-between text-gray-300">
+                  <span>Total Quantity</span>
+                  <span className="text-white font-semibold">
+                    {watchedItems.reduce((sum, item) => sum + (item.quantity || 0), 0)}
+                  </span>
+                </div>
+                <div className="flex justify-between text-lg font-bold">
+                  <span className="text-white">Total Amount</span>
+                  <span className="text-white">Rs. {Number(totalAmount).toFixed(2)}</span>
+                </div>
+              </CardContent>
+            </Card>
+          )}
+
+          {form.formState.errors.items && (
+            <div className="text-sm text-red-400">
+              {form.formState.errors.items.message}
+            </div>
+          )}
         </fieldset>
 
         <div className="flex justify-end gap-3">

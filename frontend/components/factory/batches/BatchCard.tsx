@@ -20,7 +20,57 @@ interface BatchCardProps {
 }
 
 export function BatchCard({ batch, onView, onEdit }: BatchCardProps) {
-  const expiryDate = new Date(batch.expiryDate)
+  // #region agent log
+  if (typeof window !== 'undefined') {
+    fetch('http://127.0.0.1:7242/ingest/56a9e1c9-01c1-40be-a4cd-798dd9e71b5f', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({
+        location: 'BatchCard.tsx:22',
+        message: 'BatchCard rendered - batch object structure',
+        data: {
+          batchId: batch?.id,
+          batchNumber: batch?.batchNumber,
+          hasTotalQuantity: 'totalQuantity' in (batch || {}),
+          totalQuantity: batch?.totalQuantity,
+          hasQuantity: 'quantity' in (batch || {}),
+          quantity: batch?.quantity,
+          hasAvailableQuantity: 'availableQuantity' in (batch || {}),
+          availableQuantity: batch?.availableQuantity,
+          hasAvailableQty: 'availableQty' in (batch || {}),
+          availableQty: batch?.availableQty,
+          hasConsumedQuantity: 'consumedQuantity' in (batch || {}),
+          consumedQuantity: batch?.consumedQuantity,
+          allKeys: batch ? Object.keys(batch) : null,
+          batchType: typeof batch,
+          batchIsNull: batch === null,
+          batchIsUndefined: batch === undefined,
+        },
+        timestamp: Date.now(),
+        sessionId: 'debug-session',
+        runId: 'batch-structure-debug',
+        hypothesisId: 'A',
+      }),
+    }).catch(() => {});
+  }
+  // #endregion
+
+  // Derive quantities in a backend-safe way
+  const totalQuantity = Number(
+    (batch as any).totalQuantity ??
+    (batch as any).quantity ??
+    0,
+  )
+
+  const consumedQuantity = Number((batch as any).consumedQuantity ?? 0)
+
+  const availableQuantity = Number(
+    (batch as any).availableQuantity ??
+    (batch as any).availableQty ??
+    totalQuantity - consumedQuantity,
+  )
+
+  const expiryDate = batch.expiryDate ? new Date(batch.expiryDate) : new Date()
   const today = new Date()
   const daysToExpiry = Math.ceil((expiryDate.getTime() - today.getTime()) / (1000 * 60 * 60 * 24))
   
@@ -117,15 +167,15 @@ export function BatchCard({ batch, onView, onEdit }: BatchCardProps) {
         <div className="grid grid-cols-3 gap-2 text-sm">
           <div>
             <p className="text-gray-500 text-xs">Total</p>
-            <p className="text-gray-900 font-semibold">{batch.totalQuantity.toLocaleString()}</p>
+            <p className="text-gray-900 font-semibold">{totalQuantity.toLocaleString()}</p>
           </div>
           <div>
             <p className="text-gray-500 text-xs">Available</p>
-            <p className="text-green-600 font-semibold">{batch.availableQuantity.toLocaleString()}</p>
+            <p className="text-green-600 font-semibold">{availableQuantity.toLocaleString()}</p>
           </div>
           <div>
             <p className="text-gray-500 text-xs">Consumed</p>
-            <p className="text-gray-600 font-semibold">{batch.consumedQuantity.toLocaleString()}</p>
+            <p className="text-gray-600 font-semibold">{consumedQuantity.toLocaleString()}</p>
           </div>
         </div>
         
