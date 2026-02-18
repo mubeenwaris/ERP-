@@ -1,29 +1,26 @@
 # =============================================================================
 # nixpacks.toml — Railway Build Configuration (Backend)
 # =============================================================================
-# Fix: Install ALL dependencies (including devDependencies) during build so
-# that Prisma CLI (a devDependency) is available for `prisma generate`.
-# After the build, production runtime only uses node dist/main.js, so
-# devDependencies are not needed at runtime — this is safe.
+# KEY FIX: Railway's `npx prisma` auto-installs the latest Prisma (7.x) which
+# has a breaking change (P1012: url no longer supported in schema).
+# We pin to EXACT version 6.9.0 using `npx prisma@6.9.0` to prevent this.
 # =============================================================================
 
 [phases.setup]
 nixPkgs = ["nodejs", "npm", "openssl"]   # openssl required by Prisma on Linux
 
 [phases.install]
-# --include=dev ensures devDependencies (prisma CLI, @nestjs/cli, typescript)
-# are installed so the build phase can use them.
+# --include=dev ensures prisma CLI (devDependency) is installed
 cmds = ["npm install --include=dev"]
 
 [phases.build]
 cmds = [
-  # 1. Generate Prisma clients for both schemas
-  "npx prisma generate --schema=prisma/master/schema.prisma",
-  "npx prisma generate --schema=prisma/schema.prisma",
-  # 2. Compile TypeScript → dist/
+  # Pin to exact Prisma 6.9.0 — prevents Railway from auto-installing Prisma 7
+  "npx prisma@6.9.0 generate --schema=prisma/master/schema.prisma",
+  "npx prisma@6.9.0 generate --schema=prisma/schema.prisma",
+  # Compile TypeScript → dist/
   "npx nest build -p tsconfig.build.json"
 ]
 
 [start]
-# Runtime: only the compiled JS is needed — no devDependencies required
 cmd = "node dist/main.js"

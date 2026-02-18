@@ -5,6 +5,17 @@ import { PrismaClient } from "../../prisma/generated/master-client";
 export class MasterPrismaService extends PrismaClient implements OnModuleInit {
   private readonly logger = new Logger(MasterPrismaService.name);
 
+  constructor() {
+    // Prisma 7: url must be supplied at runtime — not in schema.prisma
+    super({
+      datasources: {
+        db: {
+          url: process.env.MASTER_DATABASE_URL,
+        },
+      },
+    });
+  }
+
   async onModuleInit() {
     try {
       await this.$connect();
@@ -27,12 +38,12 @@ export class MasterPrismaService extends PrismaClient implements OnModuleInit {
       this.logger.error(`Error: ${error.message}`);
       this.logger.error(
         "\n📋 To fix this issue:\n" +
-          "1. Check if your database server is running\n" +
-          "2. Verify MASTER_DATABASE_URL in your .env file\n" +
-          "3. For local development, use: postgresql://postgres:password@localhost:5432/inventory_master?schema=public\n" +
-          "4. Ensure the database exists and migrations have been run (npm run master:migrate)\n" +
-          "5. Check network connectivity if using a remote database (Railway, etc.)\n" +
-          "6. If using Railway, ensure the database service is not paused\n",
+        "1. Check if your database server is running\n" +
+        "2. Verify MASTER_DATABASE_URL in your .env file\n" +
+        "3. For local development, use: postgresql://postgres:password@localhost:5432/inventory_master?schema=public\n" +
+        "4. Ensure the database exists and migrations have been run (npm run master:migrate)\n" +
+        "5. Check network connectivity if using a remote database (Railway, etc.)\n" +
+        "6. If using Railway, ensure the database service is not paused\n",
       );
 
       // Re-throw to prevent app from starting with broken database connection
