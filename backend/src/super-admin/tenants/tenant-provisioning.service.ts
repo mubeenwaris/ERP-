@@ -24,7 +24,7 @@ export class TenantProvisioningService {
     private readonly migrationService: TenantMigrationService,
     private readonly seedService: TenantSeedService,
     private readonly encryptionService: EncryptionService,
-  ) {}
+  ) { }
 
   /**
    * Validate database connection string format
@@ -86,7 +86,7 @@ export class TenantProvisioningService {
             url: connectionString,
           },
         },
-      });
+      } as any);
 
       // Try to connect
       await client.$connect();
@@ -118,7 +118,7 @@ export class TenantProvisioningService {
     } finally {
       // Always disconnect
       if (client) {
-        await client.$disconnect().catch(() => {});
+        await client.$disconnect().catch(() => { });
       }
     }
   }
@@ -142,7 +142,7 @@ export class TenantProvisioningService {
     if (!validation.valid) {
       throw new BadRequestException(
         validation.message ||
-          "Invalid database connection string format. Must be a PostgreSQL connection string.",
+        "Invalid database connection string format. Must be a PostgreSQL connection string.",
       );
     }
 
@@ -173,7 +173,7 @@ export class TenantProvisioningService {
           url: connectionString,
         },
       },
-    });
+    } as any);
 
     try {
       await tenantClient.$connect();
@@ -199,7 +199,7 @@ export class TenantProvisioningService {
       );
     } finally {
       // Always disconnect
-      await tenantClient.$disconnect().catch(() => {});
+      await tenantClient.$disconnect().catch(() => { });
     }
   }
 

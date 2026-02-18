@@ -133,7 +133,7 @@ export class TenantMigrationService {
           url: connectionString,
         },
       },
-    });
+    } as any);
 
     try {
       await this.ensureCoreTables(tempClient);
@@ -194,7 +194,7 @@ export class TenantMigrationService {
           url: connectionString,
         },
       },
-    });
+    } as any);
 
     try {
       await this.ensureCoreTables(tempClient);

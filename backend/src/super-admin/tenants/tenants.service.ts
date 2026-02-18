@@ -36,7 +36,7 @@ export class TenantsService {
     private passwordEncryptionService: PasswordEncryptionService,
     private tenantResolver: TenantResolverService,
     private cloudinaryService: CloudinaryService,
-  ) {}
+  ) { }
 
   private async ensurePasswordChangedAtColumn(tenantClient: PrismaClient) {
     await tenantClient.$executeRawUnsafe(`
@@ -223,8 +223,7 @@ export class TenantsService {
           attempt < MAX_SHORT_ID_ATTEMPTS - 1
         ) {
           this.logger.warn(
-            `Collision detected for shortTenantId=${shortTenantId}, retrying... (attempt ${
-              attempt + 1
+            `Collision detected for shortTenantId=${shortTenantId}, retrying... (attempt ${attempt + 1
             })`,
           );
           continue;
@@ -654,7 +653,7 @@ export class TenantsService {
 
     // If DB connection changed, disconnect cached tenant client
     if (updatedDatabaseUrlEncrypted) {
-      await this.multiTenantPrisma.disconnectTenant(id).catch(() => {});
+      await this.multiTenantPrisma.disconnectTenant(id).catch(() => { });
     }
 
     // If adminEmail/password provided, connect to the tenant DB and update admin user
@@ -678,7 +677,7 @@ export class TenantsService {
 
       const tenantClient = new PrismaClient({
         datasources: { db: { url: dbUrlToUse } },
-      });
+      } as any);
 
       try {
         await tenantClient.$connect();
@@ -715,7 +714,7 @@ export class TenantsService {
           }
         }
       } finally {
-        await tenantClient.$disconnect().catch(() => {});
+        await tenantClient.$disconnect().catch(() => { });
       }
     }
 
@@ -801,7 +800,7 @@ export class TenantsService {
     // If this fails (e.g., database server is down), we'll still proceed with master DB deletion
     const tenantClient = new PrismaClient({
       datasources: { db: { url: databaseUrl } },
-    });
+    } as any);
 
     let databaseWiped = false;
     try {
@@ -819,7 +818,7 @@ export class TenantsService {
         `⚠️ Could not wipe tenant database for ${id}: ${error.message}. Proceeding with master database deletion anyway.`,
       );
     } finally {
-      await tenantClient.$disconnect().catch(() => {});
+      await tenantClient.$disconnect().catch(() => { });
     }
 
     // Delete tenant from master DB (cascades will remove related rows)

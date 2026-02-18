@@ -9,13 +9,15 @@ import { MasterPrismaService } from "../../master-prisma/master-prisma.service";
 import { CreatePaymentDto } from "./dto/create-payment.dto";
 import { UpdatePaymentDto } from "./dto/update-payment.dto";
 import { PaymentFiltersDto } from "./dto/payment-filters.dto";
-import { Decimal } from "@prisma/client/runtime/library";
+import { Prisma } from "@prisma/client";
+const Decimal = Prisma.Decimal;
+type Decimal = Prisma.Decimal;
 
 @Injectable()
 export class PaymentsService {
   private readonly logger = new Logger(PaymentsService.name);
 
-  constructor(private masterPrisma: MasterPrismaService) {}
+  constructor(private masterPrisma: MasterPrismaService) { }
 
   async create(createPaymentDto: CreatePaymentDto) {
     // Verify subscription exists
