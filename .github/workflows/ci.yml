@@ -31,10 +31,13 @@ jobs:
           cache-dependency-path: backend/package-lock.json
 
       - name: Install dependencies
-        run: npm ci
+        run: npm ci --include=dev
 
       - name: Run Prisma generate
         run: npm run generate:all
+        env:
+          DATABASE_URL: postgresql://postgres:postgres@localhost:5432/inventory?schema=public
+          MASTER_DATABASE_URL: postgresql://postgres:postgres@localhost:5432/inventory_master?schema=public
 
       - name: Run Lint
         run: npm run lint
@@ -44,6 +47,9 @@ jobs:
 
       - name: Build Backend
         run: npm run build
+        env:
+          DATABASE_URL: postgresql://postgres:postgres@localhost:5432/inventory?schema=public
+          MASTER_DATABASE_URL: postgresql://postgres:postgres@localhost:5432/inventory_master?schema=public
 
   # Job for Frontend CI
   frontend-ci:
