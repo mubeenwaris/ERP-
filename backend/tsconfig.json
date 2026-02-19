@@ -23,7 +23,8 @@
         "types": [
             "node",
             "express",
-            "multer"
+            "multer",
+            "jest"
         ]
     },
     "include": [
