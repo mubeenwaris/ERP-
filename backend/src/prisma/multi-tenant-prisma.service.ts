@@ -32,7 +32,7 @@ export class MultiTenantPrismaService implements OnModuleDestroy {
     private readonly masterPrisma: MasterPrismaService,
     private readonly encryptionService: EncryptionService,
     private readonly tenantResolver: TenantResolverService,
-  ) {}
+  ) { }
 
   /**
    * Get Prisma client for a specific tenant
@@ -195,7 +195,7 @@ export class MultiTenantPrismaService implements OnModuleDestroy {
         process.env.NODE_ENV === "development"
           ? ["query", "error", "warn"]
           : ["error"],
-    });
+    } as any);
 
     // Restore original DATABASE_URL immediately after client creation
     // This prevents affecting other operations
@@ -278,10 +278,10 @@ export class MultiTenantPrismaService implements OnModuleDestroy {
         ) {
           this.logger.error(
             `[Tenant ${cacheKey}] Database server unreachable. Check:` +
-              `\n  1. PostgreSQL is running on ${databaseUrl.match(/@([^:]+):(\d+)/)?.[0] || "the configured host:port"}` +
-              `\n  2. Network connectivity to the database server` +
-              `\n  3. Firewall rules allow connections` +
-              `\n  4. Database URL is correct: ${databaseUrl.replace(/:[^:@]+@/, ":****@")}`,
+            `\n  1. PostgreSQL is running on ${databaseUrl.match(/@([^:]+):(\d+)/)?.[0] || "the configured host:port"}` +
+            `\n  2. Network connectivity to the database server` +
+            `\n  3. Firewall rules allow connections` +
+            `\n  4. Database URL is correct: ${databaseUrl.replace(/:[^:@]+@/, ":****@")}`,
           );
         } else if (
           error.code === "P1000" ||
@@ -315,7 +315,7 @@ export class MultiTenantPrismaService implements OnModuleDestroy {
             `Connection URL: ${databaseUrl.replace(/:[^:@]+@/, ":****@")}`,
           );
 
-          await client.$disconnect().catch(() => {});
+          await client.$disconnect().catch(() => { });
 
           // Provide user-friendly error message
           let userMessage = `Failed to connect to tenant database. `;

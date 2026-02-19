@@ -7,13 +7,15 @@ import {
 import { MasterPrismaService } from "../../master-prisma/master-prisma.service";
 import { CreateSubscriptionDto } from "./dto/create-subscription.dto";
 import { UpdateSubscriptionDto } from "./dto/update-subscription.dto";
-import { Decimal } from "@prisma/client/runtime/library";
+import { Prisma } from "@prisma/client";
+const Decimal = Prisma.Decimal;
+type Decimal = Prisma.Decimal;
 
 @Injectable()
 export class SubscriptionsService {
   private readonly logger = new Logger(SubscriptionsService.name);
 
-  constructor(private masterPrisma: MasterPrismaService) {}
+  constructor(private masterPrisma: MasterPrismaService) { }
 
   async create(createSubscriptionDto: CreateSubscriptionDto) {
     // Verify tenant exists

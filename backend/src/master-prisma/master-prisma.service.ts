@@ -13,7 +13,7 @@ export class MasterPrismaService extends PrismaClient implements OnModuleInit {
           url: process.env.MASTER_DATABASE_URL,
         },
       },
-    });
+    } as any);
   }
 
   async onModuleInit() {

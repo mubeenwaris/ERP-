@@ -1,5 +1,5 @@
 # Base image
-FROM node:18-alpine
+FROM node:20-alpine
 
 # Install required system dependencies for Prisma and native modules
 RUN apk add --no-cache openssl libc6-compat

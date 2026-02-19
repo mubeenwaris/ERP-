@@ -1,12 +1,14 @@
 import { Injectable, Logger } from "@nestjs/common";
 import { MasterPrismaService } from "../../master-prisma/master-prisma.service";
-import { Decimal } from "@prisma/client/runtime/library";
+import { Prisma } from "@prisma/client";
+const Decimal = Prisma.Decimal;
+type Decimal = Prisma.Decimal;
 
 @Injectable()
 export class AnalyticsService {
   private readonly logger = new Logger(AnalyticsService.name);
 
-  constructor(private masterPrisma: MasterPrismaService) {}
+  constructor(private masterPrisma: MasterPrismaService) { }
 
   /**
    * Get dashboard overview statistics
