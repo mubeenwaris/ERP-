@@ -19,7 +19,12 @@
         "noFallthroughCasesInSwitch": false,
         "resolveJsonModule": true,
         "esModuleInterop": true,
-        "useDefineForClassFields": false
+        "useDefineForClassFields": false,
+        "types": [
+            "node",
+            "express",
+            "multer"
+        ]
     },
     "include": [
         "src/**/*.ts",
