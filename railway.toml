@@ -1,0 +1,10 @@
+[build]
+builder = "NIXPACKS"
+buildCommand = "cd backend && npm ci && npm run generate:all && npx nest build -p tsconfig.build.json && cd ../frontend && npm ci && npm run build"
+
+[deploy]
+startCommand = "node backend/dist/main.js"
+healthcheckPath = "/api/health"
+healthcheckTimeout = 300
+restartPolicyType = "ON_FAILURE"
+restartPolicyMaxRetries = 10

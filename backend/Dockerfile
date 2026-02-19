@@ -1,29 +1,45 @@
-# Base image
-FROM node:20-alpine
+# ─── Stage 1: Build ───────────────────────────────────────────
+FROM node:20-alpine AS builder
 
-# Install required system dependencies for Prisma and native modules
+# Install system deps required by Prisma and native bindings
 RUN apk add --no-cache openssl libc6-compat
 
-# Set working directory
 WORKDIR /app
 
-# Copy package files
+# Copy dependency manifests and Prisma schemas (needed for generate)
 COPY package*.json ./
-# Copy prisma schema files for client generation during npm install/build
 COPY prisma ./prisma/
 
-# Install all dependencies
-RUN npm install
+# Install ALL dependencies (incl. devDeps: @nestjs/cli, prisma CLI, ts-node…)
+RUN npm install --legacy-peer-deps
 
-# Copy source code
+# Copy full source
 COPY . .
 
-# Build project (This runs prebuild: generate:all then nest build)
-RUN npm run build
+# Generate Prisma clients then compile TypeScript
+RUN npm run generate:all && npx nest build -p tsconfig.build.json
 
-# Expose the app port
+# ─── Stage 2: Runtime ──────────────────────────────────────────
+FROM node:20-alpine AS runner
+
+RUN apk add --no-cache openssl libc6-compat
+
+WORKDIR /app
+
+ENV NODE_ENV=production
+
+# Copy compiled output and runtime-required files
+COPY --from=builder /app/dist ./dist
+COPY --from=builder /app/prisma ./prisma
+COPY --from=builder /app/package*.json ./
+
+# Install ONLY production deps (prisma is now in dependencies, so it's included)
+RUN npm install --legacy-peer-deps --omit=dev
+
+# Re-generate Prisma clients in production image (clean generation)
+RUN npx prisma generate --schema=prisma/master/schema.prisma \
+    && npx prisma generate --schema=prisma/schema.prisma
+
 EXPOSE 5000
 
-# Start the app
-# Use node to start the built main.js (added experimental crypto for NestJS if needed)
 CMD ["node", "--experimental-global-webcrypto", "dist/main.js"]
