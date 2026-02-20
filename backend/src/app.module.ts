@@ -60,6 +60,9 @@ import { SecurityHeadersMiddleware } from "./common/middleware/security-headers.
 import { TenantContextModule } from "./common/middleware/tenant-context.module";
 import { TenantContextMiddleware } from "./common/middleware/tenant-context.middleware";
 
+import { AppController } from "./app.controller";
+import { AppService } from "./app.service";
+
 @Module({
   imports: [
     ConfigModule.forRoot({
@@ -69,8 +72,8 @@ import { TenantContextMiddleware } from "./common/middleware/tenant-context.midd
     ScheduleModule.forRoot(),
     ThrottlerModule.forRoot([
       {
-        ttl: 60000, // 60 seconds
-        limit: 100, // 100 requests per ttl
+        ttl: 60000,
+        limit: 100,
       },
     ]),
     PrismaModule,
@@ -112,7 +115,6 @@ import { TenantContextMiddleware } from "./common/middleware/tenant-context.midd
     MachinesModule,
     BatchesModule,
     DashboardModule,
-
     SalesReportsModule,
     FactoryReportsModule,
     WorkOrdersModule,
@@ -126,7 +128,9 @@ import { TenantContextMiddleware } from "./common/middleware/tenant-context.midd
     BrokersModule,
     InvoicesModule,
   ],
+  controllers: [AppController],
   providers: [
+    AppService,
     {
       provide: APP_GUARD,
       useClass: ThrottlerGuard,
