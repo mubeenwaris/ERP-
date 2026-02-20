@@ -18,6 +18,7 @@ function validateEnvironmentVariables() {
 
   const hasDb = dbVars.some(v => process.env[v]);
   const missing: string[] = [];
+  const warnings: string[] = [];
 
   for (const varName of requiredVars) {
     if (!process.env[varName]) {
