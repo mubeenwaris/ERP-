@@ -1,5 +1,5 @@
 # Multi-service build for Backend and Frontend
-FROM node:22-alpine AS builder
+FROM node:22.13-alpine AS builder
 
 RUN apk add --no-cache openssl libc6-compat
 
