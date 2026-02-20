@@ -71,93 +71,106 @@ function validateEnvironmentVariables() {
 }
 
 async function bootstrap() {
-  // Validate environment variables before starting
-  validateEnvironmentVariables();
+  const logger = new Logger("Bootstrap");
 
-  const app = await NestFactory.create(AppModule, {
-    logger: loggerConfig,
-  });
+  try {
+    // 1. Synchronize Database URLs for Railway (ensure DATABASE_URL is set)
+    if (!process.env.DATABASE_URL && process.env.DATABASE_PUBLIC_URL) {
+      process.env.DATABASE_URL = process.env.DATABASE_PUBLIC_URL;
+      logger.log("🔗 Synced DATABASE_URL from DATABASE_PUBLIC_URL");
+    }
 
-  // Set global prefix
-  app.setGlobalPrefix("api");
+    // 2. Validate environment variables before starting
+    validateEnvironmentVariables();
 
-  // Enable CORS
-  const corsOrigins = process.env.CORS_ORIGIN
-    ? process.env.CORS_ORIGIN.split(",")
-    : ["http://localhost:3000"];
+    const app = await NestFactory.create(AppModule, {
+      logger: loggerConfig,
+    });
 
-  app.enableCors({
-    origin: corsOrigins,
-    credentials: true,
-    methods: ["GET", "POST", "PUT", "PATCH", "DELETE", "OPTIONS"],
-    allowedHeaders: [
-      "Content-Type",
-      "Authorization",
-      "X-Tenant-Id",
-      "x-tenant-id",
-    ],
-  });
+    // Set global prefix
+    app.setGlobalPrefix("api");
 
-  // Global validation pipe
-  app.useGlobalPipes(
-    new ValidationPipe({
-      whitelist: true,
-      forbidNonWhitelisted: true,
-      transform: true,
-      disableErrorMessages: false,
-      validationError: {
-        target: false,
-        value: false,
-      },
-    }),
-  );
+    // Enable CORS
+    const corsOrigins = process.env.CORS_ORIGIN
+      ? process.env.CORS_ORIGIN.split(",")
+      : ["http://localhost:3000"];
 
-  // Global response interceptor (standardizes API responses)
-  app.useGlobalInterceptors(new ResponseInterceptor());
+    app.enableCors({
+      origin: corsOrigins,
+      credentials: true,
+      methods: ["GET", "POST", "PUT", "PATCH", "DELETE", "OPTIONS"],
+      allowedHeaders: [
+        "Content-Type",
+        "Authorization",
+        "X-Tenant-Id",
+        "x-tenant-id",
+      ],
+    });
 
-  // Global exception filters (order matters: specific to general)
-  app.useGlobalFilters(
-    new PrismaExceptionFilter(),
-    new ValidationExceptionFilter(),
-    new AllExceptionsFilter(),
-  );
-
-  // Swagger documentation
-  const config = new DocumentBuilder()
-    .setTitle("Inventory Management API")
-    .setDescription("Complete Stock Management System API")
-    .setVersion("1.0")
-    .addBearerAuth()
-    .addApiKey(
-      {
-        type: "apiKey",
-        name: "X-Tenant-Id",
-        in: "header",
-        description:
-          "Tenant ID (UUID or 4-digit code). Required for multi-tenant operations.",
-      },
-      "X-Tenant-Id",
-    )
-    .build();
-
-  const document = SwaggerModule.createDocument(app, config);
-  SwaggerModule.setup("api/docs", app, document);
-
-  const port = parseInt(process.env.PORT || "5000", 10);
-  if (isNaN(port) || port < 1 || port > 65535) {
-    const logger = new Logger("Bootstrap");
-    logger.error(
-      `❌ Invalid PORT value: ${process.env.PORT}. Must be a number between 1 and 65535`,
+    // Global validation pipe
+    app.useGlobalPipes(
+      new ValidationPipe({
+        whitelist: true,
+        forbidNonWhitelisted: true,
+        transform: true,
+        disableErrorMessages: false,
+        validationError: {
+          target: false,
+          value: false,
+        },
+      }),
     );
+
+    // Global response interceptor (standardizes API responses)
+    app.useGlobalInterceptors(new ResponseInterceptor());
+
+    // Global exception filters (order matters: specific to general)
+    app.useGlobalFilters(
+      new PrismaExceptionFilter(),
+      new ValidationExceptionFilter(),
+      new AllExceptionsFilter(),
+    );
+
+    // Swagger documentation
+    const config = new DocumentBuilder()
+      .setTitle("Inventory Management API")
+      .setDescription("Complete Stock Management System API")
+      .setVersion("1.0")
+      .addBearerAuth()
+      .addApiKey(
+        {
+          type: "apiKey",
+          name: "X-Tenant-Id",
+          in: "header",
+          description:
+            "Tenant ID (UUID or 4-digit code). Required for multi-tenant operations.",
+        },
+        "X-Tenant-Id",
+      )
+      .build();
+
+    const document = SwaggerModule.createDocument(app, config);
+    SwaggerModule.setup("api/docs", app, document);
+
+    const port = parseInt(process.env.PORT || "5000", 10);
+    if (isNaN(port) || port < 1 || port > 65535) {
+      logger.error(
+        `❌ Invalid PORT value: ${process.env.PORT}. Must be a number between 1 and 65535`,
+      );
+      process.exit(1);
+    }
+
+    await app.listen(port, "0.0.0.0");
+
+    logger.log(`🚀 Application is running on port: ${port}`);
+    logger.log(`✅ Health check: /api/health`);
+  } catch (error) {
+    logger.error("❌ CRITICAL ERROR DURING BOOTSTRAP:");
+    logger.error(error.message);
+    logger.error(error.stack);
+    // Exit with 1 so Railway knows it failed
     process.exit(1);
   }
-
-  await app.listen(port, "0.0.0.0");
-
-  const logger = new Logger("Bootstrap");
-  logger.log(`🚀 Application is running on port: ${port}`);
-  logger.log(`✅ Health check: http://localhost:${port}/api/health`);
-  logger.log(`📚 Swagger documentation: http://localhost:${port}/api/docs`);
 }
 
 bootstrap();
