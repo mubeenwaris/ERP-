@@ -13,15 +13,20 @@ import { loggerConfig } from "./config/logger.config";
  */
 function validateEnvironmentVariables() {
   const logger = new Logger("Bootstrap");
-  const requiredVars = ["JWT_SECRET", "MASTER_DATABASE_URL", "ENCRYPTION_KEY"];
+  const requiredVars = ["JWT_SECRET", "ENCRYPTION_KEY"];
+  const dbVars = ["MASTER_DATABASE_URL", "DATABASE_PUBLIC_URL", "DATABASE_URL"];
 
+  const hasDb = dbVars.some(v => process.env[v]);
   const missing: string[] = [];
-  const warnings: string[] = [];
 
   for (const varName of requiredVars) {
     if (!process.env[varName]) {
       missing.push(varName);
     }
+  }
+
+  if (!hasDb) {
+    missing.push("MASTER_DATABASE_URL (or DATABASE_URL)");
   }
 
   // Check for production-unsafe defaults
