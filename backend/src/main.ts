@@ -145,10 +145,13 @@ async function bootstrap() {
     );
     process.exit(1);
   }
+
   await app.listen(port, "0.0.0.0");
 
-  console.log(`🚀 Application is running on: http://localhost:${port}`);
-  console.log(`📚 Swagger documentation: http://localhost:${port}/api/docs`);
+  const logger = new Logger("Bootstrap");
+  logger.log(`🚀 Application is running on port: ${port}`);
+  logger.log(`✅ Health check: http://localhost:${port}/api/health`);
+  logger.log(`📚 Swagger documentation: http://localhost:${port}/api/docs`);
 }
 
 bootstrap();
