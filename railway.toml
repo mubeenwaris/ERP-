@@ -1,6 +1,6 @@
 [build]
-builder = "NIXPACKS"
-buildCommand = "cd backend && npm ci && npm run generate:all && npx nest build -p tsconfig.build.json && cd ../frontend && npm ci && npm run build"
+builder = "DOCKER"
+dockerfilePath = "Dockerfile"
 
 [deploy]
 startCommand = "node backend/dist/main.js"
