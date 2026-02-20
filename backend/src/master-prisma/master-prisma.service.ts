@@ -6,13 +6,9 @@ export class MasterPrismaService extends PrismaClient implements OnModuleInit {
   private readonly logger = new Logger(MasterPrismaService.name);
 
   constructor() {
-    // Prisma 7: url must be supplied at runtime — not in schema.prisma
+    // Prisma 7: url can be supplied via datasourceUrl
     super({
-      datasources: {
-        db: {
-          url: process.env.MASTER_DATABASE_URL || process.env.DATABASE_PUBLIC_URL || process.env.DATABASE_URL,
-        },
-      },
+      datasourceUrl: process.env.MASTER_DATABASE_URL,
     } as any);
   }
 

@@ -5,11 +5,7 @@ import { PrismaClient } from "@prisma/client";
 export class PrismaService extends PrismaClient implements OnModuleInit {
   constructor() {
     super({
-      datasources: {
-        db: {
-          url: process.env.DATABASE_URL || process.env.DATABASE_PUBLIC_URL || process.env.MASTER_DATABASE_URL,
-        },
-      },
+      datasourceUrl: process.env.DATABASE_URL,
     } as any);
   }
 
