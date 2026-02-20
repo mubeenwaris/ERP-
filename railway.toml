@@ -1,6 +1,6 @@
 [build]
-builder = "DOCKER"
-dockerfilePath = "Dockerfile"
+builder = "docker"
+dockerfile = "Dockerfile"
 
 [deploy]
 startCommand = "node backend/dist/main.js"
