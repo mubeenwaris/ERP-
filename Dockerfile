@@ -1,22 +1,26 @@
-# Multi-service build for Backend and Frontend
+# ─── Stage 1: Builder ──────────────────────────────────────────
 FROM node:22.13-alpine AS builder
 
-RUN apk add --no-cache openssl libc6-compat
+# Install build dependencies for native modules (like bcrypt)
+RUN apk add --no-cache openssl libc6-compat python3 make g++
 
 WORKDIR /app
 
-# Copy dependency manifests
+# Copy manifests
 COPY package*.json ./
 COPY backend/package*.json ./backend/
 COPY frontend/package*.json ./frontend/
 
-# Install dependencies
-# We use --legacy-peer-deps to avoid common NestJS dependency conflicts
+# Install root dependencies
 RUN npm install --legacy-peer-deps
+
+# Install Backend dependencies
 RUN cd backend && npm install --legacy-peer-deps
+
+# Install Frontend dependencies
 RUN cd frontend && npm install --legacy-peer-deps
 
-# Copy source code
+# Copy Source Code (respecting .dockerignore)
 COPY . .
 
 # Build Backend
@@ -29,8 +33,8 @@ RUN cd backend && \
 RUN cd frontend && \
     npm run build
 
-# Runtime Stage
-FROM node:22-alpine AS runner
+# ─── Stage 2: Runner ───────────────────────────────────────────
+FROM node:22.13-alpine AS runner
 
 RUN apk add --no-cache openssl libc6-compat
 
@@ -38,12 +42,15 @@ WORKDIR /app
 
 ENV NODE_ENV=production
 
-# Copy built assets
+# Copy Backend runtime assets
 COPY --from=builder /app/backend/dist ./backend/dist
 COPY --from=builder /app/backend/prisma ./backend/prisma
 COPY --from=builder /app/backend/package*.json ./backend/
+# We need production node_modules for native bindings to work
+# Copying from builder ensures they were built for Linux Alpine
 COPY --from=builder /app/backend/node_modules ./backend/node_modules
 
+# Copy Frontend runtime assets
 COPY --from=builder /app/frontend/.next ./frontend/.next
 COPY --from=builder /app/frontend/public ./frontend/public
 COPY --from=builder /app/frontend/package*.json ./frontend/
@@ -51,5 +58,5 @@ COPY --from=builder /app/frontend/next.config.js ./frontend/
 
 EXPOSE 5000
 
-# Start backend (assuming this service is primarily the backend)
+# Start backend
 CMD ["node", "backend/dist/main.js"]
