@@ -2,6 +2,7 @@
 dockerfile = "Dockerfile"
 
 [deploy]
+preDeploy = "npx prisma migrate deploy"
 startCommand = "node dist/main.js"
 healthcheckPath = "/api/health"
 healthcheckTimeout = 120
