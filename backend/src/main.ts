@@ -58,15 +58,21 @@ async function bootstrap() {
 
     app.setGlobalPrefix("api");
 
-    const corsOrigins = process.env.CORS_ORIGIN
-      ? process.env.CORS_ORIGIN.split(",")
-      : ["*"]; // More permissive for initial fix
-
+    // CORS configuration
     app.enableCors({
-      origin: corsOrigins,
+      origin: [
+        "http://localhost:3000",
+        "https://factory-distribution-system-jxak.vercel.app",
+        process.env.CORS_ORIGIN,
+      ].filter(Boolean) as string[],
       credentials: true,
       methods: ["GET", "POST", "PUT", "PATCH", "DELETE", "OPTIONS"],
-      allowedHeaders: ["Content-Type", "Authorization", "X-Tenant-Id", "x-tenant-id"],
+      allowedHeaders: [
+        "Content-Type",
+        "Authorization",
+        "X-Tenant-Id",
+        "x-tenant-id",
+      ],
     });
 
     app.useGlobalPipes(new ValidationPipe({ whitelist: true, transform: true }));
@@ -85,7 +91,7 @@ async function bootstrap() {
     const document = SwaggerModule.createDocument(app, config);
     SwaggerModule.setup("api/docs", app, document);
 
-    const port = parseInt(process.env.PORT || "5000", 10);
+    const port = process.env.PORT || 5000;
     await app.listen(port, "0.0.0.0");
 
     logger.log(`🚀 ONLINE: Application is running on port: ${port}`);
