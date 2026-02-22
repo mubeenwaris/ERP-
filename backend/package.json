@@ -27,6 +27,7 @@
     "master:generate": "npx prisma generate --schema=prisma/master/schema.prisma",
     "master:migrate": "npx prisma migrate dev --schema=prisma/master/schema.prisma",
     "master:deploy": "npx prisma migrate deploy --schema=prisma/master/schema.prisma",
+    "master:push": "npx prisma db push --schema=prisma/master/schema.prisma --skip-generate",
     "master:seed": "ts-node prisma/master/seed.ts",
     "master:studio": "npx prisma studio --schema=prisma/master/schema.prisma",
     "master:migrate-db": "ts-node scripts/migrate-master-db.ts",

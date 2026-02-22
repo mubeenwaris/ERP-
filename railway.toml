@@ -2,7 +2,7 @@
 dockerfile = "Dockerfile"
 
 [deploy]
-preDeploy = "npx prisma db push --schema prisma/master/schema.prisma --skip-generate && npx prisma migrate deploy --schema prisma/schema.prisma"
+preDeploy = "npm run master:push && npm run prisma:deploy"
 startCommand = "npm start"
 healthcheckPath = "/api/health"
 healthcheckTimeout = 180
