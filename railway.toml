@@ -3,7 +3,7 @@ dockerfile = "Dockerfile"
 
 [deploy]
 preDeploy = "npx prisma db push --schema prisma/master/schema.prisma --skip-generate && npx prisma migrate deploy"
-startCommand = "node dist/main.js"
+startCommand = "npm start"
 healthcheckPath = "/api/health"
 healthcheckTimeout = 180
 restartPolicyType = "ON_FAILURE"
