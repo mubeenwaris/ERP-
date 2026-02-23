@@ -6,6 +6,10 @@ export class MasterPrismaService extends PrismaClient implements OnModuleInit {
   private readonly logger = new Logger(MasterPrismaService.name);
 
   constructor() {
+    // Ensure PRISMA_CLIENT_ENGINE_TYPE is set to binary before creating client
+    if (!process.env.PRISMA_CLIENT_ENGINE_TYPE) {
+      process.env.PRISMA_CLIENT_ENGINE_TYPE = 'binary';
+    }
     // Prisma v7 automatically reads from DATABASE_URL environment variable
     // For master client, we need to temporarily set DATABASE_URL to MASTER_DATABASE_URL
     const originalDatabaseUrl = process.env.DATABASE_URL;

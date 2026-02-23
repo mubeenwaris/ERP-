@@ -41,9 +41,11 @@ RUN npm install --legacy-peer-deps --omit=dev
 
 # Re-generate Prisma clients in production image (clean generation)
 # Ensure binary engine type is set during generation
+# Force regeneration by removing old clients first
 ENV PRISMA_CLIENT_ENGINE_TYPE=binary
-RUN npx prisma generate --schema=prisma/master/schema.prisma \
-    && npx prisma generate --schema=prisma/schema.prisma
+RUN rm -rf node_modules/.prisma node_modules/@prisma/client node_modules/../generated/master-client 2>/dev/null || true \
+    && PRISMA_CLIENT_ENGINE_TYPE=binary npx prisma generate --schema=prisma/master/schema.prisma \
+    && PRISMA_CLIENT_ENGINE_TYPE=binary npx prisma generate --schema=prisma/schema.prisma
 
 EXPOSE 5000
 
