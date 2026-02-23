@@ -2,7 +2,7 @@
 dockerfile = "Dockerfile"
 
 [deploy]
-preDeploy = "npm run master:push && npm run prisma:deploy"
+preDeploy = "npm run master:deploy && npm run prisma:deploy"
 startCommand = "npm start"
 healthcheckPath = "/api/health"
 healthcheckTimeout = 180
