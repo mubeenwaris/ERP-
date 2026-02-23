@@ -3,7 +3,7 @@ dockerfile = "Dockerfile"
 
 [deploy]
 preDeploy = "npm run master:deploy && npm run prisma:deploy"
-startCommand = "npm start"
+startCommand = "sh -c 'echo \"🔄 Regenerating Prisma clients with binary engine type...\" && PRISMA_CLIENT_ENGINE_TYPE=binary npx prisma generate --schema=prisma/master/schema.prisma && PRISMA_CLIENT_ENGINE_TYPE=binary npx prisma generate --schema=prisma/schema.prisma && echo \"✅ Prisma clients regenerated!\" && PRISMA_CLIENT_ENGINE_TYPE=binary node dist/main.js'"
 healthcheckPath = "/api/health"
 healthcheckTimeout = 180
 restartPolicyType = "ON_FAILURE"
