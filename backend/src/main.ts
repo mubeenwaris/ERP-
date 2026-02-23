@@ -10,6 +10,16 @@ import { loggerConfig } from "./config/logger.config";
 
 // --- EARLY ENVIRONMENT SYNC (Must be before any NestJS imports) ---
 console.log("🚀 [System] Starting backend initialization...");
+// #region agent log
+fetch('http://127.0.0.1:7242/ingest/56a9e1c9-01c1-40be-a4cd-798dd9e71b5f',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({location:'main.ts:13',message:'Main.ts startup - checking Prisma engine env vars',data:{PRISMA_CLIENT_ENGINE_TYPE:process.env.PRISMA_CLIENT_ENGINE_TYPE,NODE_ENV:process.env.NODE_ENV},timestamp:Date.now(),runId:'run1',hypothesisId:'A'})}).catch(()=>{});
+// #endregion
+// Force binary engine type for Railway compatibility
+if (!process.env.PRISMA_CLIENT_ENGINE_TYPE) {
+  process.env.PRISMA_CLIENT_ENGINE_TYPE = 'binary';
+  // #region agent log
+  fetch('http://127.0.0.1:7242/ingest/56a9e1c9-01c1-40be-a4cd-798dd9e71b5f',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({location:'main.ts:18',message:'Main.ts - setting PRISMA_CLIENT_ENGINE_TYPE=binary',data:{action:'set_env_var'},timestamp:Date.now(),runId:'run1',hypothesisId:'A'})}).catch(()=>{});
+  // #endregion
+}
 if (!process.env.DATABASE_URL && process.env.DATABASE_PUBLIC_URL) {
   process.env.DATABASE_URL = process.env.DATABASE_PUBLIC_URL;
   console.log("🔗 [System] Synced DATABASE_URL from DATABASE_PUBLIC_URL");
