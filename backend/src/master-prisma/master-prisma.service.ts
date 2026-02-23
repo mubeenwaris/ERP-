@@ -6,13 +6,19 @@ export class MasterPrismaService extends PrismaClient implements OnModuleInit {
   private readonly logger = new Logger(MasterPrismaService.name);
 
   constructor() {
-    super({
-      datasources: {
-        db: {
-          url: process.env.MASTER_DATABASE_URL,
-        },
-      },
-    } as any);
+    // Prisma v7 automatically reads from DATABASE_URL environment variable
+    // For master client, we need to temporarily set DATABASE_URL to MASTER_DATABASE_URL
+    const originalDatabaseUrl = process.env.DATABASE_URL;
+    if (process.env.MASTER_DATABASE_URL) {
+      process.env.DATABASE_URL = process.env.MASTER_DATABASE_URL;
+    }
+    super();
+    // Restore original DATABASE_URL immediately after client creation
+    if (originalDatabaseUrl !== undefined) {
+      process.env.DATABASE_URL = originalDatabaseUrl;
+    } else {
+      delete process.env.DATABASE_URL;
+    }
   }
 
   async onModuleInit() {

@@ -4,13 +4,9 @@ import { PrismaClient } from "@prisma/client";
 @Injectable()
 export class PrismaService extends PrismaClient implements OnModuleInit {
   constructor() {
-    super({
-      datasources: {
-        db: {
-          url: process.env.DATABASE_URL,
-        },
-      },
-    } as any);
+    // Prisma v7 automatically reads from DATABASE_URL environment variable
+    // No need to pass datasources in constructor
+    super();
   }
 
   async onModuleInit() {
