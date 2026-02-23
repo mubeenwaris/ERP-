@@ -10,10 +10,9 @@ import { loggerConfig } from "./config/logger.config";
 
 // --- EARLY ENVIRONMENT SYNC (Must be before any NestJS imports) ---
 console.log("🚀 [System] Starting backend initialization...");
-// Force binary engine type for Railway compatibility
-if (!process.env.PRISMA_CLIENT_ENGINE_TYPE) {
-  process.env.PRISMA_CLIENT_ENGINE_TYPE = 'binary';
-}
+// Force binary engine type for Railway compatibility - MUST be set before any Prisma imports
+process.env.PRISMA_CLIENT_ENGINE_TYPE = 'binary';
+console.log("✅ [System] PRISMA_CLIENT_ENGINE_TYPE set to: binary");
 if (!process.env.DATABASE_URL && process.env.DATABASE_PUBLIC_URL) {
   process.env.DATABASE_URL = process.env.DATABASE_PUBLIC_URL;
   console.log("🔗 [System] Synced DATABASE_URL from DATABASE_PUBLIC_URL");
