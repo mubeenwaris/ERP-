@@ -11,7 +11,7 @@ generator client {
 
 datasource db {
   provider = "postgresql"
-  // ❌ NO url here in Prisma v7
+  // ❌ NO url here in Prisma v7 - use --url flag for migrations
 }
 
 model Tenant {
