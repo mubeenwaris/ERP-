@@ -5,8 +5,8 @@ import { PrismaClient } from "@prisma/client";
 export class PrismaService extends PrismaClient implements OnModuleInit {
   constructor() {
     // Prisma v7 automatically reads from DATABASE_URL environment variable
-    // No need to pass datasources in constructor
-    super();
+    // Must pass at least an empty object to satisfy PrismaClientOptions
+    super({});
   }
 
   async onModuleInit() {

@@ -12,7 +12,8 @@ export class MasterPrismaService extends PrismaClient implements OnModuleInit {
     if (process.env.MASTER_DATABASE_URL) {
       process.env.DATABASE_URL = process.env.MASTER_DATABASE_URL;
     }
-    super();
+    // Must pass at least an empty object to satisfy PrismaClientOptions
+    super({});
     // Restore original DATABASE_URL immediately after client creation
     if (originalDatabaseUrl !== undefined) {
       process.env.DATABASE_URL = originalDatabaseUrl;
