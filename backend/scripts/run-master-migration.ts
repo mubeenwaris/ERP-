@@ -11,17 +11,20 @@ try {
   console.log('Note: For production, consider using proper migrations once Prisma v7 migration support is stable');
   
   // Use db push as workaround for Prisma v7
-  // Set DATABASE_URL from MASTER_DATABASE_URL for Prisma to use
-  const env = { ...process.env };
-  if (process.env.MASTER_DATABASE_URL && !env.DATABASE_URL) {
-    env.DATABASE_URL = process.env.MASTER_DATABASE_URL;
+  // Get the database URL from MASTER_DATABASE_URL
+  const dbUrl = process.env.MASTER_DATABASE_URL || process.env.DATABASE_URL;
+  
+  if (!dbUrl) {
+    console.error('❌ Error: MASTER_DATABASE_URL or DATABASE_URL must be set');
+    process.exit(1);
   }
   
+  // Use --url flag to pass the database URL directly
   execSync(
-    'npx prisma db push --schema=prisma/master/schema.prisma --accept-data-loss',
+    `npx prisma db push --schema=prisma/master/schema.prisma --accept-data-loss --url="${dbUrl}"`,
     {
       stdio: 'inherit',
-      env: env,
+      shell: true,
     }
   );
   console.log('✅ Master database schema pushed successfully');
