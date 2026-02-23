@@ -7,7 +7,11 @@ export class MasterPrismaService extends PrismaClient implements OnModuleInit {
 
   constructor() {
     super({
-      datasourceUrl: process.env.MASTER_DATABASE_URL,
+      datasources: {
+        db: {
+          url: process.env.MASTER_DATABASE_URL,
+        },
+      },
     } as any);
   }
 
