@@ -43,8 +43,7 @@ RUN npm install --legacy-peer-deps --omit=dev
 # Ensure binary engine type is set during generation
 # Force regeneration by removing old clients first
 ENV PRISMA_CLIENT_ENGINE_TYPE=binary
-RUN rm -rf node_modules/.prisma node_modules/@prisma/client backend/generated backend/prisma/generated 2>/dev/null || true \
-    && rm -rf node_modules/../generated 2>/dev/null || true \
+RUN rm -rf node_modules/.prisma node_modules/@prisma/client prisma/generated 2>/dev/null || true \
     && PRISMA_CLIENT_ENGINE_TYPE=binary npx prisma generate --schema=prisma/master/schema.prisma \
     && PRISMA_CLIENT_ENGINE_TYPE=binary npx prisma generate --schema=prisma/schema.prisma \
     && echo "✅ Prisma clients regenerated with binary engine type"
@@ -59,4 +58,4 @@ ENV PRISMA_CLIENT_ENGINE_TYPE=binary
 
 # Regenerate Prisma clients at startup to ensure correct engine type
 # This fixes the issue where clients were generated with wrong engine type during build
-CMD ["sh", "-c", "echo '🔄 Regenerating Prisma clients with binary engine type...' && PRISMA_CLIENT_ENGINE_TYPE=binary npx prisma generate --schema=prisma/master/schema.prisma && PRISMA_CLIENT_ENGINE_TYPE=binary npx prisma generate --schema=prisma/schema.prisma && echo '✅ Prisma clients regenerated!' && node --experimental-global-webcrypto dist/main.js"]
+CMD ["sh", "-c", "echo '🔄 Regenerating Prisma clients with binary engine type...' && rm -rf node_modules/.prisma node_modules/@prisma/client prisma/generated 2>/dev/null || true && PRISMA_CLIENT_ENGINE_TYPE=binary npx prisma generate --schema=prisma/master/schema.prisma && PRISMA_CLIENT_ENGINE_TYPE=binary npx prisma generate --schema=prisma/schema.prisma && echo '✅ Prisma clients regenerated!' && node --experimental-global-webcrypto dist/main.js"]
