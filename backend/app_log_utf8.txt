@@ -1,0 +1,83 @@
+﻿≡ƒÜÇ [System] Starting backend initialization...
+2026-02-23T05:35:02.009Z [NestFactory] [32minfo[39m: Starting Nest application...
+2026-02-23T05:35:02.044Z [ExceptionHandler] [31merror[39m: Unknown property datasources provided to PrismaClient constructor.
+Read more at https://pris.ly/d/client-constructor
+2026-02-23T05:35:02.045Z [InstanceLoader] [32minfo[39m: PassportModule dependencies initialized
+2026-02-23T05:35:02.045Z [InstanceLoader] [32minfo[39m: SuperAdminModule dependencies initialized
+node : Γ¥î FATAL STARTUP 
+ERROR:
+At line:1 char:291
++ ... 
+890123456789012345678901"; 
+node dist/main.js > 
+app_log_final.txt 2>&1
++                           
+     ~~~~~~~~~~~~~~~~~~~~~~~
+~~~~~~~~~~~~~~~~~~~
+    + CategoryInfo          
+    : NotSpecified: (Γ¥î F  
+  ATAL STARTUP ERROR::Str   
+ ing) [], RemoteExceptio    
+n
+    + FullyQualifiedErrorId 
+    : NativeCommandError
+ 
+PrismaClientConstructorValid
+ationError: Unknown 
+property datasources 
+provided to PrismaClient 
+constructor.
+Read more at https://pris.ly
+/d/client-constructor
+    at Ll (C:\Users\Mubeen\f
+actory_distribution_system\b
+ackend\node_modules\@prisma\
+client\runtime\client.js:66:
+3832)
+    at new t (C:\Users\Mubee
+n\factory_distribution_syste
+m\backend\node_modules\@pris
+ma\client\runtime\client.js:
+70:1241)
+    at new PrismaService (C:
+\Users\Mubeen\factory_distri
+bution_system\backend\dist\p
+risma\prisma.service.js:17:9
+)
+    at 
+Injector.instantiateClass (C
+:\Users\Mubeen\factory_distr
+ibution_system\backend\node_
+modules\@nestjs\core\injecto
+r\injector.js:373:19)
+    at callback (C:\Users\Mu
+been\factory_distribution_sy
+stem\backend\node_modules\@n
+estjs\core\injector\injector
+.js:65:45)
+    at process.processTicksA
+ndRejections (node:internal/
+process/task_queues:103:5)
+    at async Injector.resolv
+eConstructorParams (C:\Users
+\Mubeen\factory_distribution
+_system\backend\node_modules
+\@nestjs\core\injector\injec
+tor.js:145:24)
+    at async 
+Injector.loadInstance (C:\Us
+ers\Mubeen\factory_distribut
+ion_system\backend\node_modu
+les\@nestjs\core\injector\in
+jector.js:70:13)
+    at async 
+Injector.loadProvider (C:\Us
+ers\Mubeen\factory_distribut
+ion_system\backend\node_modu
+les\@nestjs\core\injector\in
+jector.js:98:9)
+    at async C:\Users\Mubeen
+\factory_distribution_system
+\backend\node_modules\@nestj
+s\core\injector\instance-loa
+der.js:56:13

@@ -1,6 +1,7 @@
 {
   "name": "inventory-management-system",
   "version": "1.0.0",
+  "type": "module",
   "description": "Complete Stock Management System with Next.js, NestJS, and PostgreSQL",
   "private": true,
   "scripts": {
@@ -19,9 +20,13 @@
   },
   "devDependencies": {
     "concurrently": "^8.2.2",
+    "prisma": "^7.4.1",
     "typescript": "^5.9.3"
   },
   "engines": {
     "node": ">=22.12.0"
+  },
+  "dependencies": {
+    "@prisma/client": "^7.4.1"
   }
 }

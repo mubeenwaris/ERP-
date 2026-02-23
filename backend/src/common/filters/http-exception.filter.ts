@@ -45,6 +45,13 @@ export class AllExceptionsFilter implements ExceptionFilter {
       });
     }
 
+    // Sanitize body to remove sensitive information before logging
+    const sanitizedBody = { ...request.body };
+    const sensitiveFields = ["password", "token", "secret", "access_token", "refresh_token", "encryptedPassword"];
+    sensitiveFields.forEach(field => {
+      if (field in sanitizedBody) sanitizedBody[field] = "[REDACTED]";
+    });
+
     // Log the error with full details
     const errorDetails = {
       statusCode: status,
@@ -53,7 +60,7 @@ export class AllExceptionsFilter implements ExceptionFilter {
       timestamp: new Date().toISOString(),
       path: request.url,
       user: (request as any).user?.id,
-      body: request.body,
+      body: sanitizedBody,
       validationErrors: Array.isArray(message) ? message : [message],
     };
 
