@@ -6,9 +6,6 @@ export class MasterPrismaService extends PrismaClient implements OnModuleInit {
   private readonly logger = new Logger(MasterPrismaService.name);
 
   constructor() {
-    // #region agent log
-    fetch('http://127.0.0.1:7242/ingest/56a9e1c9-01c1-40be-a4cd-798dd9e71b5f',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({location:'master-prisma.service.ts:8',message:'MasterPrismaService constructor - checking env vars',data:{PRISMA_CLIENT_ENGINE_TYPE:process.env.PRISMA_CLIENT_ENGINE_TYPE,NODE_ENV:process.env.NODE_ENV,MASTER_DATABASE_URL:process.env.MASTER_DATABASE_URL?'set':'not set',DATABASE_URL:process.env.DATABASE_URL?'set':'not set'},timestamp:Date.now(),runId:'run1',hypothesisId:'A'})}).catch(()=>{});
-    // #endregion
     // Prisma v7 automatically reads from DATABASE_URL environment variable
     // For master client, we need to temporarily set DATABASE_URL to MASTER_DATABASE_URL
     const originalDatabaseUrl = process.env.DATABASE_URL;
@@ -16,9 +13,6 @@ export class MasterPrismaService extends PrismaClient implements OnModuleInit {
       process.env.DATABASE_URL = process.env.MASTER_DATABASE_URL;
     }
     // Must pass at least an empty object to satisfy PrismaClientOptions
-    // #region agent log
-    fetch('http://127.0.0.1:7242/ingest/56a9e1c9-01c1-40be-a4cd-798dd9e71b5f',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({location:'master-prisma.service.ts:16',message:'MasterPrismaService constructor - calling super with empty object',data:{constructorOptions:{}},timestamp:Date.now(),runId:'run1',hypothesisId:'E'})}).catch(()=>{});
-    // #endregion
     super({});
     // Restore original DATABASE_URL immediately after client creation
     if (originalDatabaseUrl !== undefined) {
