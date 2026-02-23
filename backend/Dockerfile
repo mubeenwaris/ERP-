@@ -27,6 +27,7 @@ RUN apk add --no-cache openssl libc6-compat
 WORKDIR /app
 
 ENV NODE_ENV=production
+ENV PRISMA_CLIENT_ENGINE_TYPE=binary
 
 # Copy compiled output and runtime-required files
 COPY --from=builder /app/dist ./dist
