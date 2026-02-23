@@ -3,6 +3,8 @@
 ## Problem
 The `tenants` table doesn't exist in your Railway Postgres database. This needs to be created before the app can work.
 
+**Note**: Prisma v7 has changed how migrations work. We're using `db push` as a workaround until Prisma v7 migration support is fully stable.
+
 ## Solution: Run Migrations on Railway
 
 You have two options:
@@ -26,23 +28,64 @@ You have two options:
 
 4. **Run the master database migration**:
    ```bash
+   cd backend
    railway run npm run master:deploy
    ```
 
-   This will apply all pending migrations to create the `tenants` table and other master database tables.
+   This will push the schema to create the `tenants` table and other master database tables.
+   
+   **Important**: Ensure `MASTER_DATABASE_URL` is set in Railway variables (should reference your Postgres service).
 
-### Option 2: Use Railway's Deploy Logs (One-time setup)
+### Option 2: Automatic on Deployment (Easiest - Recommended)
+
+Your `railway.toml` is configured to run migrations automatically:
+
+```toml
+preDeploy = "npm run master:deploy && npm run prisma:deploy"
+```
+
+**Just push your code and Railway will run the migration automatically:**
+
+```bash
+git push origin main
+```
+
+Railway will:
+1. Build your app
+2. Run `npm run master:deploy` (creates master database tables)
+3. Run `npm run prisma:deploy` (runs tenant database migrations)
+4. Start your app
+
+Check the deployment logs to see the migration run.
+
+### Option 3: Use Railway's Web Terminal (If available)
 
 1. **Go to Railway Dashboard** → Your `factory_distribution_system` service
 2. **Click on "Deployments"** tab
 3. **Click on the latest deployment**
-4. **Click "View Logs"** or use the terminal
+4. **Click "View Logs"** or look for a terminal/console option
 5. **Run this command**:
    ```bash
+   cd backend
+   npm run master:deploy
+   ```
+
+   Or directly:
+   ```bash
+   cd backend
    npx prisma migrate deploy --schema=prisma/master/schema.prisma
    ```
 
-### Option 3: Use Prisma DB Push (Quick fix, but not recommended for production)
+### Option 3: Use Railway CLI (When network is working)
+
+Once your network connection is stable:
+
+```bash
+cd backend
+railway run npm run master:deploy
+```
+
+### Option 4: Use Prisma DB Push (Quick fix, but not recommended for production)
 
 If migrations don't work, you can use `db push` which will create the schema directly:
 
