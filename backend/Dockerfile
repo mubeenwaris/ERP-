@@ -17,6 +17,8 @@ RUN npm install --legacy-peer-deps
 COPY . .
 
 # Generate Prisma clients then compile TypeScript
+# Force binary engine type during generation
+ENV PRISMA_CLIENT_ENGINE_TYPE=binary
 RUN npm run generate:all && npx nest build -p tsconfig.build.json
 
 # ─── Stage 2: Runtime ──────────────────────────────────────────
@@ -38,6 +40,8 @@ COPY --from=builder /app/package*.json ./
 RUN npm install --legacy-peer-deps --omit=dev
 
 # Re-generate Prisma clients in production image (clean generation)
+# Ensure binary engine type is set during generation
+ENV PRISMA_CLIENT_ENGINE_TYPE=binary
 RUN npx prisma generate --schema=prisma/master/schema.prisma \
     && npx prisma generate --schema=prisma/schema.prisma
 
