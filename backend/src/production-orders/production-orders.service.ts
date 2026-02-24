@@ -88,7 +88,7 @@ export class ProductionOrdersService {
         (createDto as any).materials = activeBOM.items.map((item) => ({
           materialId: item.materialId,
           requiredQuantity: item.quantity * createDto.quantity,
-          warehouseId: (createDto as any).sourceWarehouseId || null,
+          warehouseId: createDto.warehouseId || null,
         }));
       }
     }

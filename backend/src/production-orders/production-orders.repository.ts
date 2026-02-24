@@ -49,7 +49,7 @@ export class ProductionOrdersRepository {
                 materialId: m.materialId,
                 requiredQuantity: m.requiredQuantity,
                 warehouseId:
-                  m.warehouseId || createDto.sourceWarehouseId || null,
+                  m.warehouseId || createDto.warehouseId || null,
               })),
             }
           : undefined,

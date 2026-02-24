@@ -111,7 +111,7 @@ export interface CreateProductionOrderDto {
     requiredQuantity: number
     warehouseId?: string
   }>
-  sourceWarehouseId?: string
+  warehouseId?: string
   notes?: string
   // Frontend-only fields (not sent to backend)
   workOrderId?: string
@@ -384,8 +384,8 @@ export function useCreateProductionOrder() {
       if (data.materials && data.materials.length > 0) {
         backendPayload.materials = data.materials
       }
-      if (data.sourceWarehouseId) {
-        backendPayload.sourceWarehouseId = data.sourceWarehouseId
+      if (data.warehouseId) {
+        backendPayload.warehouseId = data.warehouseId
       }
 
       // Add required fields (title and description are required by backend)

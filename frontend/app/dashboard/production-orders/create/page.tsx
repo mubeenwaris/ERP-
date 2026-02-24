@@ -28,7 +28,7 @@ interface ProductionOrderFormData {
   plannedEndDate: string
   priority: 'LOW' | 'MEDIUM' | 'HIGH' | 'URGENT'
   notes?: string
-  sourceWarehouseId?: string
+  warehouseId?: string
   materials: Array<{
     materialId: string
     requiredQuantity: number
@@ -132,7 +132,7 @@ export default function CreateProductionOrderPage() {
         plannedEndDate: new Date(data.plannedEndDate).toISOString(),
         workOrderId: data.workOrderId || undefined,
         materials: data.materials.length > 0 ? data.materials : undefined,
-        sourceWarehouseId: data.sourceWarehouseId || undefined,
+        warehouseId: data.warehouseId || undefined,
       }
 
       await createMutation.mutateAsync(orderData)
@@ -461,8 +461,8 @@ export default function CreateProductionOrderPage() {
                           Source Warehouse (Override)
                         </Label>
                         <Select
-                          value={watch('sourceWarehouseId') || 'auto'}
-                          onValueChange={(val) => setValue('sourceWarehouseId', val === 'auto' ? undefined : val)}
+                          value={watch('warehouseId') || 'auto'}
+                          onValueChange={(val) => setValue('warehouseId', val === 'auto' ? undefined : val)}
                         >
                           <SelectTrigger className="mt-1.5 h-11">
                             <SelectValue placeholder="Automatic (Plant Storage)" />
