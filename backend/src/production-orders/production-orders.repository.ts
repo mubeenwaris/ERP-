@@ -25,12 +25,18 @@ export class ProductionOrdersRepository {
       scheduledStartDate,
       scheduledEndDate,
       materials,
+      sourceWarehouseId: _sourceWarehouseId, // Explicitly exclude - Prisma doesn't accept this
       ...rest
     } = createDto as any;
 
+    // Remove sourceWarehouseId from rest if it somehow got through
+    const { sourceWarehouseId: _, ...cleanRest } = rest as any;
+    
     return client.productionOrder.create({
       data: {
-        ...rest,
+        ...cleanRest,
+        // Explicitly map warehouseId (even if DTO had sourceWarehouseId, we use warehouseId)
+        warehouseId: createDto.warehouseId || null,
         tenantId,
         createdById,
         status: ProductionOrderStatus.PENDING,
