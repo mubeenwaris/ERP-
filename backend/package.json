@@ -6,6 +6,7 @@
   "private": true,
   "license": "UNLICENSED",
   "scripts": {
+    "postinstall": "PRISMA_CLIENT_ENGINE_TYPE=binary npm run generate:all",
     "build": "npm run generate:all && npx nest build -p tsconfig.build.json",
     "format": "prettier --write \"src/**/*.ts\" \"test/**/*.ts\"",
     "start": "PRISMA_CLIENT_ENGINE_TYPE=binary node dist/main.js",
