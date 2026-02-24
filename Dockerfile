@@ -46,14 +46,10 @@ ENV PRISMA_CLIENT_ENGINE_TYPE=binary
 COPY --from=builder /app/backend/dist ./dist
 COPY --from=builder /app/backend/prisma ./prisma
 COPY --from=builder /app/backend/package*.json ./
+# Copy node_modules with generated Prisma clients (already generated with binary engine type in builder)
 COPY --from=builder /app/backend/node_modules ./node_modules
-
-# Regenerate Prisma clients with binary engine type in production
-# CRITICAL: This ensures Prisma Client uses binary engine at runtime
-RUN rm -rf node_modules/.prisma node_modules/@prisma/client prisma/generated 2>/dev/null || true && \
-    PRISMA_CLIENT_ENGINE_TYPE=binary npx prisma generate --schema=prisma/master/schema.prisma && \
-    PRISMA_CLIENT_ENGINE_TYPE=binary npx prisma generate --schema=prisma/schema.prisma && \
-    echo "✅ Prisma clients regenerated with binary engine type"
+# Copy generated Prisma clients (master client)
+COPY --from=builder /app/backend/prisma/generated ./prisma/generated
 
 # Ensure PORT is handled correctly
 ENV PORT=5000
