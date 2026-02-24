@@ -12,10 +12,10 @@ cmds = ["npm install --include=dev"]
 
 [phases.build]
 cmds = [
-  "npx prisma generate --schema=prisma/master/schema.prisma",
-  "npx prisma generate --schema=prisma/schema.prisma",
+  "PRISMA_CLIENT_ENGINE_TYPE=binary npx prisma generate --schema=prisma/master/schema.prisma",
+  "PRISMA_CLIENT_ENGINE_TYPE=binary npx prisma generate --schema=prisma/schema.prisma",
   "npx nest build -p tsconfig.build.json"
 ]
 
 [start]
-cmd = "node dist/main.js"
+cmd = "PRISMA_CLIENT_ENGINE_TYPE=binary node dist/main.js"

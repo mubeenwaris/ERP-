@@ -40,12 +40,13 @@ COPY --from=builder /app/package*.json ./
 RUN npm install --legacy-peer-deps --omit=dev
 
 # Re-generate Prisma clients in production image (clean generation)
-# Engine type is set in schema.prisma (engineType = "binary")
+# CRITICAL: PRISMA_CLIENT_ENGINE_TYPE must be set during generation in Prisma v7
 # Force regeneration by removing old clients first
+ENV PRISMA_CLIENT_ENGINE_TYPE=binary
 RUN rm -rf node_modules/.prisma node_modules/@prisma/client prisma/generated 2>/dev/null || true \
-    && npx prisma generate --schema=prisma/master/schema.prisma \
-    && npx prisma generate --schema=prisma/schema.prisma \
-    && echo "✅ Prisma clients regenerated with binary engine type from schema"
+    && PRISMA_CLIENT_ENGINE_TYPE=binary npx prisma generate --schema=prisma/master/schema.prisma \
+    && PRISMA_CLIENT_ENGINE_TYPE=binary npx prisma generate --schema=prisma/schema.prisma \
+    && echo "✅ Prisma clients regenerated with binary engine type"
 
 EXPOSE 5000
 
@@ -55,6 +56,6 @@ COPY --from=builder /app/scripts ./scripts
 # Set environment variable for runtime
 ENV PRISMA_CLIENT_ENGINE_TYPE=binary
 
-# Regenerate Prisma clients at startup to ensure correct engine type from schema
-# Engine type is configured in schema.prisma (engineType = "binary")
-CMD ["sh", "-c", "echo '🔄 Regenerating Prisma clients...' && rm -rf node_modules/.prisma node_modules/@prisma/client prisma/generated 2>/dev/null || true && npx prisma generate --schema=prisma/master/schema.prisma && npx prisma generate --schema=prisma/schema.prisma && echo '✅ Prisma clients regenerated!' && node --experimental-global-webcrypto dist/main.js"]
+# Regenerate Prisma clients at startup with binary engine type
+# CRITICAL: PRISMA_CLIENT_ENGINE_TYPE must be set during generation in Prisma v7
+CMD ["sh", "-c", "echo '🔄 Regenerating Prisma clients with binary engine type...' && rm -rf node_modules/.prisma node_modules/@prisma/client prisma/generated 2>/dev/null || true && PRISMA_CLIENT_ENGINE_TYPE=binary npx prisma generate --schema=prisma/master/schema.prisma && PRISMA_CLIENT_ENGINE_TYPE=binary npx prisma generate --schema=prisma/schema.prisma && echo '✅ Prisma clients regenerated with binary engine!' && node --experimental-global-webcrypto dist/main.js"]
