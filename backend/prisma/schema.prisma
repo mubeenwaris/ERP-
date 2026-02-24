@@ -1186,51 +1186,27 @@ model Batch {
 }
 
 model ProductionOrder {
-  id                 String                    @id @default(uuid())
-  orderNumber        String                    @unique
-  title              String
-  description        String
-  status             ProductionOrderStatus     @default(DRAFT)
-  priority           ProductionPriority        @default(MEDIUM)
-  quantity           Float
-  actualQuantity     Float                     @default(0)
-  completedQuantity  Float                     @default(0)
-  scrapQuantity      Float                     @default(0)
-  efficiency         Float                     @default(0)
-  scheduledStartDate DateTime
-  scheduledEndDate   DateTime
-  actualStartDate    DateTime?
-  actualEndDate      DateTime?
-  finished_at        DateTime?                 @map("finished_at")
-  quality_approved_at DateTime?                @map("quality_approved_at")
-  actual_cost        Decimal?                  @map("actual_cost") @db.Decimal(12, 2)
-  cost_per_unit      Decimal?                  @map("cost_per_unit") @db.Decimal(10, 2)
-  notes              String?
-  tenantId           String
-  productId          String
-  plantId            String
-  productionLineId   String?
-  warehouseId        String?                   @map("warehouse_id")
-  createdById        String
-  createdAt          DateTime                  @default(now()) @map("created_at")
-  updatedAt          DateTime                  @updatedAt @map("updated_at")
+  id               String   @id @default(uuid())
+  title            String
+  description      String?
+  productId        String   @map("product_id")
+  plantId          String   @map("plant_id")
+  productionLineId String?  @map("production_line_id")
+  warehouseId      String?  @map("warehouse_id")
+  createdById      String   @map("created_by_id")
+  createdAt        DateTime @default(now()) @map("created_at")
+  updatedAt        DateTime @updatedAt @map("updated_at")
+
+  createdBy          User                      @relation("ProductionOrderCreator", fields: [createdById], references: [id])
+  product            Product                   @relation(fields: [productId], references: [id])
+  plant              Plant                     @relation(fields: [plantId], references: [id])
+  productionLine     ProductionLine?           @relation(fields: [productionLineId], references: [id])
+  warehouse          Warehouse?                @relation(fields: [warehouseId], references: [id])
   auditLogs          AuditLog[]
   materialRequests   MaterialRequest[]
   materials          ProductionOrderMaterial[]
-  createdBy          User                      @relation("ProductionOrderCreator", fields: [createdById], references: [id])
-  plant              Plant                     @relation(fields: [plantId], references: [id])
-  product            Product                   @relation(fields: [productId], references: [id])
-  productionLine     ProductionLine?           @relation(fields: [productionLineId], references: [id])
-  warehouse          Warehouse?                @relation(fields: [warehouseId], references: [id])
   workOrders         WorkOrder[]
 
-  @@index([tenantId])
-  @@index([status])
-  @@index([plantId])
-  @@index([productId])
-  @@index([warehouseId])
-  @@index([scheduledStartDate])
-  @@index([orderNumber])
   @@map("production_orders")
 }
 
