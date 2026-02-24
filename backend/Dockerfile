@@ -17,9 +17,9 @@ RUN npm install --legacy-peer-deps
 COPY . .
 
 # Generate Prisma clients then compile TypeScript
-# Force binary engine type during generation
+# CRITICAL: PRISMA_CLIENT_ENGINE_TYPE must be set during generation in Prisma v7
 ENV PRISMA_CLIENT_ENGINE_TYPE=binary
-RUN npm run generate:all && npx nest build -p tsconfig.build.json
+RUN PRISMA_CLIENT_ENGINE_TYPE=binary npm run generate:all && npx nest build -p tsconfig.build.json
 
 # ─── Stage 2: Runtime ──────────────────────────────────────────
 FROM node:20-alpine AS runner
