@@ -1,9 +1,3 @@
-// CRITICAL: Set engine type BEFORE any Prisma imports
-// Prisma v7 determines engine type when PrismaClient module is first imported
-if (!process.env.PRISMA_CLIENT_ENGINE_TYPE) {
-  process.env.PRISMA_CLIENT_ENGINE_TYPE = 'binary';
-}
-
 import { NestFactory } from "@nestjs/core";
 import { ValidationPipe, Logger } from "@nestjs/common";
 import { SwaggerModule, DocumentBuilder } from "@nestjs/swagger";
@@ -16,7 +10,7 @@ import { loggerConfig } from "./config/logger.config";
 
 // --- EARLY ENVIRONMENT SYNC (Must be before any NestJS imports) ---
 console.log("🚀 [System] Starting backend initialization...");
-console.log(`✅ [System] PRISMA_CLIENT_ENGINE_TYPE: ${process.env.PRISMA_CLIENT_ENGINE_TYPE || 'not set'}`);
+// Engine type is configured in schema.prisma (engineType = "binary")
 if (!process.env.DATABASE_URL && process.env.DATABASE_PUBLIC_URL) {
   process.env.DATABASE_URL = process.env.DATABASE_PUBLIC_URL;
   console.log("🔗 [System] Synced DATABASE_URL from DATABASE_PUBLIC_URL");

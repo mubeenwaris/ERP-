@@ -1,11 +1,4 @@
 import { Injectable, OnModuleInit, Logger } from "@nestjs/common";
-
-// CRITICAL: Set engine type BEFORE importing PrismaClient
-// Prisma v7 determines engine type when PrismaClient module is first imported
-if (!process.env.PRISMA_CLIENT_ENGINE_TYPE) {
-  process.env.PRISMA_CLIENT_ENGINE_TYPE = 'binary';
-}
-
 import { PrismaClient } from "../../prisma/generated/master-client";
 
 @Injectable()
@@ -13,7 +6,7 @@ export class MasterPrismaService extends PrismaClient implements OnModuleInit {
   private readonly logger = new Logger(MasterPrismaService.name);
 
   constructor() {
-    // PRISMA_CLIENT_ENGINE_TYPE is set above before PrismaClient import
+    // Engine type is configured in schema.prisma (engineType = "binary")
     // Prisma v7 automatically reads from DATABASE_URL environment variable
     // For master client, we need to temporarily set DATABASE_URL to MASTER_DATABASE_URL
     const originalDatabaseUrl = process.env.DATABASE_URL;
