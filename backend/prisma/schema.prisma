@@ -1240,7 +1240,7 @@ model ProductionOrderMaterial {
   materialId        String
   requiredQuantity  Float
   actualQuantity    Float           @default(0)
-  warehouseId       String?
+  warehouseId       String?          @map("warehouse_id")
   batchId           String?
   createdAt         DateTime        @default(now()) @map("created_at")
   updatedAt         DateTime        @updatedAt @map("updated_at")
