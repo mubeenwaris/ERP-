@@ -11,11 +11,14 @@ COPY package*.json ./
 # Copy backend manifest
 COPY backend/package*.json ./backend/
 
-# Install deps
+# Copy Prisma schemas BEFORE npm install (needed for postinstall script)
+COPY backend/prisma ./backend/prisma/
+
+# Install deps (postinstall will generate Prisma clients)
 RUN npm install --legacy-peer-deps
 RUN cd backend && npm install --legacy-peer-deps
 
-# Copy backend source
+# Copy rest of backend source
 COPY backend ./backend
 
 # Build
