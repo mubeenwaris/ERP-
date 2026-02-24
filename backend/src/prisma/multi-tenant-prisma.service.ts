@@ -184,6 +184,12 @@ export class MultiTenantPrismaService implements OnModuleDestroy {
 
     this.logger.debug(`Creating PrismaClient for tenant ${cacheKey}`);
 
+    // CRITICAL: Ensure binary engine type is set before PrismaClient instantiation
+    // Prisma v7 requires this environment variable at runtime, not just during generation
+    if (!process.env.PRISMA_CLIENT_ENGINE_TYPE) {
+      process.env.PRISMA_CLIENT_ENGINE_TYPE = "binary";
+    }
+
     // Create new Prisma client for this tenant with explicit datasource URL
     const client = new PrismaClient({
       datasources: {
