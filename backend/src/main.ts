@@ -1,5 +1,8 @@
-// CRITICAL: Import engine setup FIRST - before any other imports
-import "./prisma-engine-setup";
+// CRITICAL: Set engine type BEFORE any Prisma imports
+// Prisma v7 determines engine type when PrismaClient module is first imported
+if (!process.env.PRISMA_CLIENT_ENGINE_TYPE) {
+  process.env.PRISMA_CLIENT_ENGINE_TYPE = 'binary';
+}
 
 import { NestFactory } from "@nestjs/core";
 import { ValidationPipe, Logger } from "@nestjs/common";
