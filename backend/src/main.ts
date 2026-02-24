@@ -1,8 +1,7 @@
 // --- CRITICAL: Set environment variables BEFORE any imports ---
 // Prisma v7 reads engine type at module load time, so this MUST be first
-if (!process.env.PRISMA_CLIENT_ENGINE_TYPE) {
-  process.env.PRISMA_CLIENT_ENGINE_TYPE = "binary";
-}
+// Force binary engine type - this MUST be set before PrismaClient is imported
+process.env.PRISMA_CLIENT_ENGINE_TYPE = "binary";
 
 import { NestFactory } from "@nestjs/core";
 import { ValidationPipe, Logger } from "@nestjs/common";

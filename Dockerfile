@@ -26,10 +26,14 @@ COPY backend ./backend
 
 # Build
 WORKDIR /app/backend
-# CRITICAL: Set engine type before generating Prisma clients
+# CRITICAL: Clear any old Prisma clients and regenerate with binary engine type
+# This ensures we don't use cached clients with wrong engine type
 ENV PRISMA_CLIENT_ENGINE_TYPE=binary
-RUN PRISMA_CLIENT_ENGINE_TYPE=binary npx prisma generate --schema=prisma/master/schema.prisma && \
+RUN echo "🔧 Building with PRISMA_CLIENT_ENGINE_TYPE=$PRISMA_CLIENT_ENGINE_TYPE" && \
+    rm -rf node_modules/.prisma node_modules/@prisma/client prisma/generated 2>/dev/null || true && \
+    PRISMA_CLIENT_ENGINE_TYPE=binary npx prisma generate --schema=prisma/master/schema.prisma && \
     PRISMA_CLIENT_ENGINE_TYPE=binary npx prisma generate --schema=prisma/schema.prisma && \
+    echo "✅ Prisma clients generated with binary engine type" && \
     npm run build
 
 # ─── Stage 2: Runner ───────────────────────────────────────────
