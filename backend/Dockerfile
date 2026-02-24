@@ -58,4 +58,5 @@ ENV PRISMA_CLIENT_ENGINE_TYPE=binary
 
 # Regenerate Prisma clients at startup with binary engine type
 # CRITICAL: PRISMA_CLIENT_ENGINE_TYPE must be set during generation in Prisma v7
-CMD ["sh", "-c", "echo '🔄 Regenerating Prisma clients with binary engine type...' && rm -rf node_modules/.prisma node_modules/@prisma/client prisma/generated 2>/dev/null || true && PRISMA_CLIENT_ENGINE_TYPE=binary npx prisma generate --schema=prisma/master/schema.prisma && PRISMA_CLIENT_ENGINE_TYPE=binary npx prisma generate --schema=prisma/schema.prisma && echo '✅ Prisma clients regenerated with binary engine!' && node --experimental-global-webcrypto dist/main.js"]
+# Export env var first to ensure it's available to all commands
+CMD ["sh", "-c", "export PRISMA_CLIENT_ENGINE_TYPE=binary && echo '🔄 Regenerating Prisma clients with binary engine type...' && rm -rf node_modules/.prisma node_modules/@prisma/client prisma/generated 2>/dev/null || true && npx prisma generate --schema=prisma/master/schema.prisma && npx prisma generate --schema=prisma/schema.prisma && echo '✅ Prisma clients regenerated with binary engine!' && node --experimental-global-webcrypto dist/main.js"]
