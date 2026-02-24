@@ -1,24 +1,21 @@
-import { Injectable, OnModuleInit, Logger } from "@nestjs/common";
+import { Injectable, OnModuleInit, OnModuleDestroy, Logger } from "@nestjs/common";
 import { PrismaClient } from "../../prisma/generated/master-client";
 
 @Injectable()
-export class MasterPrismaService extends PrismaClient implements OnModuleInit {
+export class MasterPrismaService extends PrismaClient
+  implements OnModuleInit, OnModuleDestroy {
   private readonly logger = new Logger(MasterPrismaService.name);
 
   constructor() {
-    // CRITICAL: Force binary engine type before PrismaClient instantiation
-    // Prisma v7 requires this environment variable at runtime
-    // We force it here to ensure it's always set, even if it was unset somehow
-    process.env.PRISMA_CLIENT_ENGINE_TYPE = "binary";
-    // Engine type is configured in schema.prisma (engineType = "binary")
-    // Prisma v7 automatically reads from DATABASE_URL environment variable
     // For master client, we need to temporarily set DATABASE_URL to MASTER_DATABASE_URL
     const originalDatabaseUrl = process.env.DATABASE_URL;
     if (process.env.MASTER_DATABASE_URL) {
       process.env.DATABASE_URL = process.env.MASTER_DATABASE_URL;
     }
-    // Must pass at least an empty object to satisfy PrismaClientOptions
-    super({});
+    // Explicitly pass engine type based on env to avoid Railway/env inconsistencies
+    super({
+      engine: process.env.PRISMA_CLIENT_ENGINE_TYPE || "binary",
+    } as any);
     // Restore original DATABASE_URL immediately after client creation
     if (originalDatabaseUrl !== undefined) {
       process.env.DATABASE_URL = originalDatabaseUrl;
@@ -60,5 +57,9 @@ export class MasterPrismaService extends PrismaClient implements OnModuleInit {
       // Re-throw to prevent app from starting with broken database connection
       throw error;
     }
+  }
+
+  async onModuleDestroy() {
+    await this.$disconnect();
   }
 }
