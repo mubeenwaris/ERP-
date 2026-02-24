@@ -18,4 +18,4 @@ cmds = [
 ]
 
 [start]
-cmd = "node dist/main.js"
+cmd = "PRISMA_CLIENT_ENGINE_TYPE=binary node dist/main.js"

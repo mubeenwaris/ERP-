@@ -1,3 +1,6 @@
+// CRITICAL: Import engine setup FIRST - before any other imports
+import "./prisma-engine-setup";
+
 import { NestFactory } from "@nestjs/core";
 import { ValidationPipe, Logger } from "@nestjs/common";
 import { SwaggerModule, DocumentBuilder } from "@nestjs/swagger";
@@ -10,9 +13,7 @@ import { loggerConfig } from "./config/logger.config";
 
 // --- EARLY ENVIRONMENT SYNC (Must be before any NestJS imports) ---
 console.log("🚀 [System] Starting backend initialization...");
-// Force binary engine type for Railway compatibility - MUST be set before any Prisma imports
-process.env.PRISMA_CLIENT_ENGINE_TYPE = 'binary';
-console.log("✅ [System] PRISMA_CLIENT_ENGINE_TYPE set to: binary");
+console.log(`✅ [System] PRISMA_CLIENT_ENGINE_TYPE: ${process.env.PRISMA_CLIENT_ENGINE_TYPE || 'not set'}`);
 if (!process.env.DATABASE_URL && process.env.DATABASE_PUBLIC_URL) {
   process.env.DATABASE_URL = process.env.DATABASE_PUBLIC_URL;
   console.log("🔗 [System] Synced DATABASE_URL from DATABASE_PUBLIC_URL");

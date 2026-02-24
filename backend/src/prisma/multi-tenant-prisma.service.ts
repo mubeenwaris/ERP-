@@ -1,3 +1,5 @@
+// CRITICAL: Import engine setup BEFORE PrismaClient
+import "../prisma-engine-setup";
 import {
   Injectable,
   Logger,
