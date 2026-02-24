@@ -5,6 +5,9 @@ RUN apk add --no-cache openssl libc6-compat python3 make g++
 
 WORKDIR /app
 
+# CRITICAL: Set Prisma engine type to binary for all operations
+ENV PRISMA_CLIENT_ENGINE_TYPE=binary
+
 # Copy root manifest
 COPY package*.json ./
 
@@ -23,8 +26,10 @@ COPY backend ./backend
 
 # Build
 WORKDIR /app/backend
-RUN npx prisma generate --schema=prisma/master/schema.prisma && \
-    npx prisma generate --schema=prisma/schema.prisma && \
+# CRITICAL: Set engine type before generating Prisma clients
+ENV PRISMA_CLIENT_ENGINE_TYPE=binary
+RUN PRISMA_CLIENT_ENGINE_TYPE=binary npx prisma generate --schema=prisma/master/schema.prisma && \
+    PRISMA_CLIENT_ENGINE_TYPE=binary npx prisma generate --schema=prisma/schema.prisma && \
     npm run build
 
 # ─── Stage 2: Runner ───────────────────────────────────────────
@@ -35,6 +40,7 @@ RUN apk add --no-cache openssl libc6-compat
 WORKDIR /app
 
 ENV NODE_ENV=production
+ENV PRISMA_CLIENT_ENGINE_TYPE=binary
 
 # Copy built assets to /app (flattens the /app/backend/dist structure)
 COPY --from=builder /app/backend/dist ./dist
@@ -42,9 +48,17 @@ COPY --from=builder /app/backend/prisma ./prisma
 COPY --from=builder /app/backend/package*.json ./
 COPY --from=builder /app/backend/node_modules ./node_modules
 
+# Regenerate Prisma clients with binary engine type in production
+# CRITICAL: This ensures Prisma Client uses binary engine at runtime
+RUN rm -rf node_modules/.prisma node_modules/@prisma/client prisma/generated 2>/dev/null || true && \
+    PRISMA_CLIENT_ENGINE_TYPE=binary npx prisma generate --schema=prisma/master/schema.prisma && \
+    PRISMA_CLIENT_ENGINE_TYPE=binary npx prisma generate --schema=prisma/schema.prisma && \
+    echo "✅ Prisma clients regenerated with binary engine type"
+
 # Ensure PORT is handled correctly
 ENV PORT=5000
 EXPOSE 5000
 
 # Start app from /app
-CMD ["node", "dist/main.js"]
+# CRITICAL: Export env var before starting to ensure it's available
+CMD ["sh", "-c", "export PRISMA_CLIENT_ENGINE_TYPE=binary && node dist/main.js"]
