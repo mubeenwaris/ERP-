@@ -8,7 +8,7 @@ export class PrismaService extends PrismaClient implements OnModuleInit, OnModul
       datasources: {
         db: { url: process.env.DATABASE_URL }, // must match Railway env
       },
-    });
+    } as any);
   }
 
   async onModuleInit() {
