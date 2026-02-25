@@ -13,14 +13,9 @@ export class PrismaService extends PrismaClient
     }
 
     // Prisma v7.4.1 requires a non-empty options object
-    // Engine type is controlled via schema.prisma (engineType = "binary") and env vars
-    super({
-      datasources: {
-        db: {
-          url: process.env.DATABASE_URL,
-        },
-      },
-    });
+    // Engine type and datasource URL are controlled via schema.prisma and env vars
+    // We rely on DATABASE_URL (already validated above) instead of passing datasources here
+    super({});
   }
 
   async onModuleInit() {
