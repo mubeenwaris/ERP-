@@ -5,10 +5,8 @@ import { PrismaClient } from "@prisma/client";
 export class PrismaService extends PrismaClient
   implements OnModuleInit, OnModuleDestroy {
   constructor() {
-    // Explicitly pass engine type based on env to avoid Railway/env inconsistencies
-    super({
-      engine: process.env.PRISMA_CLIENT_ENGINE_TYPE || "binary",
-    } as any);
+    // Use default Prisma configuration; engineType is controlled via schema/env
+    super();
   }
 
   async onModuleInit() {
