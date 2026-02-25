@@ -44,7 +44,8 @@
     "fix:cash-auto": "ts-node scripts/fix-cash-values-auto.ts",
     "migrate:enhanced-products": "ts-node scripts/migrate-enhanced-products.ts",
     "setup:logs": "ts-node scripts/setup-logs.ts",
-    "tenants:delete:hard": "ts-node scripts/delete-all-tenants.ts"
+    "tenants:delete:hard": "ts-node scripts/delete-all-tenants.ts",
+    "demo:insert-data": "ts-node scripts/insert-dummy-data.ts"
   },
   "dependencies": {
     "@nestjs/cache-manager": "^3.1.0",

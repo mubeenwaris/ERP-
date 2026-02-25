@@ -12,8 +12,9 @@ export class MasterPrismaService extends PrismaClient
     if (process.env.MASTER_DATABASE_URL) {
       process.env.DATABASE_URL = process.env.MASTER_DATABASE_URL;
     }
-    // Use default Prisma configuration; engineType is controlled via schema/env
-    super();
+    // Prisma v7.4.1 requires a non-empty options object
+    // Engine type is controlled via schema.prisma (engineType = "binary") and env vars
+    super({});
     // Restore original DATABASE_URL immediately after client creation
     if (originalDatabaseUrl !== undefined) {
       process.env.DATABASE_URL = originalDatabaseUrl;
