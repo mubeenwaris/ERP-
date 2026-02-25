@@ -4,11 +4,9 @@ import { PrismaClient } from "@prisma/client";
 @Injectable()
 export class PrismaService extends PrismaClient implements OnModuleInit, OnModuleDestroy {
   constructor() {
-    super({
-      datasources: {
-        db: { url: process.env.DATABASE_URL }, // must match Railway env
-      },
-    } as any);
+    // ✅ IMPORTANT: call super() with NO arguments (Prisma v7.4.1 requirement)
+    // Prisma will read DATABASE_URL from environment variable automatically
+    super();
   }
 
   async onModuleInit() {
