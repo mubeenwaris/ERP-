@@ -16,6 +16,7 @@ import { loggerConfig } from "./config/logger.config";
 // --- EARLY ENVIRONMENT SYNC (Must be before any NestJS imports) ---
 console.log("🚀 [System] Starting backend initialization...");
 console.log(`🔧 [System] PRISMA_CLIENT_ENGINE_TYPE=${process.env.PRISMA_CLIENT_ENGINE_TYPE}`);
+console.log(`🔗 [System] DATABASE_URL configured: ${process.env.DATABASE_URL ? '✅ Set' : '❌ Missing'}`);
 
 // Engine type is configured in schema.prisma (engineType = "binary")
 if (!process.env.DATABASE_URL && process.env.DATABASE_PUBLIC_URL) {
