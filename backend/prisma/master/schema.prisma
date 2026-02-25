@@ -3,9 +3,7 @@
 // Each tenant has their own separate database for business data
 
 generator client {
-  provider      = "prisma-client-js"
-  binaryTargets = ["native", "linux-musl", "linux-musl-openssl-3.0.x"]
-  output        = "../generated/master-client"
+  provider = "prisma-client-js"
 }
 
 datasource db {
