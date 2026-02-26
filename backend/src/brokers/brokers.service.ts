@@ -271,7 +271,7 @@ export class BrokersService {
 
     await this.findOne(tenantClient, brokerId);
 
-    // Validate products - either productId OR productName must be provided
+    // Validate products - productId must be provided
     for (const productDto of assignProductsDto.products) {
       // Check if productId is a valid non-empty string
       const hasValidProductId =
@@ -280,27 +280,21 @@ export class BrokersService {
         typeof productDto.productId === "string" &&
         productDto.productId.trim().length > 0;
 
-      if (hasValidProductId) {
-        // Validate inventory product exists
-        const product = await prisma.product.findUnique({
-          where: { id: productDto.productId },
-        });
+      if (!hasValidProductId) {
+        throw new BadRequestException(
+          "A valid productId must be provided",
+        );
+      }
 
-        if (!product) {
-          throw new NotFoundException(
-            `Product ${productDto.productId} not found`,
-          );
-        }
-      } else {
-        // For manual products, productName is required
-        if (
-          !productDto.productName ||
-          productDto.productName.trim().length === 0
-        ) {
-          throw new BadRequestException(
-            "Either a valid productId or productName must be provided",
-          );
-        }
+      // Validate inventory product exists
+      const product = await prisma.product.findUnique({
+        where: { id: productDto.productId },
+      });
+
+      if (!product) {
+        throw new NotFoundException(
+          `Product ${productDto.productId} not found`,
+        );
       }
     }
 
@@ -318,10 +312,6 @@ export class BrokersService {
         commissionRate: p.commissionRate
           ? new Prisma.Decimal(p.commissionRate)
           : null,
-        // Manual product fields
-        productName: p.productName || null,
-        price: p.price ? new Prisma.Decimal(p.price) : null,
-        quantity: p.quantity || null,
       })),
     });
 
