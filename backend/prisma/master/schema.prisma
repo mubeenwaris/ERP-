@@ -9,7 +9,7 @@ generator client {
 
 datasource db {
   provider = "postgresql"
-  // ❌ NO url here in Prisma v7 - use --url flag for migrations
+  url      = env("MASTER_DATABASE_URL")
 }
 
 model Tenant {
