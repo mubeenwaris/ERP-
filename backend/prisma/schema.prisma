@@ -1212,9 +1212,10 @@ model ProductionOrder {
   productId          String
   plantId            String
   productionLineId   String?
+  // Database uses camelCase for createdById (see PRODUCTION_ORDER_SQL.md)
+  createdById        String
   // These system columns are snake_case in the database
   warehouseId        String?                   @map("warehouse_id")
-  createdById        String                    @map("created_by_id")
   createdAt          DateTime                  @default(now()) @map("created_at")
   updatedAt          DateTime                  @updatedAt @map("updated_at")
 
