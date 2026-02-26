@@ -1172,7 +1172,6 @@ model Batch {
   stockBalances      WarehouseStockBalance[]
   qualityInspections QualityControl[]
   wasteRecords       WasteManagement[]       @relation("WasteBatch")
-  productionOrderMaterials ProductionOrderMaterial[]
 
   @@index([productId])
   @@index([warehouseId])
