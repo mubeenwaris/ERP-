@@ -5,7 +5,8 @@ import { PrismaClient } from "@prisma/client";
 export class PrismaService extends PrismaClient implements OnModuleInit, OnModuleDestroy {
   constructor() {
     // ✅ CRITICAL: Ensure PRISMA_CLIENT_ENGINE_TYPE is set before constructing PrismaClient
-    // Prisma v7 reads engine type at module load time, but we set it here as a safety measure
+    // Prisma v7 reads engine type from environment variable, not constructor options
+    // Setting it here ensures it's available even if not set in Railway env vars
     if (!process.env.PRISMA_CLIENT_ENGINE_TYPE) {
       process.env.PRISMA_CLIENT_ENGINE_TYPE = "binary";
     }
@@ -20,15 +21,14 @@ export class PrismaService extends PrismaClient implements OnModuleInit, OnModul
       );
     }
     
-    // ✅ CRITICAL: Explicitly set engineType to "binary" to prevent Prisma from using "client" engine
-    // The "client" engine requires adapter/accelerateUrl which we don't have
-    // Pass engineType and log options to make the options object valid
+    // ✅ IMPORTANT: engineType is NOT a valid PrismaClient constructor option
+    // Engine type is controlled by PRISMA_CLIENT_ENGINE_TYPE environment variable
+    // Just pass log options to satisfy the non-empty options requirement
     super({
-      engineType: "binary",
       log: process.env.NODE_ENV === "development" 
         ? ["query", "error", "warn"] 
         : ["error"],
-    } as any);
+    });
   }
 
   async onModuleInit() {
