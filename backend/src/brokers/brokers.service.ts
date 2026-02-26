@@ -578,8 +578,8 @@ export class BrokersService {
     tenantClient: PrismaClient,
     commissionId: string,
     paidAmount: number,
-    paymentReference?: string,
     userId: string,
+    paymentReference: string | null,
   ) {
     const prisma = this.getPrisma(tenantClient);
 
