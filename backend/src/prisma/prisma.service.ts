@@ -4,22 +4,19 @@ import { PrismaClient } from "@prisma/client";
 @Injectable()
 export class PrismaService extends PrismaClient implements OnModuleInit, OnModuleDestroy {
   constructor() {
-    // ✅ CRITICAL: Prisma 7+ changed default engine to "client" which requires adapter/accelerateUrl
-    // We must explicitly force "binary" engine to avoid this requirement
+    // ✅ Prisma 6.4.0 uses binary engine by default - no engine option needed
+    // Validate DATABASE_URL is set
     if (!process.env.DATABASE_URL) {
       throw new Error(
         "DATABASE_URL is not defined! Set it in Railway environment variables."
       );
     }
 
-    // ✅ PERMANENT FIX: Force binary engine for Prisma 7+
-    // This prevents Prisma from using the new "client" engine that requires adapter/accelerateUrl
-    // Binary engine works exactly like Prisma 3-6 style deployments
+    // ✅ Prisma 6.x works with classic binary engine - simple configuration
     super({
       datasources: {
         db: { url: process.env.DATABASE_URL },
       },
-      engine: "binary", // ✅ Forces Prisma to use the classic binary engine
     } as any);
   }
 
