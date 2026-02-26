@@ -238,12 +238,18 @@ export class BrokersController {
     @Body() body: { amount: number; paymentReference?: string },
     @Request() req,
   ) {
+    const normalizedReference =
+      body.paymentReference &&
+      body.paymentReference.toString().trim().length > 0
+        ? body.paymentReference
+        : null;
+
     return this.brokersService.payCommission(
       tenantClient,
       id,
       body.amount,
-      body.paymentReference,
       req.user.id,
+      normalizedReference,
     );
   }
 }
