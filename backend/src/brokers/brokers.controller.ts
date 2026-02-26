@@ -235,13 +235,13 @@ export class BrokersController {
   payCommission(
     @TenantClient() tenantClient: PrismaClient,
     @Param("id") id: string,
-    @Body() body: { paidAmount: number; paymentReference: string },
+    @Body() body: { amount: number; paymentReference?: string },
     @Request() req,
   ) {
     return this.brokersService.payCommission(
       tenantClient,
       id,
-      body.paidAmount,
+      body.amount,
       body.paymentReference,
       req.user.id,
     );

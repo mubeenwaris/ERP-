@@ -578,10 +578,19 @@ export class BrokersService {
     tenantClient: PrismaClient,
     commissionId: string,
     paidAmount: number,
-    paymentReference: string,
+    paymentReference?: string,
     userId: string,
   ) {
     const prisma = this.getPrisma(tenantClient);
+
+    if (paidAmount === undefined || paidAmount === null) {
+      throw new BadRequestException("Paid amount is required");
+    }
+
+    const normalizedReference =
+      paymentReference && paymentReference.toString().trim().length > 0
+        ? paymentReference
+        : null;
 
     const commission = await prisma.brokerCommission.update({
       where: { id: commissionId },
@@ -589,7 +598,7 @@ export class BrokersService {
         status: "PAID",
         paidDate: new Date(),
         paidAmount: new Prisma.Decimal(paidAmount),
-        paymentReference,
+        paymentReference: normalizedReference,
       },
     });
 
