@@ -1207,9 +1207,12 @@ model ProductionOrder {
   cost_per_unit      Decimal?                  @map("cost_per_unit") @db.Decimal(10, 2)
   notes              String?
   tenantId           String
-  productId          String                    @map("product_id")
-  plantId            String                    @map("plant_id")
-  productionLineId   String?                   @map("production_line_id")
+  // Database uses camelCase columns for these foreign keys (see PRODUCTION_ORDER_SQL.md)
+  // So we do NOT map them to snake_case column names
+  productId          String
+  plantId            String
+  productionLineId   String?
+  // These system columns are snake_case in the database
   warehouseId        String?                   @map("warehouse_id")
   createdById        String                    @map("created_by_id")
   createdAt          DateTime                  @default(now()) @map("created_at")
