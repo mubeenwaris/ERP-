@@ -1,6 +1,6 @@
 'use client'
 
-import { useState, use } from 'react'
+import { useState } from 'react'
 import { useRouter } from 'next/navigation'
 import {
     ArrowLeft, Edit, MapPin, Phone, Mail, FileText,
@@ -17,8 +17,8 @@ import { format } from 'date-fns'
 import { AssignProductsModal } from '@/components/brokers/AssignProductsModal'
 import { AssignTerritoriesModal } from '@/components/brokers/AssignTerritoriesModal'
 
-export default function BrokerDetailsPage({ params }: { params: Promise<{ id: string }> }) {
-    const { id } = use(params)
+export default function BrokerDetailsPage({ params }: { params: { id: string } }) {
+    const { id } = params
     const router = useRouter()
     const { data: broker, isLoading } = useBroker(id)
     const { data: performance } = useBrokerPerformance(id)
