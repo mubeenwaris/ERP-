@@ -334,15 +334,22 @@ export class PosService {
             let totalPaid = 0;
             if (payments && payments.length > 0) {
               const paymentRecords = await Promise.all(
-                payments.map((payment) =>
-                  tx.payment.create({
+                payments.map((payment) => {
+                  const normalizedReference =
+                    payment.referenceNumber &&
+                    payment.referenceNumber.toString().trim().length > 0
+                      ? payment.referenceNumber
+                      : null;
+
+                  return tx.payment.create({
                     data: {
                       ...payment,
+                      referenceNumber: normalizedReference,
                       saleId: sale.id,
                       processedBy: userId,
                     },
-                  }),
-                ),
+                  });
+                }),
               );
               totalPaid = paymentRecords.reduce(
                 (sum, payment) => sum + Number(payment.amount),
@@ -1735,15 +1742,22 @@ export class PosService {
           let totalPaid = 0;
           if (newPayments.length > 0) {
             const paymentRecords = await Promise.all(
-              newPayments.map((payment) =>
-                tx.payment.create({
+              newPayments.map((payment) => {
+                const normalizedReference =
+                  payment.referenceNumber &&
+                  payment.referenceNumber.toString().trim().length > 0
+                    ? payment.referenceNumber
+                    : null;
+
+                return tx.payment.create({
                   data: {
                     ...payment,
+                    referenceNumber: normalizedReference,
                     saleId: existingSale.id,
                     processedBy: userId,
                   },
-                }),
-              ),
+                });
+              }),
             );
             // Sum all payments (positive payments + negative refunds)
             totalPaid = paymentRecords.reduce(
@@ -2380,10 +2394,18 @@ export class PosService {
 
     return tenantClient
       .$transaction(async (tx) => {
+        // Normalize reference number - store NULL instead of empty string to avoid unique constraint issues
+        const normalizedReference =
+          addPaymentDto.referenceNumber &&
+          addPaymentDto.referenceNumber.toString().trim().length > 0
+            ? addPaymentDto.referenceNumber
+            : null;
+
         // Create payment (can be negative for discount adjustments)
         const payment = await tx.payment.create({
           data: {
             ...addPaymentDto,
+            referenceNumber: normalizedReference,
             saleId,
             processedBy: userId,
           },
@@ -2396,7 +2418,7 @@ export class PosService {
               saleId,
               amount: addPaymentDto.amount,
               paymentMethod: addPaymentDto.paymentMethod,
-              referenceNumber: addPaymentDto.referenceNumber,
+              referenceNumber: normalizedReference,
               notes: addPaymentDto.notes,
               processedBy: userId,
             },
