@@ -68,7 +68,6 @@ export class ProductionOrdersRepository {
           include: {
             material: true,
             warehouse: true,
-            batch: true,
           },
         },
       },
@@ -104,7 +103,6 @@ export class ProductionOrdersRepository {
             include: {
               material: true,
               warehouse: true,
-              batch: true,
             },
           },
         },
@@ -134,7 +132,6 @@ export class ProductionOrdersRepository {
           include: {
             material: true,
             warehouse: true,
-            batch: true,
           },
         },
         auditLogs: {
