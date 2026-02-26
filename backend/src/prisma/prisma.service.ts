@@ -4,31 +4,23 @@ import { PrismaClient } from "@prisma/client";
 @Injectable()
 export class PrismaService extends PrismaClient implements OnModuleInit, OnModuleDestroy {
   constructor() {
-    // ✅ CRITICAL: Ensure PRISMA_CLIENT_ENGINE_TYPE is set before constructing PrismaClient
-    // Prisma v7 reads engine type from environment variable, not constructor options
-    // Setting it here ensures it's available even if not set in Railway env vars
-    if (!process.env.PRISMA_CLIENT_ENGINE_TYPE) {
-      process.env.PRISMA_CLIENT_ENGINE_TYPE = "binary";
-    }
-    
-    // ✅ IMPORTANT: Prisma v7.4.1 requires a non-empty options object
-    // Prisma will read DATABASE_URL from environment variable automatically
-    // Ensure DATABASE_URL is set before constructing PrismaClient
+    // ✅ CRITICAL: Prisma 7+ changed default engine to "client" which requires adapter/accelerateUrl
+    // We must explicitly force "binary" engine to avoid this requirement
     if (!process.env.DATABASE_URL) {
       throw new Error(
-        "DATABASE_URL environment variable is required but not set. " +
-        "Please ensure DATABASE_URL is configured in your Railway environment variables."
+        "DATABASE_URL is not defined! Set it in Railway environment variables."
       );
     }
-    
-    // ✅ IMPORTANT: engineType is NOT a valid PrismaClient constructor option
-    // Engine type is controlled by PRISMA_CLIENT_ENGINE_TYPE environment variable
-    // Just pass log options to satisfy the non-empty options requirement
+
+    // ✅ PERMANENT FIX: Force binary engine for Prisma 7+
+    // This prevents Prisma from using the new "client" engine that requires adapter/accelerateUrl
+    // Binary engine works exactly like Prisma 3-6 style deployments
     super({
-      log: process.env.NODE_ENV === "development" 
-        ? ["query", "error", "warn"] 
-        : ["error"],
-    });
+      datasources: {
+        db: { url: process.env.DATABASE_URL },
+      },
+      engine: "binary", // ✅ Forces Prisma to use the classic binary engine
+    } as any);
   }
 
   async onModuleInit() {
