@@ -12,7 +12,7 @@ import { Card, CardContent, CardHeader, CardTitle, CardDescription } from '@/com
 import { Badge } from '@/components/ui/badge'
 import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs'
 import { ProtectedRoute } from '@/components/auth/ProtectedRoute'
-import { useBroker, useBrokerPerformance } from '@/hooks/useBrokers'
+import { useBroker } from '@/hooks/useBrokers'
 import { format } from 'date-fns'
 import { AssignProductsModal } from '@/components/brokers/AssignProductsModal'
 import { AssignTerritoriesModal } from '@/components/brokers/AssignTerritoriesModal'
@@ -21,7 +21,6 @@ export default function BrokerDetailsPage({ params }: { params: { id: string } }
     const { id } = params
     const router = useRouter()
     const { data: broker, isLoading } = useBroker(id)
-    const { data: performance } = useBrokerPerformance(id)
     const [activeTab, setActiveTab] = useState('overview')
     const [isProductsModalOpen, setIsProductsModalOpen] = useState(false)
     const [isTerritoriesModalOpen, setIsTerritoriesModalOpen] = useState(false)
@@ -84,31 +83,7 @@ export default function BrokerDetailsPage({ params }: { params: { id: string } }
 
                 <div className="grid grid-cols-1 md:grid-cols-3 gap-6">
                     <div className="md:col-span-2 space-y-6">
-                        {/* Performance Matrix Card */}
-                        <Card>
-                            <CardHeader className="pb-2">
-                                <CardTitle className="text-lg">Performance Matrix</CardTitle>
-                                <CardDescription>Sales vs Targets for the current period</CardDescription>
-                            </CardHeader>
-                            <CardContent>
-                                <div className="space-y-4">
-                                    <div className="flex items-center justify-between text-sm">
-                                        <div className="font-medium">Monthly Target Achievement</div>
-                                        <div className="font-bold text-green-600">{performance?.achievement.toFixed(1) || 0}%</div>
-                                    </div>
-                                    <div className="w-full bg-gray-100 rounded-full h-4 overflow-hidden">
-                                        <div
-                                            className="bg-green-600 h-full transition-all duration-500"
-                                            style={{ width: `${Math.min(performance?.achievement || 0, 100)}%` }}
-                                        ></div>
-                                    </div>
-                                    <div className="flex justify-between text-xs text-gray-500">
-                                        <span>Earned: ${performance?.totalSales.toLocaleString() || 0}</span>
-                                        <span>Goal: ${Number(broker.salesTarget || 0).toLocaleString()}</span>
-                                    </div>
-                                </div>
-                            </CardContent>
-                        </Card>
+                        {/* Performance Matrix Card temporarily disabled for isolation testing */}
 
                         {/* Main Content Tabs */}
                         <Card>
@@ -149,23 +124,7 @@ export default function BrokerDetailsPage({ params }: { params: { id: string } }
                                             <p className="text-sm">{broker.address || '-'}</p>
                                         </div>
 
-                                        <div className="grid grid-cols-3 gap-4 border-t pt-4">
-                                            <div className="text-center p-4 bg-gray-50 rounded-lg">
-                                                <DollarSign className="h-5 w-5 mx-auto text-green-600 mb-2" />
-                                                <div className="text-lg font-bold">${performance?.totalSales.toLocaleString() || 0}</div>
-                                                <div className="text-xs text-gray-500">Sales Revenue</div>
-                                            </div>
-                                            <div className="text-center p-4 bg-gray-50 rounded-lg">
-                                                <TrendingUp className="h-5 w-5 mx-auto text-blue-600 mb-2" />
-                                                <div className="text-lg font-bold">${performance?.totalCommission.toLocaleString() || 0}</div>
-                                                <div className="text-xs text-gray-500">Commissions</div>
-                                            </div>
-                                            <div className="text-center p-4 bg-gray-50 rounded-lg">
-                                                <Percent className="h-5 w-5 mx-auto text-purple-600 mb-2" />
-                                                <div className="text-lg font-bold">{performance?.achievement.toFixed(1) || 0}%</div>
-                                                <div className="text-xs text-gray-500">Achievement</div>
-                                            </div>
-                                        </div>
+                                        {/* Summary stats based on performance temporarily disabled for isolation testing */}
                                     </div>
                                 )}
 
