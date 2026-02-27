@@ -14,16 +14,13 @@ import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs'
 import { ProtectedRoute } from '@/components/auth/ProtectedRoute'
 import { useBroker } from '@/hooks/useBrokers'
 import { format } from 'date-fns'
-import { AssignProductsModal } from '@/components/brokers/AssignProductsModal'
-import { AssignTerritoriesModal } from '@/components/brokers/AssignTerritoriesModal'
 
 export default function BrokerDetailsPage({ params }: { params: { id: string } }) {
     const { id } = params
     const router = useRouter()
     const { data: broker, isLoading } = useBroker(id)
     const [activeTab, setActiveTab] = useState('overview')
-    const [isProductsModalOpen, setIsProductsModalOpen] = useState(false)
-    const [isTerritoriesModalOpen, setIsTerritoriesModalOpen] = useState(false)
+    // Modals temporarily disabled while debugging Vercel runtime error
 
     if (isLoading) {
         return (
@@ -132,7 +129,8 @@ export default function BrokerDetailsPage({ params }: { params: { id: string } }
                                     <div>
                                         <div className="flex justify-between items-center mb-4">
                                             <h3 className="text-lg font-medium">Assigned Products</h3>
-                                            <Button variant="outline" size="sm" onClick={() => setIsProductsModalOpen(true)}>Manage Products</Button>
+                                            {/* Modal actions temporarily disabled while debugging Vercel runtime error */}
+                                            <Button variant="outline" size="sm" onClick={() => { }}>Manage Products</Button>
                                         </div>
                                         {broker.brokerProducts?.length > 0 ? (
                                             <div className="space-y-2">
@@ -187,7 +185,8 @@ export default function BrokerDetailsPage({ params }: { params: { id: string } }
                                     <div>
                                         <div className="flex justify-between items-center mb-4">
                                             <h3 className="text-lg font-medium">Assigned Territories</h3>
-                                            <Button variant="outline" size="sm" onClick={() => setIsTerritoriesModalOpen(true)}>Manage Territories</Button>
+                                            {/* Modal actions temporarily disabled while debugging Vercel runtime error */}
+                                            <Button variant="outline" size="sm" onClick={() => { }}>Manage Territories</Button>
                                         </div>
                                         {broker.brokerTerritories?.length > 0 ? (
                                             <div className="space-y-2">
@@ -293,18 +292,6 @@ export default function BrokerDetailsPage({ params }: { params: { id: string } }
                     </div>
                 </div>
 
-                {/* Modals */}
-                <AssignProductsModal
-                    isOpen={isProductsModalOpen}
-                    onClose={() => setIsProductsModalOpen(false)}
-                    broker={broker}
-                />
-
-                <AssignTerritoriesModal
-                    isOpen={isTerritoriesModalOpen}
-                    onClose={() => setIsTerritoriesModalOpen(false)}
-                    broker={broker}
-                />
             </div>
         </ProtectedRoute>
     )
