@@ -31,14 +31,26 @@ import {
 } from '@/components/ui/dropdown-menu'
 import { Badge } from '@/components/ui/badge'
 import { Card, CardContent, CardHeader } from '@/components/ui/card'
-import { useUsers } from '@/hooks/useUsers'
+import {
+  Dialog,
+  DialogContent,
+  DialogDescription,
+  DialogFooter,
+  DialogHeader,
+  DialogTitle,
+} from '@/components/ui/dialog'
+import { useUsers, useDeleteUser } from '@/hooks/useUsers'
 import { format } from 'date-fns'
 import { useMemo } from 'react'
+import toast from 'react-hot-toast'
 
 export default function UsersPage() {
   const router = useRouter()
   const [search, setSearch] = useState('')
+  const [deactivateDialogOpen, setDeactivateDialogOpen] = useState(false)
+  const [selectedUser, setSelectedUser] = useState<any>(null)
   const { data: usersResponse, isLoading } = useUsers()
+  const deleteUserMutation = useDeleteUser()
 
   // Extract users from response (handle wrapped response structure)
   const users = useMemo(() => {
@@ -67,6 +79,29 @@ export default function UsersPage() {
       (user.email || '').toLowerCase().includes(searchLower)
     )
   }, [users, search])
+
+  const handleEdit = (user: any) => {
+    router.push(`/dashboard/users/${user.id}`)
+  }
+
+  const handleDeactivateClick = (user: any) => {
+    setSelectedUser(user)
+    setDeactivateDialogOpen(true)
+  }
+
+  const handleConfirmDeactivate = async () => {
+    if (!selectedUser) return
+
+    try {
+      await deleteUserMutation.mutateAsync(selectedUser.id)
+      toast.success(`User ${selectedUser.name || selectedUser.email} has been deactivated`)
+      setDeactivateDialogOpen(false)
+      setSelectedUser(null)
+    } catch (error: any) {
+      const errorMessage = error?.response?.data?.message || error?.message || 'Failed to deactivate user'
+      toast.error(errorMessage)
+    }
+  }
 
   return (
     <div className="flex-1 space-y-4 p-4 md:p-8 pt-6">
@@ -171,12 +206,20 @@ export default function UsersPage() {
                             </Button>
                           </DropdownMenuTrigger>
                           <DropdownMenuContent align="end" className="bg-white border-gray-200">
-                            <DropdownMenuItem className="cursor-pointer">
+                            <DropdownMenuItem 
+                              className="cursor-pointer"
+                              onClick={() => handleEdit(user)}
+                            >
                               <Edit className="mr-2 h-4 w-4" /> Edit
                             </DropdownMenuItem>
-                            <DropdownMenuItem className="cursor-pointer text-red-600 focus:text-red-700 focus:bg-red-50">
-                              <Trash2 className="mr-2 h-4 w-4" /> Deactivate
-                            </DropdownMenuItem>
+                            {user.status === 'ACTIVE' && (
+                              <DropdownMenuItem 
+                                className="cursor-pointer text-red-600 focus:text-red-700 focus:bg-red-50"
+                                onClick={() => handleDeactivateClick(user)}
+                              >
+                                <Trash2 className="mr-2 h-4 w-4" /> Deactivate
+                              </DropdownMenuItem>
+                            )}
                           </DropdownMenuContent>
                         </DropdownMenu>
                       </TableCell>
@@ -188,6 +231,49 @@ export default function UsersPage() {
           </div>
         </CardContent>
       </Card>
+
+      {/* Deactivate Confirmation Dialog */}
+      <Dialog open={deactivateDialogOpen} onOpenChange={setDeactivateDialogOpen}>
+        <DialogContent className="bg-white border-gray-200">
+          <DialogHeader>
+            <DialogTitle className="text-gray-900">Deactivate User</DialogTitle>
+            <DialogDescription className="text-gray-600">
+              Are you sure you want to deactivate{' '}
+              <span className="font-semibold text-gray-900">
+                {selectedUser?.name || selectedUser?.email || 'this user'}
+              </span>
+              ? This will prevent them from accessing the system.
+            </DialogDescription>
+          </DialogHeader>
+          <DialogFooter className="gap-2">
+            <Button
+              variant="outline"
+              onClick={() => {
+                setDeactivateDialogOpen(false)
+                setSelectedUser(null)
+              }}
+              disabled={deleteUserMutation.isPending}
+            >
+              Cancel
+            </Button>
+            <Button
+              variant="destructive"
+              onClick={handleConfirmDeactivate}
+              disabled={deleteUserMutation.isPending}
+              className="bg-red-600 hover:bg-red-700"
+            >
+              {deleteUserMutation.isPending ? (
+                <>
+                  <div className="h-4 w-4 animate-spin rounded-full border-2 border-white border-t-transparent mr-2"></div>
+                  Deactivating...
+                </>
+              ) : (
+                'Deactivate'
+              )}
+            </Button>
+          </DialogFooter>
+        </DialogContent>
+      </Dialog>
     </div>
   )
 }
