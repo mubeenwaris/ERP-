@@ -208,14 +208,22 @@ export default function UsersPage() {
                           <DropdownMenuContent align="end" className="bg-white border-gray-200">
                             <DropdownMenuItem 
                               className="cursor-pointer"
-                              onClick={() => handleEdit(user)}
+                              onSelect={() => handleEdit(user)}
+                              onClick={(e) => {
+                                e.stopPropagation()
+                                handleEdit(user)
+                              }}
                             >
                               <Edit className="mr-2 h-4 w-4" /> Edit
                             </DropdownMenuItem>
                             {user.status === 'ACTIVE' && (
                               <DropdownMenuItem 
                                 className="cursor-pointer text-red-600 focus:text-red-700 focus:bg-red-50"
-                                onClick={() => handleDeactivateClick(user)}
+                                onSelect={() => handleDeactivateClick(user)}
+                                onClick={(e) => {
+                                  e.stopPropagation()
+                                  handleDeactivateClick(user)
+                                }}
                               >
                                 <Trash2 className="mr-2 h-4 w-4" /> Deactivate
                               </DropdownMenuItem>
