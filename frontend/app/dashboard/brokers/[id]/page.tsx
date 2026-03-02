@@ -1,13 +1,14 @@
 'use client'
 
-import { useRouter } from 'next/navigation'
+import { useRouter, useParams } from 'next/navigation'
 import { ArrowLeft, Edit } from 'lucide-react'
 import { Button } from '@/components/ui/button'
 import { ProtectedRoute } from '@/components/auth/ProtectedRoute'
 import { useBroker } from '@/hooks/useBrokers'
 
-export default function BrokerDetailsPage({ params }: { params: { id: string } }) {
-    const { id } = params
+export default function BrokerDetailsPage() {
+    const params = useParams()
+    const id = params?.id as string
     const router = useRouter()
     const { data: broker, isLoading } = useBroker(id)
 

@@ -1,7 +1,7 @@
 'use client'
 
 import { useEffect } from 'react'
-import { useRouter } from 'next/navigation'
+import { useRouter, useParams } from 'next/navigation'
 import { useForm } from 'react-hook-form'
 import { zodResolver } from '@hookform/resolvers/zod'
 import * as z from 'zod'
@@ -43,8 +43,9 @@ const brokerSchema = z.object({
     status: z.enum(['ACTIVE', 'INACTIVE', 'SUSPENDED']),
 })
 
-export default function EditBrokerPage({ params }: { params: { id: string } }) {
-    const { id } = params
+export default function EditBrokerPage() {
+    const params = useParams()
+    const id = params?.id as string
     const router = useRouter()
     const { data: broker, isLoading } = useBroker(id)
     const updateBrokerMutation = useUpdateBroker()
