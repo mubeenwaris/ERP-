@@ -81,10 +81,12 @@ export default function UsersPage() {
   }, [users, search])
 
   const handleEdit = (user: any) => {
+    console.log('Edit clicked for user:', user.id, user.name)
     router.push(`/dashboard/users/${user.id}`)
   }
 
   const handleDeactivateClick = (user: any) => {
+    console.log('Deactivate clicked for user:', user.id, user.name)
     setSelectedUser(user)
     setDeactivateDialogOpen(true)
   }
@@ -206,24 +208,22 @@ export default function UsersPage() {
                             </Button>
                           </DropdownMenuTrigger>
                           <DropdownMenuContent align="end" className="bg-white border-gray-200">
-                            <DropdownMenuItem 
-                              className="cursor-pointer"
-                              onSelect={() => handleEdit(user)}
-                              onClick={(e) => {
-                                e.stopPropagation()
+                            <DropdownMenuItem
+                              onClick={() => {
+                                console.log('Edit clicked - user:', user?.id)
                                 handleEdit(user)
                               }}
+                              className="cursor-pointer"
                             >
                               <Edit className="mr-2 h-4 w-4" /> Edit
                             </DropdownMenuItem>
                             {user.status === 'ACTIVE' && (
-                              <DropdownMenuItem 
-                                className="cursor-pointer text-red-600 focus:text-red-700 focus:bg-red-50"
-                                onSelect={() => handleDeactivateClick(user)}
-                                onClick={(e) => {
-                                  e.stopPropagation()
+                              <DropdownMenuItem
+                                onClick={() => {
+                                  console.log('Deactivate clicked - user:', user?.id)
                                   handleDeactivateClick(user)
                                 }}
+                                className="cursor-pointer text-red-600 focus:text-red-700 focus:bg-red-50"
                               >
                                 <Trash2 className="mr-2 h-4 w-4" /> Deactivate
                               </DropdownMenuItem>
