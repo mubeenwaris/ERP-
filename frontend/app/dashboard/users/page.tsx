@@ -28,6 +28,7 @@ import {
   DropdownMenuContent,
   DropdownMenuItem,
   DropdownMenuTrigger,
+  DropdownMenuLabel,
 } from '@/components/ui/dropdown-menu'
 import { Badge } from '@/components/ui/badge'
 import { Card, CardContent, CardHeader } from '@/components/ui/card'
@@ -208,9 +209,14 @@ export default function UsersPage() {
                             </Button>
                           </DropdownMenuTrigger>
                           <DropdownMenuContent align="end" className="bg-white border-gray-200">
+                            <DropdownMenuLabel>Actions</DropdownMenuLabel>
                             <DropdownMenuItem
-                              onClick={() => {
-                                console.log('Edit clicked - user:', user?.id)
+                              onSelect={() => {
+                                console.log('Edit onSelect - user:', user?.id)
+                                handleEdit(user)
+                              }}
+                              onClick={(e) => {
+                                console.log('Edit onClick - user:', user?.id)
                                 handleEdit(user)
                               }}
                               className="cursor-pointer"
@@ -219,8 +225,12 @@ export default function UsersPage() {
                             </DropdownMenuItem>
                             {user.status === 'ACTIVE' && (
                               <DropdownMenuItem
-                                onClick={() => {
-                                  console.log('Deactivate clicked - user:', user?.id)
+                                onSelect={() => {
+                                  console.log('Deactivate onSelect - user:', user?.id)
+                                  handleDeactivateClick(user)
+                                }}
+                                onClick={(e) => {
+                                  console.log('Deactivate onClick - user:', user?.id)
                                   handleDeactivateClick(user)
                                 }}
                                 className="cursor-pointer text-red-600 focus:text-red-700 focus:bg-red-50"
