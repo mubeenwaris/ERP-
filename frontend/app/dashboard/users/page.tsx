@@ -81,13 +81,13 @@ export default function UsersPage() {
     )
   }, [users, search])
 
-  const handleEdit = (user: any) => {
-    console.log('Edit clicked for user:', user.id, user.name)
-    router.push(`/dashboard/users/${user.id}`)
+  const handleEdit = (userId: string) => {
+    console.log('Edit clicked for user:', userId)
+    router.push(`/dashboard/users/${userId}`)
   }
 
   const handleDeactivateClick = (user: any) => {
-    console.log('Deactivate clicked for user:', user.id, user.name)
+    console.log('Deactivate clicked for user:', user?.id, user?.name)
     setSelectedUser(user)
     setDeactivateDialogOpen(true)
   }
@@ -211,27 +211,16 @@ export default function UsersPage() {
                           <DropdownMenuContent align="end" className="bg-white border-gray-200">
                             <DropdownMenuLabel>Actions</DropdownMenuLabel>
                             <DropdownMenuItem
-                              onSelect={() => {
-                                console.log('Edit onSelect - user:', user?.id)
-                                handleEdit(user)
-                              }}
-                              onClick={(e) => {
-                                console.log('Edit onClick - user:', user?.id)
-                                handleEdit(user)
-                              }}
+                              onClick={() => router.push(`/dashboard/users/${user.id}`)}
                               className="cursor-pointer"
                             >
                               <Edit className="mr-2 h-4 w-4" /> Edit
                             </DropdownMenuItem>
                             {user.status === 'ACTIVE' && (
                               <DropdownMenuItem
-                                onSelect={() => {
-                                  console.log('Deactivate onSelect - user:', user?.id)
-                                  handleDeactivateClick(user)
-                                }}
-                                onClick={(e) => {
-                                  console.log('Deactivate onClick - user:', user?.id)
-                                  handleDeactivateClick(user)
+                                onClick={() => {
+                                  setSelectedUser(user)
+                                  setDeactivateDialogOpen(true)
                                 }}
                                 className="cursor-pointer text-red-600 focus:text-red-700 focus:bg-red-50"
                               >
