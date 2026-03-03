@@ -1,6 +1,6 @@
 'use client';
 
-import { useState, useEffect } from 'react';
+import { useState, useEffect, useCallback } from 'react';
 import { DateRange } from 'react-day-picker';
 import { toast } from 'react-hot-toast';
 import { Calendar, Download, RefreshCw, TrendingUp, Users, ShoppingCart, DollarSign, CreditCard, BarChart3, PieChart, Clock, RotateCcw } from 'lucide-react';
@@ -121,41 +121,7 @@ export default function POSReportsPage() {
   const [hourlySales, setHourlySales] = useState<HourlySalesReport[]>([]);
   const [paymentMethods, setPaymentMethods] = useState<PaymentMethodReport[]>([]);
 
-  // Load locations on mount
-  useEffect(() => {
-    loadLocations();
-  }, []);
-
-  // Load daily summary when date or location changes
-  useEffect(() => {
-    loadDailySummary();
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [selectedDate, selectedLocation]);
-
-  // Load reports when date range or location changes
-  useEffect(() => {
-    if (dateRange) {
-      loadAllReports();
-    } else {
-      // If no date range, load hourly sales for selected date
-      loadHourlySalesReport();
-    }
-  }, [dateRange, selectedLocation]);
-
-  // Load reports when tab changes
-  useEffect(() => {
-    if (activeTab === 'products' && topProducts.length === 0) {
-      loadTopProductsReport();
-    } else if (activeTab === 'users' && salesByUser.length === 0) {
-      loadSalesByUserReport();
-    } else if (activeTab === 'payments' && paymentMethods.length === 0) {
-      loadPaymentMethodsReport();
-    } else if (activeTab === 'hourly' && hourlySales.length === 0) {
-      loadHourlySalesReport();
-    }
-  }, [activeTab]);
-
-  const loadLocations = async () => {
+  const loadLocations = useCallback(async () => {
     try {
       const response = await apiClient.get('/locations');
       const data = response.data;
@@ -163,9 +129,9 @@ export default function POSReportsPage() {
     } catch (error) {
       console.error('Error loading locations:', error);
     }
-  };
+  }, []);
 
-  const loadDailySummary = async () => {
+  const loadDailySummary = useCallback(async () => {
     try {
       setIsLoading(true);
       // Use local date string to avoid timezone issues
@@ -233,27 +199,9 @@ export default function POSReportsPage() {
     } finally {
       setIsLoading(false);
     }
-  };
+  }, [selectedDate, selectedLocation]);
 
-  const loadAllReports = async () => {
-    if (!dateRange) return;
-    
-    try {
-      setIsLoading(true);
-      await Promise.all([
-        loadSalesByUserReport(),
-        loadTopProductsReport(),
-        loadHourlySalesReport(),
-        loadPaymentMethodsReport(),
-      ]);
-    } catch (error) {
-      console.error('Error loading reports:', error);
-    } finally {
-      setIsLoading(false);
-    }
-  };
-
-  const loadSalesByUserReport = async () => {
+  const loadSalesByUserReport = useCallback(async () => {
     try {
       const params = new URLSearchParams();
       
@@ -294,9 +242,9 @@ export default function POSReportsPage() {
       toast.error('Error loading sales by user report');
       setSalesByUser([]);
     }
-  };
+  }, [dateRange, selectedDate, selectedLocation]);
 
-  const loadTopProductsReport = async () => {
+  const loadTopProductsReport = useCallback(async () => {
     try {
       const params = new URLSearchParams();
       
@@ -341,9 +289,9 @@ export default function POSReportsPage() {
       toast.error('Error loading top products report');
       setTopProducts([]);
     }
-  };
+  }, [dateRange, selectedDate]);
 
-  const loadHourlySalesReport = async () => {
+  const loadHourlySalesReport = useCallback(async () => {
     try {
       const dateStr = dateRange?.from
         ? dateRange.from.toISOString().split('T')[0]
@@ -377,9 +325,9 @@ export default function POSReportsPage() {
       toast.error('Error loading hourly sales report');
       setHourlySales([]);
     }
-  };
+  }, [dateRange, selectedDate, selectedLocation]);
 
-  const loadPaymentMethodsReport = async () => {
+  const loadPaymentMethodsReport = useCallback(async () => {
     try {
       // Payment methods are included in daily summary, but we can also calculate from date range
       if (dateRange && dailySummary) {
@@ -430,14 +378,32 @@ export default function POSReportsPage() {
       console.error('Error loading payment methods report:', error);
       setPaymentMethods([]);
     }
-  };
+  }, [dateRange, dailySummary]);
+
+  const loadAllReports = useCallback(async () => {
+    if (!dateRange) return;
+    
+    try {
+      setIsLoading(true);
+      await Promise.all([
+        loadSalesByUserReport(),
+        loadTopProductsReport(),
+        loadHourlySalesReport(),
+        loadPaymentMethodsReport(),
+      ]);
+    } catch (error) {
+      console.error('Error loading reports:', error);
+    } finally {
+      setIsLoading(false);
+    }
+  }, [dateRange, loadSalesByUserReport, loadTopProductsReport, loadHourlySalesReport, loadPaymentMethodsReport]);
 
   // Reload payment methods when daily summary changes
   useEffect(() => {
     if (dailySummary?.paymentMethods) {
       loadPaymentMethodsReport();
     }
-  }, [dailySummary]);
+  }, [dailySummary, loadPaymentMethodsReport]);
 
   const handleRefresh = async () => {
     await loadDailySummary();
