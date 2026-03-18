@@ -40,6 +40,8 @@ export class LeaveRequestService {
     if (!balance) throw new BadRequestException("Leave balance not initialized for this year");
     if (balance.remainingDays < totalDays) throw new BadRequestException("Insufficient leave balance");
 
+    const status = leaveType.requiresApproval ? "PENDING" : "APPROVED";
+
     const request = await this.requestsRepo.create(prisma, {
       tenantId,
       employeeId: dto.employeeId,
@@ -48,14 +50,19 @@ export class LeaveRequestService {
       endDate: dateOnly(end),
       totalDays,
       reason: dto.reason ?? null,
-      status: "APPROVED", // Auto-approve all requests
+      status,
       createdBy: userId,
     });
 
     console.log(`[LEAVE DEBUG] Request created with status: ${request.status}`);
 
-    // Auto-approve: Update leave balance immediately
-    await this.finalizeApprovalAndAttendance(prisma, tenantId, request.id, userId);
+    // If approval is required, create approval records
+    if (leaveType.requiresApproval) {
+      await this.createApprovalRecords(prisma, tenantId, request.id, employee.managerId, userId);
+    } else {
+      // Auto-approve: Update leave balance immediately
+      await this.finalizeApprovalAndAttendance(prisma, tenantId, request.id, userId);
+    }
     
     return this.requestsRepo.findById(prisma, request.id);
   }
@@ -82,6 +89,24 @@ export class LeaveRequestService {
     if (query.employeeId) where.employeeId = query.employeeId;
     if (query.status) where.status = query.status;
     return this.requestsRepo.list(prisma, tenantId, where);
+  }
+
+  // Create approval records when leave requires approval
+  private async createApprovalRecords(prisma: any, tenantId: string, requestId: string, managerId: string | null, userId: string) {
+    if (!managerId) {
+      throw new BadRequestException("Cannot create approval records: employee has no assigned manager");
+    }
+
+    const approvalData = [{
+      tenantId,
+      leaveRequestId: requestId,
+      approverId: managerId,
+      approvalLevel: 1,
+      status: "PENDING",
+      createdBy: userId,
+    }];
+
+    return await this.approvalsRepo.createMany(prisma, approvalData);
   }
 
   // Shared finalization used by approvals service as well.
