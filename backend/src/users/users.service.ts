@@ -64,14 +64,14 @@ export class UsersService {
       );
     }
 
-    const { password, ...userData } = createUserDto;
-    const passwordHash = await bcrypt.hash(password, 10);
+    const { password: rawPassword, ...userData } = createUserDto;
+    const password = await bcrypt.hash(rawPassword, 10);
 
     // Create user with role assignment
     const user = await tenantClient.user.create({
       data: {
         ...userData,
-        passwordHash,
+        password,
         role: selectedRole,
         status: userData.status || UserStatus.ACTIVE,
         createdBy,
@@ -279,7 +279,7 @@ export class UsersService {
     }
 
     if (password) {
-      updateData.passwordHash = await bcrypt.hash(password, 10);
+      updateData.password = await bcrypt.hash(password, 10);
       updateData.passwordChangedAt = new Date();
     }
 
@@ -417,12 +417,12 @@ export class UsersService {
       throw new NotFoundException("User not found");
     }
 
-    const passwordHash = await bcrypt.hash(passwordDto.newPassword, 10);
+    const hashedPassword = await bcrypt.hash(passwordDto.newPassword, 10);
 
     await tenantClient.user.update({
       where: { id },
       data: {
-        passwordHash,
+        password: hashedPassword,
         passwordChangedAt: new Date(),
       },
     });

@@ -1,0 +1,30 @@
+#!/bin/sh
+set -e
+
+echo "[entrypoint] Waiting for Postgres to be ready..."
+
+# Wait for DB (service name inside docker network is `db`)
+until pg_isready -h db -p 5432 -U "${POSTGRES_USER:-postgres}" -d "${POSTGRES_DB:-postgres}" >/dev/null 2>&1; do
+  sleep 2
+done
+
+echo "[entrypoint] Postgres is ready."
+
+echo "[entrypoint] Generating Prisma clients..."
+npx prisma generate --schema=prisma/master/schema.prisma
+npx prisma generate --schema=prisma/schema.prisma
+
+echo "[entrypoint] Skipping Prisma migrate deploy (master). Master schema is created idempotently by Postgres init script."
+
+echo "[entrypoint] Applying Prisma migrations (tenant)..."
+npx prisma migrate deploy --schema=prisma/schema.prisma
+
+if [ "${AUTO_SEED_LOCAL:-false}" = "true" ]; then
+  echo "[entrypoint] AUTO_SEED_LOCAL=true, seeding master+tenant minimal data..."
+  node prisma/seed-local.js
+fi
+
+echo "[entrypoint] Starting NestJS..."
+exec node dist/main.js
+
+

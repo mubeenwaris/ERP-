@@ -32,8 +32,8 @@ services:
       - ./backend/prisma/init_db.sql:/docker-entrypoint-initdb.d/01_init_db.sql:ro
     # ⚠️ Production: Remove or comment out the ports block below.
     # Only expose DB port for local debugging. Never expose in production.
-    # ports:
-    #   - "5434:5432"
+    ports:
+      - "5434:5432"
     healthcheck:
       test: [ "CMD-SHELL", "pg_isready -U ${POSTGRES_USER} -d ${POSTGRES_DB}" ]
       interval: 10s
@@ -65,14 +65,18 @@ services:
     environment:
       DATABASE_URL: postgresql://${POSTGRES_USER}:${POSTGRES_PASSWORD}@db:5432/${POSTGRES_DB}?schema=public
       MASTER_DATABASE_URL: postgresql://${POSTGRES_USER}:${POSTGRES_PASSWORD}@db:5432/${POSTGRES_MASTER_DB}?schema=public
+      POSTGRES_DB: ${POSTGRES_DB}
+      POSTGRES_USER: ${POSTGRES_USER}
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD}
       JWT_SECRET: ${JWT_SECRET}
       JWT_EXPIRES_IN: ${JWT_EXPIRES_IN}
       JWT_REFRESH_SECRET: ${JWT_REFRESH_SECRET}
       JWT_REFRESH_EXPIRES_IN: ${JWT_REFRESH_EXPIRES_IN}
       PORT: ${BACKEND_PORT}
-      NODE_ENV: production
+      NODE_ENV: ${NODE_ENV:-production}
       CORS_ORIGIN: ${CORS_ORIGIN}
       ENCRYPTION_KEY: ${ENCRYPTION_KEY}
+      AUTO_SEED_LOCAL: ${AUTO_SEED_LOCAL:-false}
     ports:
       - "${BACKEND_PORT}:${BACKEND_PORT}"
     depends_on:
@@ -84,53 +88,6 @@ services:
       timeout: 10s
       retries: 5
       start_period: 60s
-    networks:
-      - inventory_network
-
-  # ---------------------------------------------------------------------------
-  # 3. Frontend App
-  #    - Uses prebuilt Docker image from Docker Hub
-  #    - Communicates with backend via internal Docker network
-  #    - In production, traffic should go through Nginx (see below)
-  # ---------------------------------------------------------------------------
-  frontend:
-    image: b9ia/factory-frontend:latest
-    container_name: inventory_frontend
-    restart: unless-stopped
-    env_file:
-      - .env
-    environment:
-      # Internal Docker network URL — frontend calls backend by container name
-      VITE_API_URL: ${VITE_API_URL}
-    ports:
-      - "${FRONTEND_PORT}:3000"
-    depends_on:
-      backend:
-        condition: service_healthy
-    networks:
-      - inventory_network
-
-  # ---------------------------------------------------------------------------
-  # 4. Nginx Reverse Proxy (Optional but Recommended for Production)
-  #    - Routes port 80 → frontend
-  #    - Routes /api/* → backend
-  #    - SSL/TLS termination (configure certs in ./nginx/certs/)
-  #    - Comment out this entire block if not using Nginx
-  # ---------------------------------------------------------------------------
-  nginx:
-    image: nginx:alpine
-    container_name: inventory_nginx
-    restart: unless-stopped
-    ports:
-      - "80:80"
-      - "443:443"
-    volumes:
-      - ./nginx/nginx.conf:/etc/nginx/nginx.conf:ro
-      # Mount SSL certificates for HTTPS (replace with real certs in production)
-      # - ./nginx/certs:/etc/nginx/certs:ro
-    depends_on:
-      - frontend
-      - backend
     networks:
       - inventory_network
 

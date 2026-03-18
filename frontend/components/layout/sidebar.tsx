@@ -284,7 +284,7 @@ const navigationSections = [
           { name: 'Warehouse Reports', href: '/dashboard/factory/reports/warehouse', icon: Warehouse },
         ]
       },
-    ]
+    ],
   },
   {
     name: 'Master Data',
@@ -399,6 +399,33 @@ const navigationSections = [
     ]
   },
   {
+    name: 'HR',
+    items: [
+      {
+        name: 'HR Core',
+        href: '/dashboard/hr/employees',
+        icon: Users,
+        hasSubmenu: true,
+        submenu: [
+          { name: 'Employees', href: '/dashboard/hr/employees', icon: Users },
+          { name: 'Departments', href: '/dashboard/hr/departments', icon: Briefcase },
+          { name: 'Positions', href: '/dashboard/hr/positions', icon: Briefcase },
+          { name: 'Managers', href: '/dashboard/hr/managers', icon: Users },
+          { name: 'Org Units', href: '/dashboard/hr/org-units', icon: Briefcase },
+          { name: 'Org Chart', href: '/dashboard/hr/org-chart', icon: LayoutDashboard },
+          { name: 'HR Config', href: '/dashboard/hr/config', icon: Settings },
+          { name: 'Attendance', href: '/dashboard/hr/attendance', icon: Clock },
+          { name: 'Shifts', href: '/dashboard/hr/shifts', icon: Calendar },
+          { name: 'Rosters', href: '/dashboard/hr/rosters', icon: ClipboardList },
+          { name: 'Leave', href: '/dashboard/hr/leave', icon: Archive },
+          { name: 'Payroll', href: '/dashboard/hr/payroll', icon: DollarSign },
+          { name: 'Recruitment', href: '/dashboard/hr/recruitment', icon: Users, badge: 'New' },
+        ]
+      },
+    ]
+  },
+  {
+// ... (rest of the code remains the same)
     name: 'System',
     items: [
       { name: 'Audit Logs', href: '/dashboard/audit', icon: FileText, hasSubmenu: false },

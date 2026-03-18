@@ -55,6 +55,12 @@ import { StockMovementReportsModule } from "./stock-movement-reports/stock-movem
 import { CostingModule } from "./costing/costing.module";
 import { BrokersModule } from "./brokers/brokers.module";
 import { InvoicesModule } from "./invoices/invoices.module";
+import { HrConfigModule } from "./hr-config/hr-config.module";
+import { HrCoreModule } from "./hr-core/hr-core.module";
+import { AttendanceModule } from "./attendance/attendance.module";
+import { LeaveModule } from "./leave/leave.module";
+import { PayrollModule } from "./payroll/payroll.module";
+import { RecruitmentModule } from "./recruitment/recruitment.module";
 import { LoggerMiddleware } from "./common/middleware/logger.middleware";
 import { SecurityHeadersMiddleware } from "./common/middleware/security-headers.middleware";
 import { TenantContextModule } from "./common/middleware/tenant-context.module";
@@ -127,6 +133,12 @@ import { AppService } from "./app.service";
     CostingModule,
     BrokersModule,
     InvoicesModule,
+    HrConfigModule,
+    HrCoreModule,
+    AttendanceModule,
+    LeaveModule,
+    PayrollModule,
+    RecruitmentModule,
   ],
   controllers: [AppController],
   providers: [

@@ -69,7 +69,7 @@ export class AuthController {
   async login(@Body() loginDto: LoginDto, @Request() req) {
     const ip = req.ip || req.connection.remoteAddress;
     const userAgent = req.headers["user-agent"];
-    return this.authService.login(req.user, ip, userAgent);
+    return this.authService.login(loginDto);
   }
 
   @Get("branding")

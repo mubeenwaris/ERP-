@@ -396,6 +396,59 @@ export const PERMISSIONS = {
     action: "manage_capacity",
     description: "Manage zone capacity",
   },
+
+  // HR / HRMS
+  "hr.view": {
+    module: "hr",
+    action: "view",
+    description: "View HR master data and employees",
+  },
+  "hr.manage_employees": {
+    module: "hr",
+    action: "manage_employees",
+    description:
+      "Create and manage employees, departments, positions, grades, and org units",
+  },
+  "hr.manage_attendance": {
+    module: "hr",
+    action: "manage_attendance",
+    description: "Create and manage shifts, rosters, and attendance logs",
+  },
+  "hr.approve_overtime": {
+    module: "hr",
+    action: "approve_overtime",
+    description: "Approve or reject employee overtime",
+  },
+  "hr.view_leave": {
+    module: "hr",
+    action: "view_leave",
+    description: "View leave types, balances and leave requests",
+  },
+  "hr.apply_leave": {
+    module: "hr",
+    action: "apply_leave",
+    description: "Apply for leave and manage own leave requests",
+  },
+  "hr.approve_leave": {
+    module: "hr",
+    action: "approve_leave",
+    description: "Approve or reject leave requests (multi-level approvals)",
+  },
+  "hr.manage_payroll": {
+    module: "hr",
+    action: "manage_payroll",
+    description: "Configure salary structures and manage payroll runs",
+  },
+  "hr.approve_payroll": {
+    module: "hr",
+    action: "approve_payroll",
+    description: "Approve calculated payroll runs before posting",
+  },
+  "hr.post_payroll_finance": {
+    module: "hr",
+    action: "post_payroll_finance",
+    description: "Post approved payroll runs to finance as financial events",
+  },
 } as const;
 
 export type PermissionName = keyof typeof PERMISSIONS;

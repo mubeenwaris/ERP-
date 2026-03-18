@@ -156,6 +156,28 @@ model TenantUserPassword {
   @@map("tenant_user_passwords")
 }
 
+model Settings {
+  id            String   @id @default(uuid())
+  tenantId      String   @unique @map("tenant_id")
+  accountName   String?  @map("account_name")
+  companyName   String?  @map("company_name")
+  email         String?
+  phone         String?
+  address       String?
+  city          String?
+  postalCode    String?  @map("postal_code")
+  country       String?
+  timezone      String   @default("UTC")
+  currency      String   @default("PKR")
+  language      String   @default("en")
+  settings      Json     @default("{}")
+  createdAt     DateTime @default(now()) @map("created_at")
+  updatedAt     DateTime @updatedAt @map("updated_at")
+
+  @@index([tenantId])
+  @@map("settings")
+}
+
 // Enums
 enum SubscriptionType {
   MONTHLY

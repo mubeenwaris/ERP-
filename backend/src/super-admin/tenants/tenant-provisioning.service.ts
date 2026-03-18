@@ -1,5 +1,6 @@
 import { Injectable, Logger, BadRequestException } from "@nestjs/common";
 import { PrismaClient } from "@prisma/client";
+import { Client as PgClient } from "pg";
 import { TenantMigrationService } from "./tenant-migration.service";
 import { TenantSeedService } from "./tenant-seed.service";
 import { EncryptionService } from "../../prisma/encryption.service";
@@ -25,6 +26,87 @@ export class TenantProvisioningService {
     private readonly seedService: TenantSeedService,
     private readonly encryptionService: EncryptionService,
   ) { }
+
+  /**
+   * Ensure that the target database in the connection string exists.
+   * If it does not exist, create it using a superuser connection to the same host.
+   *
+   * This removes the manual "CREATE DATABASE" step when onboarding a new tenant.
+   */
+  private async ensureDatabaseExists(connectionString: string): Promise<{
+    databaseName: string;
+    created: boolean;
+  }> {
+    const url = new URL(connectionString);
+
+    // Extract database name from path: "/dbname?schema=public"
+    const path = url.pathname.startsWith("/") ? url.pathname.substring(1) : url.pathname;
+    const [databaseName] = path.split("?");
+
+    // Build an admin connection string that points to the default "postgres" database
+    const adminUrl = new URL(connectionString);
+    adminUrl.pathname = "/postgres";
+
+    const adminClient = new PgClient({
+      connectionString: adminUrl.toString(),
+    });
+
+    await adminClient.connect();
+
+    try {
+      this.logger.log(`Checking if tenant database "${databaseName}" exists...`);
+
+      const result = await adminClient.query(
+        "SELECT 1 FROM pg_database WHERE datname = $1",
+        [databaseName],
+      );
+
+      if (result.rowCount && result.rowCount > 0) {
+        this.logger.log(`Tenant database "${databaseName}" already exists.`);
+        return { databaseName, created: false };
+      }
+
+      this.logger.log(`Creating tenant database "${databaseName}"...`);
+      // Use identifier quoting to support dashes etc.
+      await adminClient.query(`CREATE DATABASE "${databaseName}"`);
+      this.logger.log(`✅ Tenant database created: "${databaseName}"`);
+
+      return { databaseName, created: true };
+    } finally {
+      await adminClient.end().catch(() => undefined);
+    }
+  }
+
+  private async dropDatabaseIfExists(connectionString: string, databaseName: string) {
+    const url = new URL(connectionString);
+    const adminUrl = new URL(connectionString);
+    adminUrl.pathname = "/postgres";
+
+    const adminClient = new PgClient({
+      connectionString: adminUrl.toString(),
+    });
+
+    await adminClient.connect();
+
+    try {
+      this.logger.warn(`Rolling back tenant provisioning. Dropping database "${databaseName}" if it exists...`);
+
+      // Terminate existing connections then drop DB
+      await adminClient.query(
+        `SELECT pg_terminate_backend(pid) FROM pg_stat_activity WHERE datname = $1`,
+        [databaseName],
+      );
+      await adminClient.query(`DROP DATABASE IF EXISTS "${databaseName}"`);
+
+      this.logger.warn(`✅ Tenant database "${databaseName}" dropped as part of rollback.`);
+    } catch (error: any) {
+      this.logger.error(
+        `Failed to drop tenant database "${databaseName}" during rollback: ${error.message}`,
+      );
+    } finally {
+      await adminClient.end().catch(() => undefined);
+    }
+  }
 
   /**
    * Validate database connection string format
@@ -146,7 +228,12 @@ export class TenantProvisioningService {
       );
     }
 
-    // Step 2: Test connection
+    // Step 2: Ensure database exists (create it if necessary)
+    const { databaseName, created } = await this.ensureDatabaseExists(
+      connectionString,
+    );
+
+    // Step 3: Test connection to the freshly created (or existing) database
     const isConnected = await this.testConnection(connectionString);
     if (!isConnected) {
       throw new BadRequestException(
@@ -154,19 +241,19 @@ export class TenantProvisioningService {
       );
     }
 
-    // Step 3: Check if already migrated
+    // Step 4: Check if already migrated
     const isMigrated = await this.migrationService.isMigrated(connectionString);
     if (isMigrated) {
       this.logger.warn(
         "Database appears to be already migrated. Skipping migrations...",
       );
     } else {
-      // Step 4: Run migrations
+      // Step 5: Run migrations
       this.logger.log("Running migrations...");
       await this.migrationService.runMigrations(connectionString);
     }
 
-    // Step 5: Create tenant client for seeding
+    // Step 6: Create tenant client for seeding
     const tenantClient = new PrismaClient({
       datasources: {
         db: {
@@ -178,7 +265,7 @@ export class TenantProvisioningService {
     try {
       await tenantClient.$connect();
 
-      // Step 6: Seed default data
+      // Step 7: Seed default data
       this.logger.log("Seeding default data...");
       await this.seedService.seedDefaultData(
         tenantClient,
@@ -186,7 +273,7 @@ export class TenantProvisioningService {
         adminPassword,
       );
 
-      // Step 7: Encrypt connection string for storage
+      // Step 8: Encrypt connection string for storage
       const encryptedUrl = this.encryptionService.encrypt(connectionString);
 
       this.logger.log("✅ Tenant provisioning completed successfully");
@@ -194,6 +281,10 @@ export class TenantProvisioningService {
       return { encryptedUrl };
     } catch (error: any) {
       this.logger.error(`❌ Provisioning failed: ${error.message}`);
+      if (created) {
+        // Only attempt rollback DB drop if we created it in this run
+        await this.dropDatabaseIfExists(connectionString, databaseName);
+      }
       throw new BadRequestException(
         `Failed to provision tenant: ${error.message}`,
       );
