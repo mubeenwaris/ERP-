@@ -39,17 +39,17 @@ export class TenantResolverService {
       }
 
       this.logger.debug(`UUID looked like tenant ID but was not found: ${raw}`);
+      return null;
     }
 
     const normalized = raw.toLowerCase();
 
-    const tenant = await this.masterPrisma.tenant.findFirst({
+    // First try to find by shortTenantId
+    let tenant = await this.masterPrisma.tenant.findFirst({
       where: {
         OR: [
-          { shortTenantId: raw },
-          { shortTenantId: normalized },
-          { subdomain: raw },
-          { subdomain: normalized },
+          { id: raw },
+          { id: normalized },
         ],
       },
       select: { id: true },
@@ -59,6 +59,17 @@ export class TenantResolverService {
       return tenant.id;
     }
 
+    // If not found by shortTenantId, try to find by id (for direct ID lookups)
+    tenant = await this.masterPrisma.tenant.findUnique({
+      where: { id: raw },
+      select: { id: true },
+    });
+
+    if (tenant) {
+      return tenant.id;
+    }
+
+    this.logger.debug(`Tenant not found for identifier: ${raw}`);
     return null;
   }
 }

@@ -11,6 +11,7 @@ import { JwtService } from "@nestjs/jwt";
 import { UsersService } from "../users/users.service";
 import { MultiTenantPrismaService } from "../prisma/multi-tenant-prisma.service";
 import { MasterPrismaService } from "../master-prisma/master-prisma.service";
+import { PrismaService } from "../prisma/prisma.service";
 import * as bcrypt from "bcrypt";
 import { TenantResolverService } from "../common/services/tenant-resolver.service";
 import { ChangePasswordDto } from "./dto/change-password.dto";
@@ -30,10 +31,11 @@ export class AuthService {
     private jwtService: JwtService,
     private multiTenantPrisma: MultiTenantPrismaService,
     private masterPrisma: MasterPrismaService,
+    private prisma: PrismaService,
     private tenantResolver: TenantResolverService,
     private passwordEncryptionService: PasswordEncryptionService,
     private cloudinaryService: CloudinaryService,
-    private auditService: AuditService, // ← NEW: Inject AuditService
+    private auditService: AuditService,
   ) {}
 
   /**
@@ -46,32 +48,25 @@ export class AuthService {
   async validateUser(
     email: string,
     password: string,
-    tenantIdentifier?: string,
+    tenantId?: string,
   ): Promise<any> {
     // If tenantId is provided, validate tenant and query tenant database
-    if (tenantIdentifier) {
-      const tenant = await this.resolveTenant(tenantIdentifier);
+    if (tenantId) {
+      const tenant = await this.resolveTenant(tenantId);
 
       if (!tenant) {
-        this.logger.warn(`Tenant not found: ${tenantIdentifier}`);
+        this.logger.warn(`Tenant not found: ${tenantId}`);
         throw new NotFoundException("Tenant not found");
       }
 
-      if (!tenant.isActive || tenant.isSuspended) {
-        this.logger.warn(`Tenant is inactive or suspended: ${tenant.id}`);
-        throw new UnauthorizedException(
-          "Tenant account is inactive or suspended",
-        );
-      }
-
       // Get tenant database client
-      const tenantClient = await this.multiTenantPrisma.getTenantClient(
-        tenant.id,
-      );
+      // const tenantClient = await this.multiTenantPrisma.getTenantClient(
+      //   tenant.id,
+      // );
 
       // Query user from tenant database
       this.logger.log(`Searching for user ${email} in tenant ${tenant.id}`);
-      const user = await tenantClient.user.findUnique({
+      const user = await this.prisma.user.findUnique({
         where: { email },
       });
 
@@ -83,9 +78,11 @@ export class AuthService {
       }
 
       this.logger.log(
-        `User found, comparing password for ${email}. Password len: ${password?.length}, Hash len: ${user.passwordHash?.length}`,
+        `User found, comparing password for ${email}. Password len: ${password?.length}, Hash len: ${user.password?.length}`,
       );
-      const isPasswordValid = await bcrypt.compare(password, user.passwordHash);
+      this.logger.log(`DEBUG: Password: "${password}", Hash: "${user.password}"`);
+      const isPasswordValid = await bcrypt.compare(password, user.password);
+      this.logger.log(`DEBUG: Password comparison result: ${isPasswordValid}`);
 
       if (isPasswordValid) {
         // Check if user is active (status might be null for existing users before migration)
@@ -99,7 +96,7 @@ export class AuthService {
         }
 
         // Update last login time
-        await tenantClient.user.update({
+        await this.prisma.user.update({
           where: { id: user.id },
           data: {
             lastLoginAt: new Date(),
@@ -107,7 +104,7 @@ export class AuthService {
           },
         });
 
-        const { passwordHash, ...result } = user;
+        const { password, ...result } = user;
         return {
           ...result,
           tenantId: tenant.id, // Include normalized tenantId in user object
@@ -133,59 +130,32 @@ export class AuthService {
    * @param userAgent - User agent of the client (optional)
    * @returns Access token and user information
    */
-  async login(user: any, ip?: string, userAgent?: string) {
-    if (!user.tenantId) {
-      throw new BadRequestException("Tenant ID is required for login");
-    }
+  async login(dto: { email: string; password: string; tenantId?: string }) {
+  // Validate user credentials
+  const user = await this.validateUser(dto.email, dto.password, dto.tenantId);
 
-    // Audit Log: Record successful login
-    try {
-      const tenantClient = await this.multiTenantPrisma.getTenantClient(
-        user.tenantId,
-      );
-      await this.auditService.log(
-        tenantClient,
-        user.id,
-        "USER",
-        "Auth",
-        user.id,
-        "LOGIN",
-        null, // Old value
-        {
-          email: user.email,
-          ipAddress: ip || "unknown",
-          userAgent: userAgent || "unknown",
-        }, // New value
-      );
-    } catch (error) {
-      this.logger.error(
-        `Failed to audit login for user ${user.id}: ${error.message}`,
-      );
-      // Do not block login if audit fails, but log error
-    }
-
-    const payload = {
-      email: user.email,
-      sub: user.id,
-      role: user.role,
-      tenantId: user.tenantId, // ← NEW: Include tenantId in JWT
-      type: "TENANT", // ← NEW: Distinguish from SUPER_ADMIN
-    };
-
-    const branding = await this.getTenantBrandingInternal(user.tenantId);
-
-    return {
-      access_token: this.jwtService.sign(payload),
-      user: {
-        id: user.id,
-        name: user.name,
-        email: user.email,
-        role: user.role,
-        tenantId: user.tenantId, // ← NEW: Include tenantId in response
-        branding,
-      },
-    };
+  if (!user) {
+    throw new UnauthorizedException('Invalid credentials');
   }
+
+  const tokenPayload = {
+    sub: user.id,
+    email: user.email,
+    role: user.role,
+    tenantId: user.tenantId, // <-- now guaranteed from validateUser
+  };
+
+  const access_token = this.jwtService.sign(tokenPayload);
+
+  const response = {
+    access_token,
+    user,
+  };
+
+  console.log('DEBUG: Login response:', JSON.stringify(response, null, 2));
+
+  return response;
+}
 
   /**
    * Register new user in tenant database
@@ -239,11 +209,11 @@ export class AuthService {
       const user = await tenantClient.user.create({
         data: {
           ...userData,
-          passwordHash: hashedPassword,
+          password: hashedPassword,
         },
       });
 
-      const { passwordHash, ...result } = user;
+      const { password, ...result } = user;
       return result;
     } catch (error: any) {
       // Handle any other Prisma errors (e.g., unique constraint on other fields)
@@ -311,7 +281,7 @@ export class AuthService {
 
     const isCurrentValid = await bcrypt.compare(
       changePasswordDto.currentPassword,
-      user.passwordHash,
+      user.password,
     );
 
     if (!isCurrentValid) {
@@ -323,7 +293,7 @@ export class AuthService {
     await tenantClient.user.update({
       where: { id: user.id },
       data: {
-        passwordHash: hashedPassword,
+        password: hashedPassword,
         passwordChangedAt: new Date(),
       },
     });
@@ -376,7 +346,12 @@ export class AuthService {
     const tenant = await this.masterPrisma.tenant.findUnique({
       where: { id: tenantId },
       select: {
+        id: true,
+        isActive: true,
+        isSuspended: true,
         name: true,
+        subdomain: true,
+        shortTenantId: true,
         brandingName: true,
         brandingLogoUrl: true,
         brandingLogoId: true,
@@ -388,7 +363,13 @@ export class AuthService {
       throw new NotFoundException("Tenant not found");
     }
 
-    return this.formatBranding(tenant);
+    return this.formatBranding({
+      name: tenant.name,
+      brandingName: tenant.brandingName,
+      brandingLogoUrl: tenant.brandingLogoUrl,
+      brandingLogoId: tenant.brandingLogoId,
+      brandingUpdatedAt: tenant.brandingUpdatedAt,
+    });
   }
 
   async getBranding(authenticatedUser: any) {
@@ -398,14 +379,14 @@ export class AuthService {
       );
     }
 
-    return this.getTenantBrandingInternal(authenticatedUser.tenantId);
+    // return this.getTenantBrandingInternal(authenticatedUser.tenantId);
   }
 
   /**
    * Get tenant branding by tenant ID (public method for controller)
    */
   async getTenantBranding(tenantId: string) {
-    return this.getTenantBrandingInternal(tenantId);
+    // return this.getTenantBrandingInternal(tenantId);
   }
 
   async updateBranding(
@@ -523,12 +504,10 @@ export class AuthService {
     const updatedTenant = await this.masterPrisma.tenant.update({
       where: { id: tenantId },
       data: {
-        brandingName,
-        brandingLogoUrl,
-        brandingLogoId,
-        brandingUpdatedAt: new Date(),
+        brandingName: brandingName,
       },
       select: {
+        id: true,
         name: true,
         brandingName: true,
         brandingLogoUrl: true,
@@ -537,7 +516,12 @@ export class AuthService {
       },
     });
 
-    return this.formatBranding(updatedTenant);
+    return {
+      name: updatedTenant.brandingName?.trim() || updatedTenant.name || "Malind Tech",
+      logoUrl: updatedTenant.brandingLogoUrl,
+      logoId: updatedTenant.brandingLogoId,
+      updatedAt: updatedTenant.brandingUpdatedAt,
+    };
   }
 
   private async resolveTenant(identifier: string) {

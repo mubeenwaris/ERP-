@@ -295,7 +295,7 @@ export class TenantsService {
     await tenantClient.user.update({
       where: { id: user.id },
       data: {
-        passwordHash: hashedPassword,
+        password: hashedPassword,
         passwordChangedAt: new Date(),
       },
     });
@@ -685,7 +685,7 @@ export class TenantsService {
         if (updateTenantDto.adminEmail)
           userData.email = updateTenantDto.adminEmail;
         if (updateTenantDto.adminPassword) {
-          userData.passwordHash = await bcrypt.hash(
+          userData.password = await bcrypt.hash(
             updateTenantDto.adminPassword,
             10,
           );
@@ -707,7 +707,7 @@ export class TenantsService {
               data: {
                 name: "Admin User",
                 email: updateTenantDto.adminEmail,
-                passwordHash: userData.passwordHash,
+                password: userData.password,
                 role: "ADMIN",
               },
             });

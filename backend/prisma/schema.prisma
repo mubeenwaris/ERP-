@@ -10,12 +10,12 @@ datasource db {
 
 
 model User {
-  id                           String                   @id @default(uuid())
-  name                         String
-  email                        String                   @unique
-  passwordHash                 String                   @map("password_hash")
-  role                         UserRole                 @default(STAFF)
-  status                       UserStatus               @default(ACTIVE)
+  id       String  @id @default(uuid())
+  name     String
+  email    String  @unique
+  password String  @map("password_hash")
+  role     UserRole @default(STAFF)
+  status   UserStatus @default(ACTIVE)
   phone                        String?
   avatar                       String?
   customRoleId                 String?                  @map("custom_role_id")
@@ -80,6 +80,13 @@ model User {
   managedWarehouses            Warehouse[]              @relation("WarehouseManager")
   assignedWorkOrders           WorkOrder[]              @relation("WorkOrderAssignee")
   qualityControlInspections    QualityControl[]         @relation("QualityControlInspector")
+  employees                    Employee[]
+  jobRequisitions              JobRequisition[]         @relation("JobRequisitionCreator")
+  candidates                   Candidate[]               @relation("CandidateCreator")
+  applications                 Application[]             @relation("ApplicationCreator")
+  interviews                   Interview[]               @relation("InterviewInterviewer")
+  createdInterviews            Interview[]               @relation("InterviewCreator")
+  offers                       Offer[]                   @relation("OfferCreator")
 
   @@index([email])
   @@index([role])
@@ -2429,6 +2436,617 @@ model BrokerCommission {
   @@map("broker_commissions")
 }
 
+// --------------------------------------------------
+// HR CONFIGURATION MODELS
+// --------------------------------------------------
+
+model TaxRule {
+  id            String   @id @default(uuid())
+  countryCode   String   @map("country_code")
+  name          String
+  slabMin       Decimal  @map("slab_min") @db.Decimal(12, 2)
+  slabMax       Decimal? @map("slab_max") @db.Decimal(12, 2)
+  ratePercent   Decimal  @map("rate_percent") @db.Decimal(5, 2)
+  isActive      Boolean  @default(true) @map("is_active")
+  effectiveFrom DateTime @map("effective_from")
+  effectiveTo   DateTime? @map("effective_to")
+  createdAt     DateTime @default(now()) @map("created_at")
+  updatedAt     DateTime @updatedAt @map("updated_at")
+  createdBy     String?  @map("created_by")
+
+  @@index([countryCode, isActive])
+  @@map("hr_tax_rules")
+}
+
+model DeductionRule {
+  id              String   @id @default(uuid())
+  code            String   @unique
+  name            String
+  description     String?
+  calculationType String   @map("calculation_type")
+  amount          Decimal? @db.Decimal(12, 2)
+  ratePercent     Decimal? @map("rate_percent") @db.Decimal(5, 2)
+  formula         String?
+  isStatutory     Boolean  @default(false) @map("is_statutory")
+  isActive        Boolean  @default(true) @map("is_active")
+  effectiveFrom   DateTime @map("effective_from")
+  effectiveTo     DateTime? @map("effective_to")
+  createdAt       DateTime @default(now()) @map("created_at")
+  updatedAt       DateTime @updatedAt @map("updated_at")
+  createdBy       String?  @map("created_by")
+
+  @@index([isActive])
+  @@map("hr_deduction_rules")
+}
+
+model LeavePolicy {
+  id               String   @id @default(uuid())
+  name             String
+  leaveTypeCode    String   @map("leave_type_code")
+  applicableGrade  String?  @map("applicable_grade")
+  daysPerYear      Int      @map("days_per_year")
+  maxCarryForward  Int      @map("max_carry_forward")
+  encashmentRule   String?  @map("encashment_rule")
+  probationEligible Boolean @default(false) @map("probation_eligible")
+  isActive         Boolean  @default(true) @map("is_active")
+  effectiveFrom    DateTime @map("effective_from")
+  effectiveTo      DateTime? @map("effective_to")
+  createdAt        DateTime @default(now()) @map("created_at")
+  updatedAt        DateTime @updatedAt @map("updated_at")
+  createdBy        String?  @map("created_by")
+
+  @@index([leaveTypeCode, applicableGrade, isActive])
+  @@map("hr_leave_policies")
+}
+
+model WorkingCalendar {
+  id            String    @id @default(uuid())
+  name          String
+  code          String    @unique
+  description   String?
+  timezone      String
+  weeklyOffDays Int[]     @map("weekly_off_days")
+  holidaysJson  Json      @map("holidays_json")
+  effectiveFrom DateTime  @map("effective_from")
+  effectiveTo   DateTime? @map("effective_to")
+  isActive      Boolean   @default(true) @map("is_active")
+  createdAt     DateTime  @default(now()) @map("created_at")
+  updatedAt     DateTime  @updatedAt @map("updated_at")
+  createdBy     String?   @map("created_by")
+
+  @@index([isActive])
+  @@map("hr_working_calendars")
+}
+
+model SalaryComponent {
+  id              String   @id @default(uuid())
+  code            String   @unique
+  name            String
+  type            String
+  category        String?
+  calculationType String   @map("calculation_type")
+  amount          Decimal? @db.Decimal(12, 2)
+  percentage      Decimal? @db.Decimal(5, 2)
+  formula         String?
+  isTaxable       Boolean  @default(true) @map("is_taxable")
+  isDefault       Boolean  @default(false) @map("is_default")
+  isActive        Boolean  @default(true) @map("is_active")
+  effectiveFrom   DateTime @map("effective_from")
+  effectiveTo     DateTime? @map("effective_to")
+  createdAt       DateTime @default(now()) @map("created_at")
+  updatedAt       DateTime @updatedAt @map("updated_at")
+  createdBy       String?  @map("created_by")
+  salaryStructureComponents SalaryStructureComponent[]
+  @@map("hr_salary_components")
+}
+
+// --------------------------------------------------
+// HR CORE MODELS
+// --------------------------------------------------
+
+enum EmployeeStatus {
+  ACTIVE
+  INACTIVE
+  TERMINATED
+  ONBOARDING
+}
+
+enum OrgUnitType {
+  COMPANY
+  DIVISION
+  DEPARTMENT
+  TEAM
+  UNIT
+}
+
+enum EmployeeChangeType {
+  DEPARTMENT
+  POSITION
+  GRADE
+  ORG_UNIT
+  MANAGER
+  STATUS
+  OTHER
+}
+
+model Department {
+  id                  String        @id @default(uuid())
+  name                String
+  description         String?
+  parentDepartmentId  String?       @map("parent_department_id")
+  createdAt           DateTime      @default(now()) @map("created_at")
+  updatedAt           DateTime      @updatedAt @map("updated_at")
+  createdBy           String?       @map("created_by")
+
+  parentDepartment    Department?   @relation("DepartmentHierarchy", fields: [parentDepartmentId], references: [id])
+  childDepartments    Department[]  @relation("DepartmentHierarchy")
+  employees           Employee[]
+  payrollRuns         PayrollRun[]
+  jobRequisitions     JobRequisition[]
+
+  @@index([parentDepartmentId])
+  @@index([name])
+  @@map("hr_departments")
+}
+
+model Position {
+  id          String     @id @default(uuid())
+  title       String
+  description String?
+  createdAt   DateTime   @default(now()) @map("created_at")
+  updatedAt   DateTime   @updatedAt @map("updated_at")
+  createdBy   String?    @map("created_by")
+
+  employees   Employee[]
+  jobRequisitions JobRequisition[]
+
+  @@index([title])
+  @@map("hr_positions")
+}
+
+model Grade {
+  id             String    @id @default(uuid())
+  name           String
+  level          Int
+  salaryBandMin  Decimal   @map("salary_band_min") @db.Decimal(12, 2)
+  salaryBandMax  Decimal   @map("salary_band_max") @db.Decimal(12, 2)
+  createdAt      DateTime  @default(now()) @map("created_at")
+  updatedAt      DateTime  @updatedAt @map("updated_at")
+  createdBy      String?   @map("created_by")
+
+  employees      Employee[]
+
+  @@index([name])
+  @@index([level])
+  @@map("hr_grades")
+}
+
+model OrgUnit {
+  id          String        @id @default(uuid())
+  name        String
+  type        OrgUnitType
+  parentId    String?       @map("parent_id")
+  createdAt   DateTime      @default(now()) @map("created_at")
+  updatedAt   DateTime      @updatedAt @map("updated_at")
+  createdBy   String?       @map("created_by")
+
+  parent      OrgUnit?      @relation("OrgUnitHierarchy", fields: [parentId], references: [id])
+  children    OrgUnit[]     @relation("OrgUnitHierarchy")
+  employees   Employee[]
+
+  @@index([type])
+  @@index([parentId])
+  @@index([name])
+  @@map("hr_org_units")
+}
+
+model Employee {
+  id              String           @id @default(uuid())
+  employeeCode    String           @unique @map("employee_code")
+  firstName       String           @map("first_name")
+  lastName        String           @map("last_name")
+  email           String?          @unique
+  phone           String?
+  dateOfJoining   DateTime         @map("date_of_joining")
+  status          EmployeeStatus   @default(ACTIVE)
+  departmentId    String?          @map("department_id")
+  positionId      String?          @map("position_id")
+  gradeId         String?          @map("grade_id")
+  orgUnitId       String?          @map("org_unit_id")
+  managerId       String?          @map("manager_id")
+  userId          String?          @map("user_id")
+  createdAt       DateTime         @default(now()) @map("created_at")
+  updatedAt       DateTime         @updatedAt @map("updated_at")
+  createdBy       String?          @map("created_by")
+
+  department      Department?      @relation(fields: [departmentId], references: [id])
+  position        Position?        @relation(fields: [positionId], references: [id])
+  grade           Grade?           @relation(fields: [gradeId], references: [id])
+  orgUnit         OrgUnit?         @relation(fields: [orgUnitId], references: [id])
+  manager         Employee?        @relation("EmployeeManager", fields: [managerId], references: [id])
+  directReports   Employee[]       @relation("EmployeeManager")
+  user            User?            @relation(fields: [userId], references: [id])
+  histories       EmployeeHistory[]
+  documents       EmployeeDocument[]
+  rosters         Roster[]
+  attendanceLogs  AttendanceLog[]
+  overtimes       Overtime[]
+  leaveBalances   LeaveBalance[]
+  leaveRequests   LeaveRequest[]
+  leaveApprovals  LeaveApproval[]    @relation("LeaveApprover")
+  salaryStructures SalaryStructure[]
+  payrollEmployees PayrollEmployee[]
+  payslips        Payslip[]
+
+  @@index([departmentId])
+  @@index([positionId])
+  @@index([gradeId])
+  @@index([orgUnitId])
+  @@index([managerId])
+  @@index([status])
+  @@map("hr_employees")
+}
+
+model EmployeeHistory {
+  id            String             @id @default(uuid())
+  employeeId    String             @map("employee_id")
+  changeType    EmployeeChangeType @map("change_type")
+  oldValue      Json?              @map("old_value")
+  newValue      Json?              @map("new_value")
+  effectiveDate DateTime           @map("effective_date")
+  createdAt     DateTime           @default(now()) @map("created_at")
+  updatedAt     DateTime           @updatedAt @map("updated_at")
+  createdBy     String?            @map("created_by")
+
+  employee      Employee           @relation(fields: [employeeId], references: [id])
+
+  @@index([employeeId, changeType, effectiveDate])
+  @@map("hr_employee_history")
+}
+
+model EmployeeDocument {
+  id           String    @id @default(uuid())
+  employeeId   String    @map("employee_id")
+  documentType String    @map("document_type")
+  fileUrl      String    @map("file_url")
+  uploadedAt   DateTime  @default(now()) @map("uploaded_at")
+  createdAt    DateTime  @default(now()) @map("created_at")
+  updatedAt    DateTime  @updatedAt @map("updated_at")
+  createdBy    String?   @map("created_by")
+
+  employee     Employee  @relation(fields: [employeeId], references: [id])
+
+  @@index([employeeId, documentType])
+  @@map("hr_employee_documents")
+}
+
+// --------------------------------------------------
+// HR ATTENDANCE MODELS
+// --------------------------------------------------
+
+enum AttendanceSource {
+  MANUAL
+  BIOMETRIC
+  API
+}
+
+enum AttendanceStatus {
+  PRESENT
+  ABSENT
+  LATE
+  HALF_DAY
+  LEAVE
+}
+
+enum OvertimeApprovalStatus {
+  PENDING
+  APPROVED
+  REJECTED
+}
+
+// --------------------------------------------------
+// HR LEAVE MANAGEMENT MODELS
+// --------------------------------------------------
+
+enum LeaveRequestStatus {
+  PENDING
+  APPROVED
+  REJECTED
+  CANCELLED
+}
+
+enum LeaveApprovalStatus {
+  PENDING
+  APPROVED
+  REJECTED
+}
+
+model LeaveType {
+  id                 String   @id @default(uuid())
+  tenantId           String   @map("tenant_id")
+  name               String
+  description        String?
+  maxDaysPerYear     Int      @map("max_days_per_year")
+  carryForwardAllowed Boolean @default(false) @map("carry_forward_allowed")
+  requiresApproval   Boolean  @default(true) @map("requires_approval")
+  createdAt          DateTime @default(now()) @map("created_at")
+  updatedAt          DateTime @updatedAt @map("updated_at")
+  createdBy          String?  @map("created_by")
+
+  balances           LeaveBalance[]
+  requests           LeaveRequest[]
+
+  @@index([tenantId])
+  @@index([name])
+  @@map("hr_leave_types")
+}
+
+model LeaveBalance {
+  id            String    @id @default(uuid())
+  tenantId      String    @map("tenant_id")
+  employeeId    String    @map("employee_id")
+  leaveTypeId   String    @map("leave_type_id")
+  totalDays     Int       @map("total_days")
+  usedDays      Int       @map("used_days")
+  remainingDays Int       @map("remaining_days")
+  year          Int
+  createdAt     DateTime  @default(now()) @map("created_at")
+  updatedAt     DateTime  @updatedAt @map("updated_at")
+  createdBy     String?   @map("created_by")
+
+  employee      Employee  @relation(fields: [employeeId], references: [id])
+  leaveType     LeaveType @relation(fields: [leaveTypeId], references: [id])
+
+  @@index([tenantId, year])
+  @@index([employeeId, leaveTypeId, year])
+  @@unique([employeeId, leaveTypeId, year])
+  @@map("hr_leave_balances")
+}
+
+model LeaveRequest {
+  id           String            @id @default(uuid())
+  tenantId     String            @map("tenant_id")
+  employeeId   String            @map("employee_id")
+  leaveTypeId  String            @map("leave_type_id")
+  startDate    DateTime          @db.Date @map("start_date")
+  endDate      DateTime          @db.Date @map("end_date")
+  totalDays    Int               @map("total_days")
+  reason       String?
+  status       LeaveRequestStatus @default(PENDING)
+  createdAt    DateTime          @default(now()) @map("created_at")
+  updatedAt    DateTime          @updatedAt @map("updated_at")
+  createdBy    String?           @map("created_by")
+
+  employee     Employee          @relation(fields: [employeeId], references: [id])
+  leaveType    LeaveType         @relation(fields: [leaveTypeId], references: [id])
+  approvals    LeaveApproval[]
+
+  @@index([tenantId, status])
+  @@index([employeeId, startDate, endDate])
+  @@map("hr_leave_requests")
+}
+
+model LeaveApproval {
+  id             String             @id @default(uuid())
+  tenantId       String             @map("tenant_id")
+  leaveRequestId String             @map("leave_request_id")
+  approverId     String             @map("approver_id")
+  approvalLevel  Int                @map("approval_level")
+  status         LeaveApprovalStatus @default(PENDING)
+  remarks        String?
+  createdAt      DateTime           @default(now()) @map("created_at")
+  updatedAt      DateTime           @updatedAt @map("updated_at")
+  createdBy      String?            @map("created_by")
+
+  leaveRequest   LeaveRequest       @relation(fields: [leaveRequestId], references: [id], onDelete: Cascade)
+  approver       Employee           @relation("LeaveApprover", fields: [approverId], references: [id])
+
+  @@index([tenantId, status])
+  @@index([leaveRequestId, approvalLevel])
+  @@map("hr_leave_approvals")
+}
+
+model Shift {
+  id                  String   @id @default(uuid())
+  tenantId            String   @map("tenant_id")
+  name                String
+  startTime           DateTime @map("start_time")
+  endTime             DateTime @map("end_time")
+  gracePeriodMinutes  Int      @map("grace_period_minutes")
+  breakMinutes        Int      @map("break_minutes")
+  isNightShift        Boolean  @default(false) @map("is_night_shift")
+  createdAt           DateTime @default(now()) @map("created_at")
+  updatedAt           DateTime @updatedAt @map("updated_at")
+  createdBy           String?  @map("created_by")
+
+  rosters             Roster[]
+
+  @@index([tenantId])
+  @@index([name])
+  @@map("hr_shifts")
+}
+
+model Roster {
+  id          String    @id @default(uuid())
+  tenantId    String    @map("tenant_id")
+  employeeId  String    @map("employee_id")
+  shiftId     String    @map("shift_id")
+  date        DateTime  @db.Date
+  createdAt   DateTime  @default(now()) @map("created_at")
+  updatedAt   DateTime  @updatedAt @map("updated_at")
+  createdBy   String?   @map("created_by")
+
+  employee    Employee  @relation(fields: [employeeId], references: [id])
+  shift       Shift     @relation(fields: [shiftId], references: [id])
+
+  @@index([tenantId, date])
+  @@index([employeeId, date])
+  @@unique([employeeId, date])
+  @@map("hr_rosters")
+}
+
+model AttendanceLog {
+  id            String           @id @default(uuid())
+  tenantId      String           @map("tenant_id")
+  employeeId    String           @map("employee_id")
+  checkInTime   DateTime?        @map("check_in_time")
+  checkOutTime  DateTime?        @map("check_out_time")
+  source        AttendanceSource @default(MANUAL)
+  status        AttendanceStatus @default(PRESENT)
+  createdAt     DateTime         @default(now()) @map("created_at")
+  updatedAt     DateTime         @updatedAt @map("updated_at")
+  createdBy     String?          @map("created_by")
+
+  employee      Employee         @relation(fields: [employeeId], references: [id])
+
+  @@index([tenantId])
+  @@index([employeeId, checkInTime])
+  @@map("hr_attendance_logs")
+}
+
+model Overtime {
+  id              String                 @id @default(uuid())
+  tenantId        String                 @map("tenant_id")
+  employeeId      String                 @map("employee_id")
+  date            DateTime               @db.Date
+  overtimeMinutes Int                    @map("overtime_minutes")
+  approvedBy      String?                @map("approved_by")
+  approvalStatus  OvertimeApprovalStatus @default(PENDING) @map("approval_status")
+  createdAt       DateTime               @default(now()) @map("created_at")
+  updatedAt       DateTime               @updatedAt @map("updated_at")
+  createdBy       String?                @map("created_by")
+
+  employee        Employee               @relation(fields: [employeeId], references: [id])
+
+  @@index([tenantId, date])
+  @@index([employeeId, date])
+  @@unique([employeeId, date])
+  @@map("hr_overtimes")
+}
+
+// --------------------------------------------------
+// HR PAYROLL MODELS
+// --------------------------------------------------
+
+enum SalaryComponentKind {
+  EARNING
+  DEDUCTION
+}
+
+enum PayrollRunStatus {
+  DRAFT
+  CALCULATED
+  APPROVED
+  POSTED
+}
+
+enum PayrollEmployeeStatus {
+  PENDING
+  CALCULATED
+  APPROVED
+  PAID
+}
+
+model SalaryStructure {
+  id            String                 @id @default(uuid())
+  tenantId      String                 @map("tenant_id")
+  employeeId    String                 @map("employee_id")
+  name          String
+  effectiveFrom DateTime               @map("effective_from")
+  isActive      Boolean                @default(true) @map("is_active")
+  createdAt     DateTime               @default(now()) @map("created_at")
+  updatedAt     DateTime               @updatedAt @map("updated_at")
+  createdBy     String?                @map("created_by")
+
+  employee      Employee               @relation(fields: [employeeId], references: [id])
+  components    SalaryStructureComponent[]
+
+  @@index([tenantId, employeeId, isActive])
+  @@map("hr_salary_structures")
+}
+
+model SalaryStructureComponent {
+  id          String             @id @default(uuid())
+  structureId String             @map("structure_id")
+  componentId String             @map("component_id")
+  amount      Decimal            @db.Decimal(12, 2)
+  type        SalaryComponentKind
+  createdAt   DateTime           @default(now()) @map("created_at")
+  updatedAt   DateTime           @updatedAt @map("updated_at")
+  createdBy   String?            @map("created_by")
+
+  structure   SalaryStructure    @relation(fields: [structureId], references: [id])
+  component   SalaryComponent    @relation(fields: [componentId], references: [id])
+
+  @@index([structureId])
+  @@index([componentId])
+  @@map("hr_salary_structure_components")
+}
+
+model PayrollRun {
+  id           String           @id @default(uuid())
+  tenantId     String           @map("tenant_id")
+  month        Int
+  year         Int
+  status       PayrollRunStatus @default(DRAFT)
+  departmentId String?          @map("department_id")
+  createdAt    DateTime         @default(now()) @map("created_at")
+  updatedAt    DateTime         @updatedAt @map("updated_at")
+  createdBy    String?          @map("created_by")
+
+  department   Department?      @relation(fields: [departmentId], references: [id])
+  employees    PayrollEmployee[]
+
+  @@index([tenantId, year, month])
+  @@index([departmentId])
+  @@map("hr_payroll_runs")
+}
+
+model PayrollEmployee {
+  id            String                @id @default(uuid())
+  tenantId      String                @map("tenant_id")
+  payrollRunId  String                @map("payroll_run_id")
+  employeeId    String                @map("employee_id")
+  grossSalary   Decimal               @db.Decimal(12, 2) @map("gross_salary")
+  deductions    Decimal               @db.Decimal(12, 2)
+  netSalary     Decimal               @db.Decimal(12, 2) @map("net_salary")
+  status        PayrollEmployeeStatus @default(PENDING)
+  createdAt     DateTime              @default(now()) @map("created_at")
+  updatedAt     DateTime              @updatedAt @map("updated_at")
+  createdBy     String?               @map("created_by")
+
+  payrollRun    PayrollRun            @relation(fields: [payrollRunId], references: [id])
+  employee      Employee              @relation(fields: [employeeId], references: [id])
+  payslips      Payslip[]
+
+  @@index([tenantId, payrollRunId])
+  @@index([employeeId])
+  @@map("hr_payroll_employees")
+}
+
+model Payslip {
+  id               String   @id @default(uuid())
+  tenantId         String   @map("tenant_id")
+  payrollEmployeeId String  @map("payroll_employee_id")
+  employeeId       String   @map("employee_id")
+  month            Int
+  year             Int
+  grossSalary      Decimal  @db.Decimal(12, 2) @map("gross_salary")
+  deductions       Decimal  @db.Decimal(12, 2)
+  netSalary        Decimal  @db.Decimal(12, 2) @map("net_salary")
+  pdfUrl           String?  @map("pdf_url")
+  createdAt        DateTime @default(now()) @map("created_at")
+  updatedAt        DateTime @updatedAt @map("updated_at")
+  createdBy        String?  @map("created_by")
+
+  payrollEmployee  PayrollEmployee @relation(fields: [payrollEmployeeId], references: [id])
+  employee         Employee        @relation(fields: [employeeId], references: [id])
+
+  @@index([tenantId, year, month])
+  @@index([employeeId, year, month])
+  @@map("hr_payslips")
+}
+
 enum BrokerStatus {
   ACTIVE
   INACTIVE
@@ -2440,4 +3058,155 @@ enum CommissionStatus {
   APPROVED
   PAID
   CANCELLED
+}
+
+// Recruitment Module Models
+model JobRequisition {
+  id              String                @id @default(uuid())
+  tenantId        String                @map("tenant_id")
+  title           String
+  departmentId    String                @map("department_id")
+  positionId      String                @map("position_id")
+  employmentType  EmploymentType        @map("employment_type")
+  openings        Int
+  status          JobRequisitionStatus  @default(OPEN)
+  description     String?
+  createdAt       DateTime              @default(now()) @map("created_at")
+  updatedAt       DateTime              @updatedAt @map("updated_at")
+  createdBy       String                @map("created_by")
+
+  // Relations
+  department      Department            @relation(fields: [departmentId], references: [id])
+  position        Position              @relation(fields: [positionId], references: [id])
+  creator         User                  @relation("JobRequisitionCreator", fields: [createdBy], references: [id])
+  applications    Application[]
+
+  @@index([tenantId])
+  @@index([departmentId])
+  @@index([positionId])
+  @@index([status])
+  @@map("hr_job_requisitions")
+}
+
+model Candidate {
+  id          String    @id @default(uuid())
+  tenantId    String    @map("tenant_id")
+  firstName   String    @map("first_name")
+  lastName    String    @map("last_name")
+  email       String
+  phone       String?
+  resumeUrl   String?   @map("resume_url")
+  source      String?
+  createdAt   DateTime  @default(now()) @map("created_at")
+  updatedAt   DateTime  @updatedAt @map("updated_at")
+  createdBy   String    @map("created_by")
+
+  // Relations
+  creator     User      @relation("CandidateCreator", fields: [createdBy], references: [id])
+  applications Application[]
+
+  @@index([tenantId])
+  @@index([email])
+  @@map("hr_candidates")
+}
+
+model Application {
+  id           String            @id @default(uuid())
+  tenantId     String            @map("tenant_id")
+  candidateId  String            @map("candidate_id")
+  requisitionId String           @map("requisition_id")
+  stage        ApplicationStage  @default(APPLIED)
+  status       String?
+  notes        String?
+  createdAt    DateTime          @default(now()) @map("created_at")
+  updatedAt    DateTime          @updatedAt @map("updated_at")
+  createdBy    String            @map("created_by")
+
+  // Relations
+  candidate    Candidate         @relation(fields: [candidateId], references: [id])
+  requisition  JobRequisition   @relation(fields: [requisitionId], references: [id])
+  creator      User              @relation("ApplicationCreator", fields: [createdBy], references: [id])
+  interviews   Interview[]
+  offers       Offer[]
+
+  @@index([tenantId])
+  @@index([candidateId])
+  @@index([requisitionId])
+  @@index([stage])
+  @@map("hr_applications")
+}
+
+model Interview {
+  id            String         @id @default(uuid())
+  tenantId      String         @map("tenant_id")
+  applicationId String         @map("application_id")
+  interviewerId String         @map("interviewer_id")
+  interviewDate DateTime       @map("interview_date")
+  interviewType String         @map("interview_type")
+  result        String?
+  feedback      String?
+  createdAt     DateTime       @default(now()) @map("created_at")
+  updatedAt     DateTime       @updatedAt @map("updated_at")
+  createdBy     String         @map("created_by")
+
+  // Relations
+  application   Application    @relation(fields: [applicationId], references: [id])
+  interviewer   User           @relation("InterviewInterviewer", fields: [interviewerId], references: [id])
+  creator       User           @relation("InterviewCreator", fields: [createdBy], references: [id])
+
+  @@index([tenantId])
+  @@index([applicationId])
+  @@index([interviewerId])
+  @@index([interviewDate])
+  @@map("hr_interviews")
+}
+
+model Offer {
+  id            String      @id @default(uuid())
+  tenantId      String      @map("tenant_id")
+  applicationId String      @map("application_id")
+  offeredSalary Decimal     @map("offered_salary")
+  joiningDate   DateTime    @map("joining_date")
+  status        OfferStatus @default(PENDING)
+  createdAt     DateTime    @default(now()) @map("created_at")
+  updatedAt     DateTime    @updatedAt @map("updated_at")
+  createdBy     String      @map("created_by")
+
+  // Relations
+  application   Application @relation(fields: [applicationId], references: [id])
+  creator       User        @relation("OfferCreator", fields: [createdBy], references: [id])
+
+  @@index([tenantId])
+  @@index([applicationId])
+  @@index([status])
+  @@map("hr_offers")
+}
+
+// Enums for Recruitment Module
+enum JobRequisitionStatus {
+  OPEN
+  CLOSED
+  HOLD
+}
+
+enum EmploymentType {
+  FULL_TIME
+  PART_TIME
+  CONTRACT
+  INTERNSHIP
+}
+
+enum ApplicationStage {
+  APPLIED
+  SCREENING
+  INTERVIEW
+  OFFERED
+  REJECTED
+  HIRED
+}
+
+enum OfferStatus {
+  PENDING
+  ACCEPTED
+  DECLINED
 }

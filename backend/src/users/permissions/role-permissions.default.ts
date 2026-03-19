@@ -65,6 +65,16 @@ export const DEFAULT_ROLE_PERMISSIONS: Record<UserRole, PermissionName[]> = {
     "cash.view",
     "cash.count",
     "cash.approve",
+    "hr.view",
+    "hr.manage_employees",
+    "hr.manage_attendance",
+    "hr.approve_overtime",
+    "hr.view_leave",
+    "hr.apply_leave",
+    "hr.approve_leave",
+    "hr.manage_payroll",
+    "hr.approve_payroll",
+    "hr.post_payroll_finance",
   ],
 
   MANAGER: [
@@ -109,6 +119,15 @@ export const DEFAULT_ROLE_PERMISSIONS: Record<UserRole, PermissionName[]> = {
     "cash.view",
     "cash.count",
     "cash.approve",
+    "hr.view",
+    "hr.manage_employees",
+    "hr.manage_attendance",
+    "hr.approve_overtime",
+    "hr.view_leave",
+    "hr.apply_leave",
+    "hr.approve_leave",
+    "hr.manage_payroll",
+    "hr.approve_payroll",
   ],
 
   SALES_PERSON: [
@@ -173,7 +192,7 @@ export const DEFAULT_ROLE_PERMISSIONS: Record<UserRole, PermissionName[]> = {
     "reports.view_all",
   ],
 
-  STAFF: ["dashboard.view", "products.read", "stock.read"],
+  STAFF: ["dashboard.view", "products.read", "stock.read", "hr.view_leave", "hr.apply_leave"],
 };
 
 /**
