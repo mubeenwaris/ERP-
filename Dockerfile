@@ -1,7 +1,15 @@
 # ─── Stage 1: Builder ──────────────────────────────────────────
 FROM node:22.13-alpine AS builder
 
-RUN apk add --no-cache openssl libc6-compat python3 make g++
+# Install build dependencies with error handling
+RUN apk update && \
+    apk add --no-cache \
+        openssl \
+        libc6-compat \
+        python3 \
+        make \
+        g++ \
+    && rm -rf /var/cache/apk/*
 
 WORKDIR /app
 
@@ -40,7 +48,12 @@ RUN echo "🔧 Building with PRISMA_CLIENT_ENGINE_TYPE=$PRISMA_CLIENT_ENGINE_TYP
 # ─── Stage 2: Runner ───────────────────────────────────────────
 FROM node:22.13-alpine AS runner
 
-RUN apk add --no-cache openssl libc6-compat
+# Install runtime dependencies
+RUN apk update && \
+    apk add --no-cache \
+        openssl \
+        libc6-compat \
+    && rm -rf /var/cache/apk/*
 
 WORKDIR /app
 
