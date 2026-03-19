@@ -1,7 +1,7 @@
 'use client'
 
 import { useRouter } from 'next/navigation'
-import { useState } from 'react'
+import { useState, useEffect } from 'react'
 import { apiClient } from '@/lib/api-client'
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card'
 import { Input } from '@/components/ui/input'
@@ -24,7 +24,7 @@ export default function CreateEmployeePage() {
   })
 
   // Fetch managers on component mount
-  useState(() => {
+  useEffect(() => {
     const fetchManagers = async () => {
       try {
         const response = await apiClient.get('/hr/core/employees/managers')

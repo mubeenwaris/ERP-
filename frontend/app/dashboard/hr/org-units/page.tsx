@@ -1,6 +1,7 @@
 'use client'
 
 import { useEffect, useState } from 'react'
+import { ReactNode } from 'react'
 import { apiClient } from '@/lib/api-client'
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card'
 import { Button } from '@/components/ui/button'
@@ -94,7 +95,7 @@ export default function OrgUnitsPage() {
     }
   }
 
-  const renderRow = (unit: OrgUnitNode, depth = 0) => (
+  const renderRow = (unit: OrgUnitNode, depth = 0): ReactNode => (
     <>
       <tr key={unit.id}>
         <td className="px-4 py-2 text-sm text-gray-900">

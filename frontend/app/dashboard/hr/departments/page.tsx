@@ -1,6 +1,7 @@
 'use client'
 
 import { useEffect, useState } from 'react'
+import { ReactNode } from 'react'
 import { apiClient } from '@/lib/api-client'
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card'
 import { Button } from '@/components/ui/button'
@@ -101,7 +102,7 @@ export default function DepartmentsPage() {
     }
   }
 
-  const renderRow = (dept: DepartmentNode, depth = 0) => {
+  const renderRow = (dept: DepartmentNode, depth = 0): ReactNode => {
     return (
       <>
         <TableRow key={dept.id}>
