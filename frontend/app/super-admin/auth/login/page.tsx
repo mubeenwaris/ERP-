@@ -29,11 +29,14 @@ export default function SuperAdminLoginPage() {
         email,
         password,
       })
+      const payload = response.data?.data ?? response.data
+      const accessToken = payload?.access_token
+      const user = payload?.user
 
-      if (response.data && response.data.access_token) {
+      if (accessToken && user) {
         // Store token in localStorage
-        localStorage.setItem('superAdminToken', response.data.access_token)
-        localStorage.setItem('superAdminUser', JSON.stringify(response.data.user))
+        localStorage.setItem('superAdminToken', accessToken)
+        localStorage.setItem('superAdminUser', JSON.stringify(user))
         
         // Ensure localStorage is written before navigation
         // Use a small delay to ensure state is persisted
@@ -43,6 +46,8 @@ export default function SuperAdminLoginPage() {
         
         // Use replace to avoid adding to history
         router.replace('/super-admin/dashboard')
+      } else {
+        throw new Error('Login response missing token or user data')
       }
     } catch (error: any) {
       const errorMessage = error.response?.data?.message || 'Invalid email or password'

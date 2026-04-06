@@ -62,19 +62,21 @@ export class PayrollCalculationService {
           effectiveFrom: { lte: firstOfMonth },
         },
         orderBy: { effectiveFrom: "desc" },
-        include: { components: true },
       });
 
       if (!structure) {
         console.log(`[DEBUG] No salary structure found for employee ${emp.id}, effectiveFrom <= ${firstOfMonth.toISOString()}`);
         continue;
       }
-      console.log(`[DEBUG] Found salary structure ${structure.id} with ${structure.components?.length || 0} components`);
+      const components = await prisma.salaryStructureComponent.findMany({
+        where: { structureId: structure.id },
+      });
+      console.log(`[DEBUG] Found salary structure ${structure.id} with ${components.length} components`);
 
-      const gross = structure.components
+      const gross = components
         .filter((c: any) => c.type === "EARNING")
         .reduce((sum: number, c: any) => sum + Number(c.amount), 0);
-      const baseDeductions = structure.components
+      const baseDeductions = components
         .filter((c: any) => c.type === "DEDUCTION")
         .reduce((sum: number, c: any) => sum + Number(c.amount), 0);
 
@@ -114,9 +116,11 @@ export class PayrollCalculationService {
         tenantId,
         payrollRunId,
         employeeId: emp.id,
-        grossSalary: gross,
-        deductions: totalEmpDeductions,
-        netSalary: net,
+        basic_salary: gross,
+        gross_pay: gross,
+        total_deductions: totalEmpDeductions,
+        net_pay: net,
+        status: "PENDING",
       });
     }
 

@@ -48,9 +48,16 @@ export default function SuperAdminDashboardPage() {
   const { data: paymentsData, isLoading: paymentsLoading } = usePayments({ limit: 1000 })
   const { data: paymentStats, isLoading: statsLoading } = usePaymentStats()
 
-  const tenants = tenantsData?.data || []
-  const subscriptions = subscriptionsData?.data || []
-  const payments = paymentsData?.data || []
+  const toArray = (value: any) => {
+    if (Array.isArray(value)) return value
+    if (Array.isArray(value?.data)) return value.data
+    if (Array.isArray(value?.data?.data)) return value.data.data
+    return []
+  }
+
+  const tenants = toArray(tenantsData)
+  const subscriptions = toArray(subscriptionsData)
+  const payments = toArray(paymentsData)
 
   // Calculate statistics
   const totalTenants = tenants.length

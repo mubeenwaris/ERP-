@@ -152,24 +152,25 @@ export class TenantSeedService {
   ): Promise<void> {
     this.logger.log("Seeding Admin User...");
 
+    const emailNorm = email.trim().toLowerCase();
     const hashedPassword = await bcrypt.hash(password, 10);
 
     await client.user.upsert({
-      where: { email },
+      where: { email: emailNorm },
       update: {
-        password,
+        password: hashedPassword,
         role: "ADMIN",
         status: "ACTIVE",
       },
       create: {
         name: "Admin User",
-        email,
-        password,
+        email: emailNorm,
+        password: hashedPassword,
         role: "ADMIN",
         status: "ACTIVE",
       },
     });
 
-    this.logger.log(`✅ Seeded Admin User: ${email}`);
+    this.logger.log(`✅ Seeded Admin User: ${emailNorm}`);
   }
 }

@@ -11,7 +11,7 @@ import Image from 'next/image'
 export default function LoginPage() {
   const [email, setEmail] = useState('')
   const [password, setPassword] = useState('')
-  const [tenantId, setTenantId] = useState('8549') // Default to test tenant
+  const [tenantId, setTenantId] = useState('')
   const [showPassword, setShowPassword] = useState(false)
   const [isSubmitting, setIsSubmitting] = useState(false)
   const [videoError, setVideoError] = useState(false)
@@ -236,12 +236,12 @@ export default function LoginPage() {
                   type="text"
                   value={tenantId}
                   onChange={(e) => setTenantId(e.target.value)}
-                  placeholder="Enter tenant ID (e.g., 8549)"
+                  placeholder="e.g. 0084, silk-production-factory, or full UUID"
                   required
                   className="h-12 px-4 bg-white/25 border-white/40 !text-white placeholder:text-white/70 rounded-xl focus:ring-2 focus:ring-green-400 focus:border-green-400 focus:bg-white/30 transition-all duration-300 backdrop-blur-sm shadow-sm"
                 />
                 <p className="text-xs text-gray-200 mt-1 drop-shadow-sm">
-                  Required: Use the 4-digit code or full tenant ID.
+                  From Super Admin → Tenants: short code, subdomain, or tenant UUID (not the master row number alone unless it matches your short code).
                 </p>
               </div>
 

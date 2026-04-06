@@ -58,11 +58,21 @@ export class CreateTenantDto {
     example:
       "postgresql://user:password@localhost:5432/tenant_db?schema=public",
     description:
-      "PostgreSQL connection string for tenant database. Database must be created manually before provisioning.",
+      "PostgreSQL admin/base connection string used to create and provision the tenant database automatically.",
   })
   @IsString()
   @MinLength(10)
   databaseUrl: string;
+
+  @ApiProperty({
+    example: "req_20260401_acme_001",
+    required: false,
+    description:
+      "Optional idempotency key to prevent duplicate tenant provisioning on retries.",
+  })
+  @IsOptional()
+  @IsString()
+  requestId?: string;
 
   @ApiProperty({
     example: "admin@tenant.com",

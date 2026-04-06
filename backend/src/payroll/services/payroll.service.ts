@@ -32,12 +32,18 @@ export class PayrollService {
 
   async createSalaryStructure(tenant: TenantRequestUser, dto: CreateSalaryStructureDto) {
     const prisma = await this.getTenantClient(tenant.tenantId);
+    const baseSalaryFromComponents =
+      dto.components
+        ?.filter((c) => c.type === "EARNING")
+        .reduce((sum, c) => sum + Number(c.amount || 0), 0) ?? 0;
+    const baseSalary = dto.baseSalary ?? baseSalaryFromComponents;
 
     const structure = await prisma.$transaction(async (tx: any) => {
       const base = await this.salaryStructuresRepo.create(tx, {
         tenantId: tenant.tenantId,
         employeeId: dto.employeeId,
         name: dto.name,
+        base_salary: baseSalary,
         effectiveFrom: new Date(dto.effectiveFrom),
         isActive: dto.isActive ?? true,
         createdBy: tenant.id,
@@ -75,10 +81,17 @@ export class PayrollService {
     if (!existing || existing.tenantId !== tenant.tenantId) throw new NotFoundException("Salary structure not found");
 
     await prisma.$transaction(async (tx: any) => {
+      const nextBaseSalaryFromComponents =
+        dto.components
+          ?.filter((c) => c.type === "EARNING")
+          .reduce((sum, c) => sum + Number(c.amount || 0), 0);
+
       await this.salaryStructuresRepo.update(tx, id, {
         ...(dto.name !== undefined && { name: dto.name }),
         ...(dto.effectiveFrom && { effectiveFrom: new Date(dto.effectiveFrom) }),
         ...(dto.isActive !== undefined && { isActive: dto.isActive }),
+        ...(dto.baseSalary !== undefined && { base_salary: dto.baseSalary }),
+        ...(dto.baseSalary === undefined && nextBaseSalaryFromComponents !== undefined && { base_salary: nextBaseSalaryFromComponents }),
       });
 
       if (dto.components) {
@@ -100,10 +113,12 @@ export class PayrollService {
 
   async createPayrollRun(tenant: TenantRequestUser, dto: CreatePayrollRunDto) {
     const prisma = await this.getTenantClient(tenant.tenantId);
+    const runDate = new Date(Date.UTC(dto.year, dto.month - 1, 1));
     return this.runsRepo.create(prisma, {
       tenantId: tenant.tenantId,
       month: dto.month,
       year: dto.year,
+      run_date: runDate,
       departmentId: dto.departmentId ?? null,
       status: "DRAFT",
       createdBy: tenant.id,
@@ -146,7 +161,15 @@ export class PayrollService {
       if (rows.length) {
         await this.payrollEmployeesRepo.createMany(tx, rows);
       }
-      await this.runsRepo.updateStatus(tx, run.id, "CALCULATED");
+      await tx.payrollRun.update({
+        where: { id: run.id },
+        data: {
+          status: "CALCULATED",
+          total_employees: rows.length,
+          total_gross_pay: totalGross,
+          total_net_pay: totalNet,
+        },
+      });
     });
 
     return {
@@ -179,7 +202,7 @@ export class PayrollService {
     if (run.status !== "APPROVED") throw new BadRequestException("Only approved runs can be posted");
 
     const employees = await this.payrollEmployeesRepo.findByRun(prisma, id);
-    const totalNet = employees.reduce((sum, e: any) => sum + Number(e.netSalary), 0);
+    const totalNet = employees.reduce((sum, e: any) => sum + Number(e.net_pay), 0);
 
     await prisma.$transaction(async (tx: any) => {
       // Post a single summarized financial event for now
@@ -212,14 +235,14 @@ export class PayrollService {
 
     const rows = employees.map((pe: any) => ({
       tenantId: tenant.tenantId,
-      payrollEmployeeId: pe.id,
       employeeId: pe.employeeId,
       month: run.month,
       year: run.year,
-      grossSalary: pe.grossSalary,
-      deductions: pe.deductions,
-      netSalary: pe.netSalary,
-      pdfUrl: null,
+      payslip_number: `PS-${run.year}-${String(run.month).padStart(2, "0")}-${pe.employeeId.slice(-6)}-${Date.now().toString().slice(-4)}`,
+      basic_salary: pe.basic_salary,
+      gross_pay: pe.gross_pay,
+      total_deductions: pe.total_deductions,
+      net_pay: pe.net_pay,
       createdBy: tenant.id,
     }));
 

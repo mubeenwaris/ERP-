@@ -17,7 +17,13 @@ npx prisma generate --schema=prisma/schema.prisma
 echo "[entrypoint] Skipping Prisma migrate deploy (master). Master schema is created idempotently by Postgres init script."
 
 echo "[entrypoint] Applying Prisma migrations (tenant)..."
-npx prisma migrate deploy --schema=prisma/schema.prisma
+if [ "$NODE_ENV" = "development" ]; then
+  echo "[entrypoint] Development mode detected, using prisma migrate dev"
+  npx prisma migrate dev --schema=prisma/schema.prisma --accept-data-loss || echo "[entrypoint] Migration dev completed or failed"
+else
+  echo "[entrypoint] Production mode detected, using prisma migrate deploy"
+  npx prisma migrate deploy --schema=prisma/schema.prisma
+fi
 
 if [ "${AUTO_SEED_LOCAL:-false}" = "true" ]; then
   echo "[entrypoint] AUTO_SEED_LOCAL=true, seeding master+tenant minimal data..."

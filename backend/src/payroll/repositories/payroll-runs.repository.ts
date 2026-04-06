@@ -2,24 +2,27 @@ import { Injectable } from "@nestjs/common";
 
 @Injectable()
 export class PayrollRunsRepository {
+  private async withRelations(prisma: any, run: any) {
+    if (!run) return null;
+
+    const [employees, department] = await Promise.all([
+      prisma.payrollEmployee.findMany({
+        where: { payrollRunId: run.id },
+        orderBy: { createdAt: "asc" },
+      }),
+      run.departmentId ? prisma.department.findUnique({ where: { id: run.departmentId } }) : Promise.resolve(null),
+    ]);
+
+    return { ...run, employees, department };
+  }
+
   async create(prisma: any, data: any) {
     return prisma.payrollRun.create({ data });
   }
 
   async findById(prisma: any, id: string) {
-    return prisma.payrollRun.findUnique({
-      where: { id },
-      include: {
-        employees: {
-          include: {
-            employee: {
-              include: { department: true },
-            },
-          },
-        },
-        department: true,
-      },
-    });
+    const run = await prisma.payrollRun.findUnique({ where: { id } });
+    return this.withRelations(prisma, run);
   }
 
   async list(prisma: any, tenantId: string, where: any = {}) {

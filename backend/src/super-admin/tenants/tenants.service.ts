@@ -21,6 +21,7 @@ import { TenantResolverService } from "../../common/services/tenant-resolver.ser
 import { CloudinaryService } from "../../common/services/cloudinary.service";
 import { UpdateBrandingDto } from "../../auth/dto/update-branding.dto";
 import * as bcrypt from "bcrypt";
+import { SuperAdminAuditService } from "../audit/super-admin-audit.service";
 
 @Injectable()
 export class TenantsService {
@@ -36,7 +37,13 @@ export class TenantsService {
     private passwordEncryptionService: PasswordEncryptionService,
     private tenantResolver: TenantResolverService,
     private cloudinaryService: CloudinaryService,
+    private superAdminAuditService: SuperAdminAuditService,
   ) { }
+
+  private sanitizeTenant<T extends Record<string, any>>(tenant: T): Omit<T, "databaseUrl"> {
+    const { databaseUrl, ...safeTenant } = tenant;
+    return safeTenant as Omit<T, "databaseUrl">;
+  }
 
   private async ensurePasswordChangedAtColumn(tenantClient: PrismaClient) {
     await tenantClient.$executeRawUnsafe(`
@@ -85,53 +92,22 @@ export class TenantsService {
       }
     }
 
-    // Validate and test database connection
-    this.logger.log("Validating database connection...");
-    const connectionValidation =
-      await this.tenantProvisioningService.validateAndTestConnection(
-        createTenantDto.databaseUrl,
-      );
-
-    if (!connectionValidation.valid) {
-      throw new BadRequestException(connectionValidation.message);
-    }
-
-    // Extract database name from connection string for reference
-    // Format: postgresql://user:pass@host:port/database?schema=public
-    const dbUrlMatch = createTenantDto.databaseUrl.match(
-      /\/\/(?:[^:]+:[^@]+@)?([^\/:]+)(?::\d+)?\/([^?]+)/,
-    );
-    const databaseHost = dbUrlMatch ? dbUrlMatch[1] : null;
-    const databaseName =
-      databaseHost && databaseHost.includes(".proxy.rlwy.net")
-        ? `${databaseHost.replace(".proxy.rlwy.net", "")}_${Date.now()}_${Math.random().toString(36).substring(2, 8)}`
-        : dbUrlMatch
-          ? dbUrlMatch[2]
-          : `tenant_${Date.now()}_${Math.random().toString(36).substring(2, 9)}`;
-
-    // Ensure database name is unique before provisioning
-    const existingByDatabase = await this.masterPrisma.tenant.findUnique({
-      where: { databaseName },
-    });
-
-    if (existingByDatabase) {
-      throw new ConflictException(
-        "A tenant already uses this database connection. Please provide a dedicated database for each tenant.",
-      );
-    }
-
     // Provision tenant database (migrations, seeding, admin user)
     this.logger.log("Provisioning tenant database...");
     let encryptedDatabaseUrl: string;
+    let databaseName: string;
 
     try {
       const provisioningResult =
         await this.tenantProvisioningService.provisionTenant(
           createTenantDto.databaseUrl,
+          createTenantDto.name,
           createTenantDto.adminEmail,
           createTenantDto.adminPassword,
+          createTenantDto.requestId,
         );
       encryptedDatabaseUrl = provisioningResult.encryptedUrl;
+      databaseName = provisioningResult.databaseName;
       this.logger.log("✅ Tenant database provisioned successfully");
     } catch (error: any) {
       this.logger.error(`❌ Provisioning failed: ${error.message}`);
@@ -169,7 +145,7 @@ export class TenantsService {
               subdomain ||
               createTenantDto.name.toLowerCase().replace(/\s+/g, "-"),
             shortTenantId: shortTenantId,
-            databaseName: databaseName,
+            databaseName: databaseName!,
             databaseUrl: encryptedDatabaseUrl,
             brandingName: createTenantDto.name,
             brandingLogoUrl: "/images/logo.png",
@@ -188,6 +164,17 @@ export class TenantsService {
         this.logger.log(
           `✅ Tenant created successfully: ${tenant.id} (${tenant.shortTenantId}) - ${tenant.name}`,
         );
+        await this.superAdminAuditService.logAction({
+          action: "TENANT_CREATE",
+          targetType: "TENANT",
+          targetId: tenant.id,
+          metadata: {
+            name: tenant.name,
+            shortTenantId: tenant.shortTenantId,
+            databaseName,
+            requestId: createTenantDto.requestId,
+          },
+        });
 
         // Store encrypted admin password for super admin access
         if (createTenantDto.adminEmail && createTenantDto.adminPassword) {
@@ -216,7 +203,7 @@ export class TenantsService {
           });
         }
 
-        return tenant;
+        return this.sanitizeTenant(tenant);
       } catch (error: any) {
         if (
           this.isShortTenantIdConflict(error) &&
@@ -425,7 +412,7 @@ export class TenantsService {
       this.logger.log(`Found ${tenants.length} tenants (total: ${total})`);
 
       return {
-        data: tenants,
+        data: tenants.map((tenant) => this.sanitizeTenant(tenant as any)),
         meta: {
           page: finalPage,
           limit: finalLimit,
@@ -462,7 +449,7 @@ export class TenantsService {
     ]);
 
     return {
-      data: tenants,
+      data: tenants.map((tenant) => this.sanitizeTenant(tenant as any)),
       meta: {
         page: finalPage,
         limit: finalLimit,
@@ -501,16 +488,6 @@ export class TenantsService {
       throw new NotFoundException("Tenant not found");
     }
 
-    // Enrich with decrypted DB URL and current admin email for super admin view
-    let databaseUrlDecrypted: string | null = null;
-    try {
-      databaseUrlDecrypted = this.encryptionService.decrypt(
-        tenant.databaseUrl as any,
-      );
-    } catch {
-      databaseUrlDecrypted = (tenant as any).databaseUrl;
-    }
-
     let adminEmail: string | null = null;
     try {
       const tenantClient = await this.multiTenantPrisma.getTenantClient(
@@ -528,8 +505,7 @@ export class TenantsService {
     }
 
     return {
-      ...tenant,
-      databaseUrlDecrypted,
+      ...this.sanitizeTenant(tenant as any),
       adminEmail,
     };
   }
@@ -650,6 +626,12 @@ export class TenantsService {
         },
       },
     });
+    await this.superAdminAuditService.logAction({
+      action: "TENANT_UPDATE",
+      targetType: "TENANT",
+      targetId: id,
+      metadata: { fields: Object.keys(updateData) },
+    });
 
     // If DB connection changed, disconnect cached tenant client
     if (updatedDatabaseUrlEncrypted) {
@@ -718,17 +700,23 @@ export class TenantsService {
       }
     }
 
-    return updatedTenant;
+    return this.sanitizeTenant(updatedTenant as any);
   }
 
   async remove(id: string) {
     await this.findOne(id); // Verify tenant exists
 
     // Soft delete
-    return this.masterPrisma.tenant.update({
+    const deleted = await this.masterPrisma.tenant.update({
       where: { id },
       data: { deletedAt: new Date(), isActive: false },
     });
+    await this.superAdminAuditService.logAction({
+      action: "TENANT_SOFT_DELETE",
+      targetType: "TENANT",
+      targetId: id,
+    });
+    return this.sanitizeTenant(deleted as any);
   }
 
   async restoreTenant(id: string) {
@@ -747,28 +735,44 @@ export class TenantsService {
     });
   }
 
-  async suspend(id: string, reason?: string) {
+  async suspend(id: string, reason?: string, actorEmail?: string) {
     const tenant = await this.findOne(id);
-
-    return this.masterPrisma.tenant.update({
+    const updated = await this.masterPrisma.tenant.update({
       where: { id },
       data: {
         isSuspended: true,
         suspensionReason: reason || "Suspended by super admin",
       },
     });
+    await this.multiTenantPrisma.refreshTenantStatus(id);
+    await this.superAdminAuditService.logAction({
+      action: "TENANT_SUSPEND",
+      actorEmail,
+      targetType: "TENANT",
+      targetId: id,
+      metadata: { reason: reason || "Suspended by super admin" },
+    });
+    return this.sanitizeTenant(updated as any);
   }
 
-  async unsuspend(id: string) {
-    const tenant = await this.findOne(id);
-
-    return this.masterPrisma.tenant.update({
+  async activate(id: string, actorEmail?: string) {
+    await this.findOne(id);
+    const updated = await this.masterPrisma.tenant.update({
       where: { id },
       data: {
+        isActive: true,
         isSuspended: false,
         suspensionReason: null,
       },
     });
+    await this.multiTenantPrisma.refreshTenantStatus(id);
+    await this.superAdminAuditService.logAction({
+      action: "TENANT_ACTIVATE",
+      actorEmail,
+      targetType: "TENANT",
+      targetId: id,
+    });
+    return this.sanitizeTenant(updated as any);
   }
 
   /**

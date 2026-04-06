@@ -47,6 +47,7 @@ import {
   Ban,
   Briefcase,
   DollarSign,
+  BookOpen,
 } from 'lucide-react'
 import { Button } from '@/components/ui/button'
 import { Badge } from '@/components/ui/badge'
@@ -425,7 +426,45 @@ const navigationSections = [
     ]
   },
   {
-// ... (rest of the code remains the same)
+    name: 'Financial',
+    items: [
+      {
+        name: 'Financial Management',
+        href: '/dashboard/financial',
+        icon: DollarSign,
+        hasSubmenu: true,
+        submenu: [
+          { name: 'Financial Dashboard', href: '/dashboard/financial', icon: BarChart3 },
+          { name: 'Chart of Accounts', href: '/dashboard/financial/coa', icon: FileText },
+          { name: 'Add Account', href: '/dashboard/financial/coa/create', icon: Plus },
+          { name: 'Journal Entries', href: '/dashboard/financial/journal', icon: FileText },
+          { name: 'New Entry', href: '/dashboard/financial/journal/create', icon: Plus },
+          { name: 'Financial Reports', href: '/dashboard/financial/reports', icon: TrendingUp },
+          { name: 'AP Aging', href: '/dashboard/financial/accounts-payable/aging', icon: Clock },
+          { name: 'AR Aging', href: '/dashboard/financial/accounts-receivable/aging', icon: Clock },
+          { name: 'AP Bills', href: '/dashboard/financial/accounts-payable/bills', icon: FileText },
+          { name: 'AP Payments', href: '/dashboard/financial/accounts-payable/payments', icon: Wallet },
+          { name: 'Vendors', href: '/dashboard/financial/accounts-payable/vendors', icon: Archive },
+          { name: 'AR Invoices', href: '/dashboard/financial/accounts-receivable/invoices', icon: FileText },
+          { name: 'AR Payments', href: '/dashboard/financial/accounts-receivable/payments', icon: Wallet },
+          { name: 'Create Invoice', href: '/dashboard/financial/accounts-receivable/invoices/new', icon: Plus },
+          { name: 'Record Payment', href: '/dashboard/financial/accounts-receivable/payments/new', icon: Plus },
+          { name: 'Bank Accounts', href: '/dashboard/financial/cash-management/accounts', icon: DollarSign },
+          { name: 'Bank Transactions', href: '/dashboard/financial/cash-management/transactions', icon: ArrowLeftRight },
+          { name: 'Cash Transactions', href: '/dashboard/financial/cash-management/transactions/new', icon: ArrowLeftRight },
+          { name: 'Fixed Assets', href: '/dashboard/financial/fixed-assets', icon: Package },
+          { name: 'Add Fixed Asset', href: '/dashboard/financial/fixed-assets/new', icon: Plus },
+          { name: 'Depreciation Run', href: '/dashboard/financial/fixed-assets/depreciation/run', icon: RotateCcw },
+          { name: 'Budgets', href: '/dashboard/financial/budgeting', icon: BookOpen },
+          { name: 'Budget Variance', href: '/dashboard/financial/budgeting/variance', icon: TrendingUp },
+          { name: 'Cash Flow', href: '/dashboard/financial/reports/cash-flow', icon: DollarSign },
+          { name: 'Profit & Loss', href: '/dashboard/financial/reports/profit-loss', icon: TrendingUp },
+          { name: 'Balance Sheet', href: '/dashboard/financial/reports/balance-sheet', icon: BarChart3 },
+        ]
+      },
+    ]
+  },
+  {
     name: 'System',
     items: [
       { name: 'Audit Logs', href: '/dashboard/audit', icon: FileText, hasSubmenu: false },

@@ -31,8 +31,15 @@ export default function SubscriptionsPage() {
     notes: '',
   })
 
+  const toArray = (value: any) => {
+    if (Array.isArray(value)) return value
+    if (Array.isArray(value?.data)) return value.data
+    if (Array.isArray(value?.data?.data)) return value.data.data
+    return []
+  }
+
   const { data: tenantsData } = useTenants({ limit: 1000 })
-  const tenants = tenantsData?.data || []
+  const tenants = toArray(tenantsData)
 
   const { data, isLoading, refetch } = useSubscriptions({
     page: currentPage,
@@ -44,7 +51,7 @@ export default function SubscriptionsPage() {
   const updateSubscription = useUpdateSubscription()
   const cancelSubscription = useCancelSubscription()
 
-  const subscriptions = data?.data || []
+  const subscriptions = toArray(data)
   const totalPages = data?.meta?.totalPages || 1
 
   const handleCreate = async () => {

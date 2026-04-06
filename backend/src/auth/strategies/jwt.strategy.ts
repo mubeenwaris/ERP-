@@ -1,8 +1,14 @@
 import { ExtractJwt, Strategy } from "passport-jwt";
 import { PassportStrategy } from "@nestjs/passport";
-import { Injectable, UnauthorizedException, Logger } from "@nestjs/common";
+import {
+  Injectable,
+  UnauthorizedException,
+  ForbiddenException,
+  Logger,
+} from "@nestjs/common";
 import { ConfigService } from "@nestjs/config";
 import { MasterPrismaService } from "../../master-prisma/master-prisma.service";
+import { TenantLifecycleService } from "../../common/services/tenant-lifecycle.service";
 
 @Injectable()
 export class JwtStrategy extends PassportStrategy(Strategy) {
@@ -11,6 +17,7 @@ export class JwtStrategy extends PassportStrategy(Strategy) {
   constructor(
     private configService: ConfigService,
     private masterPrisma: MasterPrismaService,
+    private tenantLifecycleService: TenantLifecycleService,
   ) {
     super({
       jwtFromRequest: ExtractJwt.fromAuthHeaderAsBearerToken(),
@@ -34,28 +41,7 @@ export class JwtStrategy extends PassportStrategy(Strategy) {
     // For tenant tokens, validate tenantId exists and tenant is active
     if (payload.tenantId) {
       try {
-        const tenant = await this.masterPrisma.tenant.findUnique({
-          where: { id: payload.tenantId },
-          select: {
-            id: true,
-            isActive: true,
-            isSuspended: true,
-          },
-        });
-
-        if (!tenant) {
-          this.logger.warn(`Tenant not found in JWT: ${payload.tenantId}`);
-          throw new UnauthorizedException("Invalid tenant");
-        }
-
-        if (!tenant.isActive || tenant.isSuspended) {
-          this.logger.warn(
-            `Tenant is inactive or suspended: ${payload.tenantId}`,
-          );
-          throw new UnauthorizedException(
-            "Tenant account is inactive or suspended",
-          );
-        }
+        await this.tenantLifecycleService.validateOrThrow(payload.tenantId);
 
         return {
           id: payload.sub,
@@ -66,6 +52,9 @@ export class JwtStrategy extends PassportStrategy(Strategy) {
         };
       } catch (error) {
         if (error instanceof UnauthorizedException) {
+          throw error;
+        }
+        if (error instanceof ForbiddenException) {
           throw error;
         }
         this.logger.error(`Error validating tenant in JWT: ${error.message}`);

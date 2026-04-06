@@ -1,5 +1,6 @@
 import { Injectable, Logger } from "@nestjs/common";
 import { MasterPrismaService } from "../../master-prisma/master-prisma.service";
+import { MultiTenantPrismaService } from "../../prisma/multi-tenant-prisma.service";
 import { Prisma } from "@prisma/client";
 const Decimal = Prisma.Decimal;
 type Decimal = Prisma.Decimal;
@@ -8,7 +9,10 @@ type Decimal = Prisma.Decimal;
 export class AnalyticsService {
   private readonly logger = new Logger(AnalyticsService.name);
 
-  constructor(private masterPrisma: MasterPrismaService) { }
+  constructor(
+    private masterPrisma: MasterPrismaService,
+    private multiTenantPrisma: MultiTenantPrismaService,
+  ) { }
 
   /**
    * Get dashboard overview statistics
@@ -236,7 +240,10 @@ export class AnalyticsService {
       totalTenants: await this.masterPrisma.tenant.count(),
       totalSubscriptions: await this.masterPrisma.subscription.count(),
       totalPayments: await this.masterPrisma.payment.count(),
-      message: "Usage metrics - to be implemented with actual usage tracking",
+      tenantPrisma: this.multiTenantPrisma.getConnectionStats(),
+      redisConfigured: Boolean(process.env.REDIS_URL),
+      message:
+        "Usage metrics include tenant Prisma connection cache stats; set REDIS_URL for distributed cache rollout.",
     };
   }
 

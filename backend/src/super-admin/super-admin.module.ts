@@ -4,6 +4,7 @@ import { TenantsModule } from "./tenants/tenants.module";
 import { SubscriptionsModule } from "./subscriptions/subscriptions.module";
 import { PaymentsModule } from "./payments/payments.module";
 import { AnalyticsModule } from "./analytics/analytics.module";
+import { SuperAdminAuditModule } from "./audit/super-admin-audit.module";
 
 @Module({
   imports: [
@@ -12,6 +13,7 @@ import { AnalyticsModule } from "./analytics/analytics.module";
     SubscriptionsModule,
     PaymentsModule,
     AnalyticsModule,
+    SuperAdminAuditModule,
   ],
   exports: [
     SuperAdminAuthModule,
@@ -19,6 +21,7 @@ import { AnalyticsModule } from "./analytics/analytics.module";
     SubscriptionsModule,
     PaymentsModule,
     AnalyticsModule,
+    SuperAdminAuditModule,
   ],
 })
 export class SuperAdminModule {}

@@ -10,7 +10,9 @@ import { Request, Response, NextFunction } from "express";
 import { JwtService } from "@nestjs/jwt";
 import { MultiTenantPrismaService } from "../../prisma/multi-tenant-prisma.service";
 import { TenantResolverService } from "../services/tenant-resolver.service";
+import { TenantLifecycleService } from "../services/tenant-lifecycle.service";
 import { PrismaClient } from "@prisma/client";
+import { TenantPrismaContextService } from "../../prisma/tenant-prisma-context.service";
 
 /**
  * Extended Express Request interface to include tenant context
@@ -55,6 +57,8 @@ export class TenantContextMiddleware implements NestMiddleware {
     private readonly multiTenantPrisma: MultiTenantPrismaService,
     private readonly jwtService: JwtService,
     private readonly tenantResolver: TenantResolverService,
+    private readonly tenantLifecycle: TenantLifecycleService,
+    private readonly tenantPrismaContext: TenantPrismaContextService,
   ) {}
 
   async use(
@@ -98,6 +102,7 @@ export class TenantContextMiddleware implements NestMiddleware {
       }
 
       // Get tenant client
+      await this.tenantLifecycle.validateOrThrow(tenantId);
       const tenantClient =
         await this.multiTenantPrisma.getTenantClient(tenantId);
 
@@ -108,7 +113,10 @@ export class TenantContextMiddleware implements NestMiddleware {
       this.logger.debug(
         `Tenant context attached: ${tenantId} for path: ${requestPath}`,
       );
-      return next();
+      return this.tenantPrismaContext.runWithTenantClient(
+        tenantClient,
+        () => next(),
+      );
     } catch (error) {
       this.logger.error(
         `Tenant context error on ${requestPath}: ${error.message}`,
@@ -145,22 +153,29 @@ export class TenantContextMiddleware implements NestMiddleware {
 
   /**
    * Extract tenant ID from request
-   * Priority: Header > JWT > Subdomain
+   * Priority when Bearer token is present: JWT tenantId (source of truth) > header.
+   * Stale X-Tenant-Id in the browser must not override the signed-in tenant.
+   * Without Bearer: X-Tenant-Id > subdomain (for unauthenticated or token-less calls).
    */
   private async extractTenantId(req: TenantRequest): Promise<string | null> {
-    // 1. Try X-Tenant-Id header (highest priority for API calls)
-    const headerValue = req.headers["x-tenant-id"];
-    let headerTenantId: string | null = null;
+    const headerTenantId = this.getHeaderTenantId(req);
+    const jwtTenantId = await this.extractTenantIdFromJWT(req);
 
-    if (typeof headerValue === "string" && headerValue.trim() !== "") {
-      headerTenantId = headerValue.trim();
-    } else if (Array.isArray(headerValue)) {
-      const firstValid = headerValue.find(
-        (value) => value && value.trim() !== "",
-      );
-      if (firstValid) {
-        headerTenantId = firstValid.trim();
+    const authHeader = req.headers.authorization;
+    const hasBearer =
+      typeof authHeader === "string" && authHeader.startsWith("Bearer ");
+
+    if (hasBearer && jwtTenantId) {
+      if (headerTenantId) {
+        const resolvedHeader =
+          await this.tenantResolver.resolveToId(headerTenantId);
+        if (resolvedHeader && resolvedHeader !== jwtTenantId) {
+          this.logger.warn(
+            `Ignoring X-Tenant-Id (${headerTenantId}) in favor of JWT tenant (${jwtTenantId})`,
+          );
+        }
       }
+      return jwtTenantId;
     }
 
     if (headerTenantId) {
@@ -174,20 +189,33 @@ export class TenantContextMiddleware implements NestMiddleware {
       );
     }
 
-    // 2. Try JWT token payload (will contain tenantId in Phase 5)
-    const jwtTenantId = await this.extractTenantIdFromJWT(req);
     if (jwtTenantId) {
       this.logger.debug(`Tenant ID from JWT: ${jwtTenantId}`);
       return jwtTenantId;
     }
 
-    // 3. Try subdomain (optional, for future use)
     const subdomainTenantId = await this.extractTenantIdFromSubdomain(req);
     if (subdomainTenantId) {
       this.logger.debug(`Tenant ID from subdomain: ${subdomainTenantId}`);
       return subdomainTenantId;
     }
 
+    return null;
+  }
+
+  private getHeaderTenantId(req: TenantRequest): string | null {
+    const headerValue = req.headers["x-tenant-id"];
+    if (typeof headerValue === "string" && headerValue.trim() !== "") {
+      return headerValue.trim();
+    }
+    if (Array.isArray(headerValue)) {
+      const firstValid = headerValue.find(
+        (value) => value && value.trim() !== "",
+      );
+      if (firstValid) {
+        return firstValid.trim();
+      }
+    }
     return null;
   }
 

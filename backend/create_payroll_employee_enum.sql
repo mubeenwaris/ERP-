@@ -1,0 +1,1 @@
+CREATE TYPE "PayrollEmployeeStatus" AS ENUM ('PENDING', 'CALCULATED', 'APPROVED', 'PAID');

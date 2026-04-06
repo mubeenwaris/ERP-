@@ -37,6 +37,12 @@ export class CreateSalaryStructureDto {
   @IsBoolean()
   isActive?: boolean;
 
+  @ApiPropertyOptional({ description: "Base salary amount. If omitted, sum of earning components is used." })
+  @IsOptional()
+  @IsNumber()
+  @Min(0)
+  baseSalary?: number;
+
   @ApiProperty({ type: [CreateSalaryStructureComponentDto] })
   @IsArray()
   components: CreateSalaryStructureComponentDto[];
@@ -57,6 +63,12 @@ export class UpdateSalaryStructureDto {
   @IsOptional()
   @IsBoolean()
   isActive?: boolean;
+
+  @ApiPropertyOptional()
+  @IsOptional()
+  @IsNumber()
+  @Min(0)
+  baseSalary?: number;
 
   @ApiPropertyOptional({ type: [CreateSalaryStructureComponentDto] })
   @IsOptional()

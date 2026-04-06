@@ -20,6 +20,10 @@ import { EncryptionService } from "../../prisma/encryption.service";
 @Injectable()
 export class TenantProvisioningService {
   private readonly logger = new Logger(TenantProvisioningService.name);
+  private readonly idempotencyCache = new Map<
+    string,
+    { encryptedUrl: string; databaseName: string; databaseUrl: string }
+  >();
 
   constructor(
     private readonly migrationService: TenantMigrationService,
@@ -75,6 +79,21 @@ export class TenantProvisioningService {
     } finally {
       await adminClient.end().catch(() => undefined);
     }
+  }
+
+  private buildTenantConnectionString(
+    baseConnectionString: string,
+    databaseName: string,
+  ): string {
+    const url = new URL(baseConnectionString);
+    url.pathname = `/${databaseName}`;
+    return url.toString();
+  }
+
+  private generateDatabaseName(seed: string): string {
+    const normalized = seed.toLowerCase().replace(/[^a-z0-9]+/g, "_").replace(/^_+|_+$/g, "");
+    const suffix = `${Date.now()}_${Math.random().toString(36).slice(2, 8)}`;
+    return `tenant_${normalized || "org"}_${suffix}`.slice(0, 63);
   }
 
   private async dropDatabaseIfExists(connectionString: string, databaseName: string) {
@@ -213,11 +232,21 @@ export class TenantProvisioningService {
    * @returns Promise<{ encryptedUrl: string }>
    */
   async provisionTenant(
-    connectionString: string,
+    baseConnectionString: string,
+    tenantName: string,
     adminEmail: string,
     adminPassword: string,
-  ): Promise<{ encryptedUrl: string }> {
+    requestId?: string,
+  ): Promise<{ encryptedUrl: string; databaseName: string; databaseUrl: string }> {
     this.logger.log("Starting tenant provisioning...");
+    if (requestId && this.idempotencyCache.has(requestId)) {
+      return this.idempotencyCache.get(requestId)!;
+    }
+    const databaseName = this.generateDatabaseName(tenantName);
+    const connectionString = this.buildTenantConnectionString(
+      baseConnectionString,
+      databaseName,
+    );
 
     // Step 1: Validate connection string
     const validation = this.validateConnectionString(connectionString);
@@ -229,7 +258,7 @@ export class TenantProvisioningService {
     }
 
     // Step 2: Ensure database exists (create it if necessary)
-    const { databaseName, created } = await this.ensureDatabaseExists(
+    const { databaseName: ensuredDatabaseName, created } = await this.ensureDatabaseExists(
       connectionString,
     );
 
@@ -278,12 +307,16 @@ export class TenantProvisioningService {
 
       this.logger.log("✅ Tenant provisioning completed successfully");
 
-      return { encryptedUrl };
+      const result = { encryptedUrl, databaseName, databaseUrl: connectionString };
+      if (requestId) {
+        this.idempotencyCache.set(requestId, result);
+      }
+      return result;
     } catch (error: any) {
       this.logger.error(`❌ Provisioning failed: ${error.message}`);
       if (created) {
         // Only attempt rollback DB drop if we created it in this run
-        await this.dropDatabaseIfExists(connectionString, databaseName);
+        await this.dropDatabaseIfExists(connectionString, ensuredDatabaseName);
       }
       throw new BadRequestException(
         `Failed to provision tenant: ${error.message}`,

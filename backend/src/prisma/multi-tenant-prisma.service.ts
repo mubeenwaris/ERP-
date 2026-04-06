@@ -21,6 +21,11 @@ export class MultiTenantPrismaService implements OnModuleDestroy {
 
   // Cache of Prisma clients per tenant ID
   private readonly tenantClients = new Map<string, PrismaClient>();
+  private readonly clientLastUsed = new Map<string, number>();
+  private readonly maxClients = Number(process.env.TENANT_PRISMA_MAX_CLIENTS || 50);
+  private readonly idleTtlMs = Number(process.env.TENANT_PRISMA_IDLE_TTL_MS || 15 * 60 * 1000);
+  private readonly cleanupIntervalMs = Number(process.env.TENANT_PRISMA_CLEANUP_INTERVAL_MS || 60 * 1000);
+  private readonly cleanupTimer: NodeJS.Timeout;
 
   // Track tenant status to handle suspensions
   private readonly tenantStatusCache = new Map<
@@ -32,7 +37,13 @@ export class MultiTenantPrismaService implements OnModuleDestroy {
     private readonly masterPrisma: MasterPrismaService,
     private readonly encryptionService: EncryptionService,
     private readonly tenantResolver: TenantResolverService,
-  ) { }
+  ) {
+    this.cleanupTimer = setInterval(() => {
+      this.cleanupIdleClients().catch((error) =>
+        this.logger.error(`Idle cleanup error: ${error?.message || error}`),
+      );
+    }, this.cleanupIntervalMs);
+  }
 
   /**
    * Get Prisma client for a specific tenant
@@ -76,6 +87,7 @@ export class MultiTenantPrismaService implements OnModuleDestroy {
       try {
         await cachedClient.$queryRaw`SELECT 1`;
         this.logger.debug(`Using cached client for tenant ${cacheKey}`);
+        this.clientLastUsed.set(cacheKey, Date.now());
         return cachedClient;
       } catch (error) {
         this.logger.warn(
@@ -345,6 +357,8 @@ export class MultiTenantPrismaService implements OnModuleDestroy {
 
     // Cache the client
     this.tenantClients.set(cacheKey, client);
+    this.clientLastUsed.set(cacheKey, Date.now());
+    await this.evictClientsIfNeeded();
 
     return client;
   }
@@ -381,6 +395,7 @@ export class MultiTenantPrismaService implements OnModuleDestroy {
     } finally {
       this.tenantClients.delete(cacheKey);
       this.tenantStatusCache.delete(cacheKey);
+      this.clientLastUsed.delete(cacheKey);
     }
   }
 
@@ -471,10 +486,51 @@ export class MultiTenantPrismaService implements OnModuleDestroy {
     return this.tenantClients.has(tenantId);
   }
 
+  getConnectionStats() {
+    return {
+      connectedClients: this.tenantClients.size,
+      maxClients: this.maxClients,
+      idleTtlMs: this.idleTtlMs,
+      cleanupIntervalMs: this.cleanupIntervalMs,
+      tenants: Array.from(this.tenantClients.keys()),
+    };
+  }
+
   /**
    * Cleanup on module destroy
    */
   async onModuleDestroy() {
+    clearInterval(this.cleanupTimer);
     await this.disconnectAll();
+  }
+
+  private async evictClientsIfNeeded(): Promise<void> {
+    const connected = this.tenantClients.size;
+    if (connected <= this.maxClients) {
+      return;
+    }
+
+    const entries = Array.from(this.clientLastUsed.entries()).sort(
+      (a, b) => a[1] - b[1],
+    );
+    const toEvict = connected - this.maxClients;
+    const candidateIds = entries.slice(0, toEvict).map(([tenantId]) => tenantId);
+
+    for (const tenantId of candidateIds) {
+      await this.disconnectTenant(tenantId);
+      this.logger.warn(`Evicted Prisma client for tenant ${tenantId} due to max-client limit`);
+    }
+  }
+
+  private async cleanupIdleClients(): Promise<void> {
+    const now = Date.now();
+    const idleTenantIds = Array.from(this.clientLastUsed.entries())
+      .filter(([, lastUsed]) => now - lastUsed > this.idleTtlMs)
+      .map(([tenantId]) => tenantId);
+
+    for (const tenantId of idleTenantIds) {
+      await this.disconnectTenant(tenantId);
+      this.logger.debug(`Disconnected idle Prisma client for tenant ${tenantId}`);
+    }
   }
 }

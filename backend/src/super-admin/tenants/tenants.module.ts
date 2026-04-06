@@ -9,9 +9,15 @@ import { MultiTenantPrismaModule } from "../../prisma/multi-tenant-prisma.module
 import { ShortIdService } from "../../common/services/short-id.service";
 import { CloudinaryService } from "../../common/services/cloudinary.service";
 import { UsersModule } from "../../users/users.module";
+import { SuperAdminAuditModule } from "../audit/super-admin-audit.module";
 
 @Module({
-  imports: [MasterPrismaModule, MultiTenantPrismaModule, UsersModule],
+  imports: [
+    MasterPrismaModule,
+    MultiTenantPrismaModule,
+    UsersModule,
+    SuperAdminAuditModule,
+  ],
   controllers: [TenantsController],
   providers: [
     TenantsService,

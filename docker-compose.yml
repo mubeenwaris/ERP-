@@ -60,6 +60,8 @@ services:
         MASTER_DATABASE_URL: postgresql://${POSTGRES_USER}:${POSTGRES_PASSWORD}@db:5432/${POSTGRES_MASTER_DB}?schema=public
     container_name: inventory_backend
     restart: unless-stopped
+    entrypoint: ["node"]
+    command: ["dist/main.js"]
     env_file:
       - .env
     environment:
@@ -73,7 +75,7 @@ services:
       JWT_REFRESH_SECRET: ${JWT_REFRESH_SECRET}
       JWT_REFRESH_EXPIRES_IN: ${JWT_REFRESH_EXPIRES_IN}
       PORT: ${BACKEND_PORT}
-      NODE_ENV: ${NODE_ENV:-production}
+      NODE_ENV: ${NODE_ENV:-development}
       CORS_ORIGIN: ${CORS_ORIGIN}
       ENCRYPTION_KEY: ${ENCRYPTION_KEY}
       AUTO_SEED_LOCAL: ${AUTO_SEED_LOCAL:-false}

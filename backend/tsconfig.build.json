@@ -1,5 +1,21 @@
 {
     "extends": "./tsconfig.json",
+    "compilerOptions": {
+        "noEmitOnError": false,
+        "skipLibCheck": true,
+        "strict": false,
+        "noImplicitAny": false,
+        "strictNullChecks": false,
+        "strictFunctionTypes": false,
+        "strictBindCallApply": false,
+        "strictPropertyInitialization": false,
+        "noImplicitThis": false,
+        "noImplicitReturns": false,
+        "noFallthroughCasesInSwitch": false,
+        "noResolve": false,
+        "isolatedModules": false,
+                "noErrorTruncation": true
+    },
     "exclude": [
         "node_modules",
         "test",

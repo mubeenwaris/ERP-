@@ -11,6 +11,7 @@ import {
   UseInterceptors,
   UploadedFile,
   BadRequestException,
+  Request,
 } from "@nestjs/common";
 import {
   ApiTags,
@@ -150,20 +151,32 @@ export class TenantsController {
     return this.tenantsService.remove(id);
   }
 
-  @Post(":id/suspend")
+  @Patch(":id/suspend")
   @ApiOperation({ summary: "Suspend tenant" })
   @ApiParam({ name: "id", description: "Tenant ID" })
   @ApiResponse({ status: 200, description: "Tenant suspended successfully" })
-  suspend(@Param("id") id: string, @Body() body?: { reason?: string }) {
-    return this.tenantsService.suspend(id, body?.reason);
+  suspend(
+    @Param("id") id: string,
+    @Body() body?: { reason?: string },
+    @Request() req?: any,
+  ) {
+    return this.tenantsService.suspend(id, body?.reason, req?.user?.email);
+  }
+
+  @Patch(":id/activate")
+  @ApiOperation({ summary: "Activate tenant" })
+  @ApiParam({ name: "id", description: "Tenant ID" })
+  @ApiResponse({ status: 200, description: "Tenant activated successfully" })
+  activate(@Param("id") id: string, @Request() req?: any) {
+    return this.tenantsService.activate(id, req?.user?.email);
   }
 
   @Post(":id/unsuspend")
-  @ApiOperation({ summary: "Unsuspend tenant" })
+  @ApiOperation({ summary: "Unsuspend tenant (backward-compatible alias)" })
   @ApiParam({ name: "id", description: "Tenant ID" })
   @ApiResponse({ status: 200, description: "Tenant unsuspended successfully" })
-  unsuspend(@Param("id") id: string) {
-    return this.tenantsService.unsuspend(id);
+  unsuspend(@Param("id") id: string, @Request() req?: any) {
+    return this.tenantsService.activate(id, req?.user?.email);
   }
 
   @Get(":id/users/:userEmail/password")

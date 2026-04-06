@@ -2,6 +2,22 @@ import { Injectable } from "@nestjs/common";
 
 @Injectable()
 export class SalaryStructuresRepository {
+  private async withRelations(prisma: any, structure: any) {
+    if (!structure) return null;
+
+    const [components, employee] = await Promise.all([
+      prisma.salaryStructureComponent.findMany({
+        where: { structureId: structure.id },
+        orderBy: { createdAt: "asc" },
+      }),
+      structure.employeeId
+        ? prisma.employee.findUnique({ where: { id: structure.employeeId } })
+        : Promise.resolve(null),
+    ]);
+
+    return { ...structure, components, employee };
+  }
+
   async create(prisma: any, data: any) {
     return prisma.salaryStructure.create({ data });
   }
@@ -11,18 +27,17 @@ export class SalaryStructuresRepository {
   }
 
   async findById(prisma: any, id: string) {
-    return prisma.salaryStructure.findUnique({
-      where: { id },
-      include: { components: true, employee: true },
-    });
+    const structure = await prisma.salaryStructure.findUnique({ where: { id } });
+    return this.withRelations(prisma, structure);
   }
 
   async list(prisma: any, tenantId: string, where: any = {}) {
-    return prisma.salaryStructure.findMany({
+    const structures = await prisma.salaryStructure.findMany({
       where: { tenantId, ...where },
-      include: { components: true, employee: true },
       orderBy: { effectiveFrom: "desc" },
     });
+    if (!structures.length) return [];
+    return Promise.all(structures.map((s: any) => this.withRelations(prisma, s)));
   }
 
   async replaceComponents(prisma: any, structureId: string, rows: any[]) {

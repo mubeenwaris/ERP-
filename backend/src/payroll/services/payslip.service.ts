@@ -42,11 +42,6 @@ export class PayslipService {
             position: true,
           },
         },
-        payrollEmployee: {
-          include: {
-            payrollRun: true,
-          },
-        },
       },
     });
 
@@ -69,12 +64,12 @@ export class PayslipService {
           employeeCode: payslip.employee?.employeeCode || 'N/A',
           department: payslip.employee?.department?.name || 'N/A',
           position: payslip.employee?.position?.title || 'N/A',
-          payPeriod: payslip.payrollEmployee?.payrollRun?.month && payslip.year
+          payPeriod: payslip.year && payslip.month
             ? `${payslip.year}-${payslip.month.toString().padStart(2, '0')}` 
             : 'N/A',
-          grossSalary: payslip.grossSalary || 0,
-          deductions: payslip.deductions || 0,
-          netSalary: payslip.netSalary || 0,
+          grossSalary: Number(payslip.gross_pay) || 0,
+          deductions: Number(payslip.total_deductions) || 0,
+          netSalary: Number(payslip.net_pay) || 0,
           generatedDate: new Date().toLocaleDateString(),
         }
       ]

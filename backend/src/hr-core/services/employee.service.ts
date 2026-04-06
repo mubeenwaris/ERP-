@@ -480,9 +480,9 @@ export class EmployeeService {
   async getManagers(tenantId: string) {
     const prisma = await this.getTenantClient(tenantId);
     
-    // Get all employees
+    // Get all active employees who can be assigned as managers
     const allEmployees = await prisma.employee.findMany({
-      where: { tenantId },
+      where: { status: 'ACTIVE' }, // Only get active employees
       select: {
         id: true,
         employeeCode: true,
@@ -499,15 +499,10 @@ export class EmployeeService {
       }
     });
 
-    // Filter to only show employees who are assigned as managers to others
-    const managers = allEmployees.filter(emp => 
-      allEmployees.some(other => other.managerId === emp.id)
-    );
-
-    // Count assigned employees for each manager
-    const managersWithCount = managers.map(manager => ({
-      ...manager,
-      assignedEmployeesCount: allEmployees.filter(emp => emp.managerId === manager.id).length
+    // Count assigned employees for each manager (for display purposes)
+    const managersWithCount = allEmployees.map(employee => ({
+      ...employee,
+      assignedEmployeesCount: allEmployees.filter(emp => emp.managerId === employee.id).length
     }));
 
     return managersWithCount;
@@ -518,8 +513,7 @@ export class EmployeeService {
 
     const employee = await prisma.employee.findFirst({
       where: { 
-        id: employeeId,
-        tenantId 
+        id: employeeId
       }
     });
 

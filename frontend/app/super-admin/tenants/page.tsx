@@ -79,7 +79,14 @@ export default function TenantsPage() {
   const updateTenantSchema = useUpdateTenantSchema()
   const updateAllTenantsSchema = useUpdateAllTenantsSchema()
 
-  const tenants = data?.data || []
+  const toArray = (value: any) => {
+    if (Array.isArray(value)) return value
+    if (Array.isArray(value?.data)) return value.data
+    if (Array.isArray(value?.data?.data)) return value.data.data
+    return []
+  }
+
+  const tenants = toArray(data)
   const totalPages = data?.meta?.totalPages || 1
 
   const handleCreate = async () => {

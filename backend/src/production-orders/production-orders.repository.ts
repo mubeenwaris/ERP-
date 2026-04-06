@@ -67,8 +67,7 @@ export class ProductionOrdersRepository {
         materials: {
           include: {
             material: true,
-            warehouse: true,
-          },
+                      },
         },
       },
     });
@@ -102,8 +101,7 @@ export class ProductionOrdersRepository {
           materials: {
             include: {
               material: true,
-              warehouse: true,
-            },
+                          },
           },
         },
         orderBy: {
@@ -131,8 +129,7 @@ export class ProductionOrdersRepository {
         materials: {
           include: {
             material: true,
-            warehouse: true,
-          },
+                      },
         },
         auditLogs: {
           orderBy: {
@@ -166,8 +163,7 @@ export class ProductionOrdersRepository {
         materials: {
           include: {
             material: true,
-            warehouse: true,
-          },
+                      },
         },
       },
     });

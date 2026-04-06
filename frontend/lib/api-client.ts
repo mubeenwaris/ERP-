@@ -28,9 +28,10 @@ apiClient.interceptors.request.use(
 
         if (token) {
           config.headers.Authorization = `Bearer ${token}`
-        }
-
-        if (tenantId) {
+          // Tenant is taken from JWT on the backend; do not send a stale X-Tenant-Id
+          // from localStorage or you may see another tenant's data after switching users.
+          delete (config.headers as any)['X-Tenant-Id']
+        } else if (tenantId) {
           config.headers['X-Tenant-Id'] = tenantId
         }
       } else {

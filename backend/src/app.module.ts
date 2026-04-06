@@ -61,10 +61,12 @@ import { AttendanceModule } from "./attendance/attendance.module";
 import { LeaveModule } from "./leave/leave.module";
 import { PayrollModule } from "./payroll/payroll.module";
 import { RecruitmentModule } from "./recruitment/recruitment.module";
+import { FinancialModule } from "./financial/financial.module";
 import { LoggerMiddleware } from "./common/middleware/logger.middleware";
 import { SecurityHeadersMiddleware } from "./common/middleware/security-headers.middleware";
 import { TenantContextModule } from "./common/middleware/tenant-context.module";
 import { TenantContextMiddleware } from "./common/middleware/tenant-context.middleware";
+import { TenantValidationGuard } from "./common/guards/tenant-validation.guard";
 
 import { AppController } from "./app.controller";
 import { AppService } from "./app.service";
@@ -139,6 +141,7 @@ import { AppService } from "./app.service";
     LeaveModule,
     PayrollModule,
     RecruitmentModule,
+    FinancialModule,
   ],
   controllers: [AppController],
   providers: [
@@ -146,6 +149,10 @@ import { AppService } from "./app.service";
     {
       provide: APP_GUARD,
       useClass: ThrottlerGuard,
+    },
+    {
+      provide: APP_GUARD,
+      useClass: TenantValidationGuard,
     },
   ],
 })

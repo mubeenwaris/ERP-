@@ -48,9 +48,24 @@ export class TenantResolverService {
     let tenant = await this.masterPrisma.tenant.findFirst({
       where: {
         OR: [
-          { id: raw },
-          { id: normalized },
+          { shortTenantId: raw },
+          { shortTenantId: normalized },
         ],
+      },
+      select: { id: true },
+    });
+
+    if (tenant) {
+      return tenant.id;
+    }
+
+    // Subdomain (e.g. silk-production-factory) — case-insensitive
+    tenant = await this.masterPrisma.tenant.findFirst({
+      where: {
+        subdomain: {
+          equals: raw,
+          mode: "insensitive",
+        },
       },
       select: { id: true },
     });

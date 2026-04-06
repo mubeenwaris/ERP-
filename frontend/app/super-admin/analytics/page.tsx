@@ -32,14 +32,21 @@ ChartJS.register(
 )
 
 export default function AnalyticsPage() {
+  const toArray = (value: any) => {
+    if (Array.isArray(value)) return value
+    if (Array.isArray(value?.data)) return value.data
+    if (Array.isArray(value?.data?.data)) return value.data.data
+    return []
+  }
+
   const { data: tenantsData } = useTenants({ limit: 1000 })
   const { data: subscriptionsData } = useSubscriptions({ limit: 1000 })
   const { data: paymentsData } = usePayments({ limit: 1000 })
   const { data: paymentStats } = usePaymentStats()
 
-  const tenants = tenantsData?.data || []
-  const subscriptions = subscriptionsData?.data || []
-  const payments = paymentsData?.data || []
+  const tenants = toArray(tenantsData)
+  const subscriptions = toArray(subscriptionsData)
+  const payments = toArray(paymentsData)
 
   // Revenue over time (last 12 months)
   const monthlyRevenue = Array.from({ length: 12 }, (_, i) => {

@@ -7,8 +7,8 @@ async function main() {
   console.log('🌱 Starting minimal seed (users only)...');
 
   // Create users only
-  const adminPassword = await hash('admin123', 10);
-  const staffPassword = await hash('staff123', 10);
+  const adminPassword = await bcrypt.hash('admin123', 10);
+  const staffPassword = await bcrypt.hash('staff123', 10);
 
   const admin = await prisma.user.upsert({
     where: { email: 'admin@inventory.com' },
@@ -16,7 +16,7 @@ async function main() {
     create: {
       name: 'Admin User',
       email: 'admin@inventory.com',
-      passwordHash: adminPassword,
+      password: adminPassword,
       role: 'ADMIN',
     },
   });
@@ -27,7 +27,7 @@ async function main() {
     create: {
       name: 'Staff User',
       email: 'staff@inventory.com',
-      passwordHash: staffPassword,
+      password: staffPassword,
       role: 'STAFF',
     },
   });
