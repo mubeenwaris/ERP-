@@ -409,15 +409,6 @@ export class BatchesService {
         stockLedgers: {
           take: 10,
           orderBy: { createdAt: "desc" },
-          include: {
-            user: {
-              select: {
-                id: true,
-                name: true,
-                email: true,
-              },
-            },
-          },
         },
       },
     });

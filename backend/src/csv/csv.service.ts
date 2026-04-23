@@ -126,12 +126,6 @@ export class CsvService {
             name: true,
           },
         },
-        creator: {
-          select: {
-            name: true,
-            email: true,
-          },
-        },
       },
       orderBy: { createdAt: "desc" },
     });
@@ -163,7 +157,7 @@ export class CsvService {
       toLocation: transaction.toLocation?.name || "",
       referenceNo: transaction.referenceNo || "",
       remarks: transaction.remarks || "",
-      createdBy: transaction.creator.name,
+      createdBy: transaction.createdById || "",
       createdAt: transaction.createdAt,
     }));
 
@@ -258,14 +252,6 @@ export class CsvService {
           uomsCreated: 0,
         },
       },
-      include: {
-        user: {
-          select: {
-            name: true,
-            email: true,
-          },
-        },
-      },
     });
 
     this.logger.log(`Bulk import record created with ID: ${record.id}`);
@@ -295,14 +281,6 @@ export class CsvService {
     const record = await prisma.bulkImportRecord.update({
       where: { id },
       data: updateData,
-      include: {
-        user: {
-          select: {
-            name: true,
-            email: true,
-          },
-        },
-      },
     });
 
     this.logger.log(`Bulk import record updated: ${id}`);
@@ -315,14 +293,6 @@ export class CsvService {
 
     const records = await prisma.bulkImportRecord.findMany({
       orderBy: { createdAt: "desc" },
-      include: {
-        user: {
-          select: {
-            name: true,
-            email: true,
-          },
-        },
-      },
     });
 
     this.logger.log(`Found ${records.length} bulk import records`);
@@ -335,14 +305,6 @@ export class CsvService {
 
     const record = await prisma.bulkImportRecord.findUnique({
       where: { id },
-      include: {
-        user: {
-          select: {
-            name: true,
-            email: true,
-          },
-        },
-      },
     });
 
     if (!record) {

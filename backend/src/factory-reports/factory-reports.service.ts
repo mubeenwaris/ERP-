@@ -213,12 +213,6 @@ export class FactoryReportsService {
             batchNumber: true,
           },
         },
-        inspectedBy: {
-          select: {
-            name: true,
-            email: true,
-          },
-        },
       },
       orderBy: {
         inspectedDate: "desc",
@@ -236,8 +230,7 @@ export class FactoryReportsService {
       qualityStatus: inspection.qualityStatus,
       results: inspection.results,
       observations: inspection.observations || [],
-      inspectedBy:
-        inspection.inspectedBy?.name || inspection.inspectedBy?.email || "N/A",
+      inspectedBy: inspection.inspectedById || "N/A",
       passRate:
         inspection.qualityStatus === "PASSED"
           ? 100

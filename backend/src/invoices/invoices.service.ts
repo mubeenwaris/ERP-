@@ -67,7 +67,7 @@ export class InvoicesService {
           totalAmount,
           balanceDue: totalAmount,
           status: "PENDING",
-          createdBy: userId,
+          createdById: userId,
         },
       });
 
@@ -145,7 +145,7 @@ export class InvoicesService {
           amount: payment,
           paymentMethod,
           paymentDate: new Date(),
-          processedBy: userId,
+          processedById: userId,
         },
       });
 

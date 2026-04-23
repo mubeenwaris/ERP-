@@ -374,10 +374,10 @@ export default function MaterialRequestDetailsPage() {
                       <CardTitle className="text-gray-900">Status Information</CardTitle>
                     </CardHeader>
                     <CardContent className="space-y-4">
-                      {request.approvedBy && (
+                      {request.approvedByName && (
                         <div>
                           <p className="text-sm text-gray-600 mb-1">Approved By</p>
-                          <p className="text-gray-900 font-medium">{request.approvedBy.name}</p>
+                          <p className="text-gray-900 font-medium">{request.approvedByName}</p>
                           {request.approvedAt && (
                             <p className="text-gray-600 text-sm">{format(new Date(request.approvedAt), 'MMM dd, yyyy HH:mm')}</p>
                           )}

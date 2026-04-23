@@ -192,13 +192,6 @@ export class StockMovementReportsService {
         warehouse: true,
         zone: true,
         batch: true,
-        user: {
-          select: {
-            id: true,
-            name: true,
-            email: true,
-          },
-        },
       },
       orderBy: {
         createdAt: "desc",
@@ -218,7 +211,7 @@ export class StockMovementReportsService {
       zone: a.zone,
       batch: a.batch,
       remarks: a.remarks,
-      createdBy: a.user,
+      createdBy: a.createdById || "N/A",
     }));
   }
 

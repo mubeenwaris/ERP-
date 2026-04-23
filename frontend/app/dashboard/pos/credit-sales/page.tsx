@@ -63,6 +63,7 @@ interface CreditSale {
     id: string;
     name: string;
   };
+  createdByName?: string;
   totalAmount: number;
   amountPaid: number;
   outstandingBalance: number;
@@ -1129,7 +1130,7 @@ export default function CreditSalesPage() {
                     </div>
                     <div className="flex justify-between">
                       <span className="text-gray-600">Created By:</span>
-                      <span className="font-medium">{selectedSale.creator.name}</span>
+                      <span className="font-medium">{selectedSale.createdByName ?? 'System'}</span>
                     </div>
                     <div className="flex justify-between">
                       <span className="text-gray-600">Sale Status:</span>

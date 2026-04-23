@@ -53,10 +53,6 @@ export class MaterialTransfersRepository {
     return this.prisma.materialTransfer.create({
       data,
       include: {
-        requestedBy: true,
-        approvedBy: true,
-        receivedBy: true,
-        transporter: true,
         items: {
           include: {
             material: true,
@@ -99,11 +95,7 @@ export class MaterialTransfersRepository {
       this.prisma.materialTransfer.findMany({
         where,
         include: {
-          requestedBy: true,
-          approvedBy: true,
-          receivedBy: true,
-          transporter: true,
-          items: {
+            items: {
             include: {
               material: true,
             },
@@ -127,10 +119,6 @@ export class MaterialTransfersRepository {
     return this.prisma.materialTransfer.findFirst({
       where: { id, tenantId },
       include: {
-        requestedBy: true,
-        approvedBy: true,
-        receivedBy: true,
-        transporter: true,
         items: {
           include: {
             material: true,
@@ -155,10 +143,6 @@ export class MaterialTransfersRepository {
       where: { id, tenantId },
       data: updateDto,
       include: {
-        requestedBy: true,
-        approvedBy: true,
-        receivedBy: true,
-        transporter: true,
         items: {
           include: {
             material: true,

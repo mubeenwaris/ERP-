@@ -268,13 +268,6 @@ export class StocktakeService {
               name: true,
             },
           },
-          performer: {
-            select: {
-              id: true,
-              name: true,
-              email: true,
-            },
-          },
         },
         orderBy: { createdAt: "desc" },
         skip,
@@ -307,13 +300,6 @@ export class StocktakeService {
           select: {
             id: true,
             name: true,
-          },
-        },
-        performer: {
-          select: {
-            id: true,
-            name: true,
-            email: true,
           },
         },
       },
@@ -431,13 +417,6 @@ export class StocktakeService {
                 name: true,
               },
             },
-            performer: {
-              select: {
-                id: true,
-                name: true,
-                email: true,
-              },
-            },
           },
         });
 
@@ -519,13 +498,6 @@ export class StocktakeService {
           select: {
             id: true,
             name: true,
-          },
-        },
-        performer: {
-          select: {
-            id: true,
-            name: true,
-            email: true,
           },
         },
       },

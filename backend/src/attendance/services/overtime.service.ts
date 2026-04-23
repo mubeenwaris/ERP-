@@ -20,8 +20,8 @@ export class OvertimeService {
     return this.repository.upsertByEmployeeDate(prisma, tenantId, dto.employeeId, new Date(dto.date), {
       overtimeMinutes: dto.overtimeMinutes,
       approvalStatus: "PENDING",
-      approvedBy: null,
-      createdBy: userId,
+      approvedById: null,
+      createdById: userId,
     });
   }
 
@@ -32,7 +32,7 @@ export class OvertimeService {
 
     return this.repository.update(prisma, overtimeId, {
       approvalStatus: dto.status,
-      approvedBy: approverUserId,
+      approvedById: approverUserId,
     });
   }
 

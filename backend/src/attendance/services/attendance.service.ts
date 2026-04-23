@@ -87,7 +87,7 @@ export class AttendanceService {
       checkInTime,
       source: dto.source ?? "MANUAL",
       status,
-      createdBy: userId,
+      createdById: userId,
     });
   }
 
@@ -122,8 +122,8 @@ export class AttendanceService {
         {
           overtimeMinutes,
           approvalStatus: "PENDING",
-          approvedBy: null,
-          createdBy: userId,
+          approvedById: null,
+          createdById: userId,
         },
       );
     }
@@ -164,7 +164,7 @@ export class AttendanceService {
       checkOutTime,
       source: dto.source ?? "MANUAL",
       status,
-      createdBy: userId,
+      createdById: userId,
     });
   }
 

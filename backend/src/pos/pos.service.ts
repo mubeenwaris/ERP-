@@ -44,6 +44,7 @@ import {
   CancelSaleReturnDto,
 } from "./dto/create-sale-return.dto";
 import { MasterPrismaService } from "../master-prisma/master-prisma.service";
+import { UserResolver } from "../common/utils/user-resolver";
 
 const DEFAULT_TRANSACTION_TIMEOUT_MS = 20000;
 
@@ -52,6 +53,7 @@ import { BrokersService } from "../brokers/brokers.service";
 @Injectable()
 export class PosService {
   private readonly logger = new Logger(PosService.name);
+  private userResolver = new UserResolver();
 
   constructor(
     private stockLedgerService: StockLedgerService,
@@ -295,7 +297,7 @@ export class PosService {
                 changeGiven: 0,
                 paymentStatus: PaymentStatus.PENDING,
                 status: SaleStatus.DRAFT,
-                createdBy: userId,
+                createdById: userId,
               },
             });
 
@@ -346,7 +348,7 @@ export class PosService {
                       ...payment,
                       referenceNumber: normalizedReference,
                       saleId: sale.id,
-                      processedBy: userId,
+                      processedById: userId,
                     },
                   });
                 }),
@@ -591,7 +593,7 @@ export class PosService {
 
     if (filterParams.locationId) where.locationId = filterParams.locationId;
     if (filterParams.customerId) where.customerId = filterParams.customerId;
-    if (filterParams.createdBy) where.createdBy = filterParams.createdBy;
+    if (filterParams.createdById) where.createdById = filterParams.createdById;
 
     // Handle single status or multiple statuses
     if (filterParams.status) {
@@ -622,7 +624,6 @@ export class PosService {
           },
           broker: { select: { id: true, name: true, brokerCode: true } },
           location: { select: { id: true, name: true } },
-          creator: { select: { id: true, name: true, email: true } },
           payments: {
             select: {
               id: true,
@@ -646,7 +647,15 @@ export class PosService {
       prisma.sale.count({ where }),
     ]);
 
-    return createPaginatedResponse(sales, total, pageNumber, limitNumber);
+    const userIds = sales.flatMap((item) => [(item as any).createdById]).filter(Boolean);
+    const userMap = await this.userResolver.getUserMap(prisma, userIds);
+
+    const enrichedSales = sales.map((item) => ({
+      ...item,
+      createdByName: userMap[(item as any).createdById] || null,
+    }));
+
+    return createPaginatedResponse(enrichedSales, total, pageNumber, limitNumber);
   }
 
   async getSalesStats(tenantClient: PrismaClient, filters: SaleFiltersDto) {
@@ -666,7 +675,7 @@ export class PosService {
 
     if (filters.locationId) where.locationId = filters.locationId;
     if (filters.customerId) where.customerId = filters.customerId;
-    if (filters.createdBy) where.createdBy = filters.createdBy;
+    if (filters.createdById) where.createdById = filters.createdById;
     if (filters.status) where.status = filters.status;
     if (filters.paymentStatus) where.paymentStatus = filters.paymentStatus;
     if (filters.saleType) where.saleType = filters.saleType;
@@ -704,28 +713,13 @@ export class PosService {
         customer: true,
         broker: true,
         location: true,
-        creator: { select: { id: true, name: true, email: true } },
-        canceller: { select: { id: true, name: true, email: true } },
         saleItems: {
           include: { product: true },
         },
-        payments: {
-          include: {
-            processor: { select: { id: true, name: true, email: true } },
-          },
-        },
-        receipts: {
-          include: {
-            generator: { select: { id: true, name: true, email: true } },
-          },
-        },
+        payments: true,
+        receipts: true,
         stockTransactions: true,
-        refunds: {
-          include: {
-            processor: { select: { id: true, name: true, email: true } },
-            approver: { select: { id: true, name: true, email: true } },
-          },
-        },
+        refunds: true,
         returns: {
           select: {
             id: true,
@@ -771,7 +765,7 @@ export class PosService {
               updateSaleStatusDto.status === SaleStatus.CANCELLED
                 ? new Date()
                 : null,
-            cancelledBy:
+            cancelledById:
               updateSaleStatusDto.status === SaleStatus.CANCELLED
                 ? userId
                 : null,
@@ -784,7 +778,6 @@ export class PosService {
           include: {
             customer: true,
             location: true,
-            creator: { select: { id: true, name: true, email: true } },
             saleItems: { include: { product: true } },
             payments: true,
           },
@@ -1754,7 +1747,7 @@ export class PosService {
                     ...payment,
                     referenceNumber: normalizedReference,
                     saleId: existingSale.id,
-                    processedBy: userId,
+                    processedById: userId,
                   },
                 });
               }),
@@ -1845,7 +1838,6 @@ export class PosService {
             include: {
               customer: true,
               location: true,
-              creator: { select: { id: true, name: true, email: true } },
               saleItems: { include: { product: true } },
               payments: true,
             },
@@ -1970,7 +1962,7 @@ export class PosService {
                     paymentMethod: payment.paymentMethod,
                     referenceNumber: payment.referenceNumber,
                     notes: payment.notes,
-                    processedBy: userId,
+                    processedById: userId,
                   },
                 }),
               ),
@@ -2115,7 +2107,7 @@ export class PosService {
             data: {
               status: SaleStatus.CANCELLED,
               cancelledAt: new Date(),
-              cancelledBy: userId,
+              cancelledById: userId,
               cancellationReason: cancelDto.reason,
               paymentStatus: PaymentStatus.CANCELLED,
               completedAt: null,
@@ -2123,7 +2115,6 @@ export class PosService {
             include: {
               customer: true,
               location: true,
-              creator: { select: { id: true, name: true, email: true } },
               saleItems: { include: { product: true } },
               payments: true,
             },
@@ -2360,7 +2351,6 @@ export class PosService {
         include: {
           customer: true,
           location: true,
-          creator: { select: { id: true, name: true, email: true } },
           saleItems: { include: { product: true } },
           payments: true,
         },
@@ -2407,7 +2397,7 @@ export class PosService {
             ...addPaymentDto,
             referenceNumber: normalizedReference,
             saleId,
-            processedBy: userId,
+            processedById: userId,
           },
         });
 
@@ -2420,7 +2410,7 @@ export class PosService {
               paymentMethod: addPaymentDto.paymentMethod,
               referenceNumber: normalizedReference,
               notes: addPaymentDto.notes,
-              processedBy: userId,
+              processedById: userId,
             },
           });
         }
@@ -2544,7 +2534,6 @@ export class PosService {
           include: {
             customer: true,
             location: true,
-            creator: { select: { id: true, name: true, email: true } },
             saleItems: { include: { product: true } },
             payments: true,
           },
@@ -2728,8 +2717,8 @@ export class PosService {
             refundAmount,
             refundMethod: refundSaleDto.refundMethod,
             reason: refundSaleDto.reason,
-            processedBy: userId,
-            approvedBy: userId, // Auto-approve for now
+            processedById: userId,
+            approvedById: userId, // Auto-approve for now
             notes: refundSaleDto.notes,
           },
         });
@@ -2779,7 +2768,7 @@ export class PosService {
             paymentMethod: refundSaleDto.refundMethod,
             amount: -refundAmount,
             referenceNumber: refundNumber,
-            processedBy: userId,
+            processedById: userId,
             notes: `Refund: ${refundSaleDto.reason}`,
           },
         });
@@ -3016,7 +3005,7 @@ export class PosService {
                 refundStatus: RefundStatus.PENDING,
                 reason: trimmedReason,
                 notes: trimmedNotes,
-                processedBy: userId,
+                processedById: userId,
                 status: SaleReturnStatus.PENDING,
                 returnItems: {
                   create: returnItemsData,
@@ -3248,7 +3237,7 @@ export class PosService {
       where: { id },
       data: {
         status: SaleReturnStatus.APPROVED,
-        approvedBy: userId,
+        approvedById: userId,
       },
     });
 
@@ -3409,7 +3398,7 @@ export class PosService {
             paymentMethod: finalRefundMethod,
             amount: -refundAmount,
             referenceNumber: saleReturn.returnNumber,
-            processedBy: userId,
+            processedById: userId,
             notes: `Sale return refund - ${saleReturn.returnNumber}`,
           },
         });
@@ -3708,7 +3697,7 @@ export class PosService {
         take: 10,
       }),
       prisma.sale.groupBy({
-        by: ["createdBy"],
+        by: ["createdById"],
         where,
         _sum: { totalAmount: true },
         _count: { id: true },
@@ -3918,7 +3907,7 @@ export class PosService {
         salesCount: product._count.id,
       })),
       salesByUser: salesByUser.map((user) => ({
-        userId: user.createdBy,
+        userId: user.createdById,
         totalSales: Number(user._sum.totalAmount || 0),
         transactionCount: user._count.id,
         averageValue: Number(user._avg.totalAmount || 0),
@@ -4025,7 +4014,7 @@ export class PosService {
 
     // Group sales by user
     const salesByUser = await prisma.sale.groupBy({
-      by: ["createdBy"],
+      by: ["createdById"],
       where,
       _sum: { totalAmount: true, subtotal: true },
       _count: { id: true },
@@ -4033,7 +4022,7 @@ export class PosService {
     });
 
     // Get user details
-    const userIds = salesByUser.map((s) => s.createdBy);
+    const userIds = salesByUser.map((s) => s.createdById);
     const users = await prisma.user.findMany({
       where: { id: { in: userIds } },
       select: { id: true, name: true, email: true },
@@ -4042,9 +4031,9 @@ export class PosService {
     // Combine user data with sales data
     return salesByUser
       .map((sale) => {
-        const user = users.find((u) => u.id === sale.createdBy);
+        const user = users.find((u) => u.id === sale.createdById);
         return {
-          userId: sale.createdBy,
+          userId: sale.createdById,
           userName: user?.name || "Unknown",
           userEmail: user?.email || "",
           totalSales: Number(sale._sum.totalAmount || 0),
@@ -4143,7 +4132,7 @@ export class PosService {
     return prisma.sale.findMany({
       where: {
         status: SaleStatus.DRAFT,
-        createdBy: userId,
+        createdById: userId,
       },
       include: {
         customer: { select: { id: true, name: true } },
@@ -4158,7 +4147,7 @@ export class PosService {
     const prisma = this.getPrisma(tenantClient);
     const sale = await this.getSaleById(tenantClient, saleId);
 
-    if (sale.createdBy !== userId) {
+    if (sale.createdById !== userId) {
       throw new ForbiddenException("You can only park your own sales");
     }
 
@@ -4175,7 +4164,7 @@ export class PosService {
   async resumeSale(tenantClient: PrismaClient, saleId: string, userId: string) {
     const sale = await this.getSaleById(tenantClient, saleId);
 
-    if (sale.createdBy !== userId) {
+    if (sale.createdById !== userId) {
       throw new ForbiddenException("You can only resume your own sales");
     }
 

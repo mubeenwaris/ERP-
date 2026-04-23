@@ -46,7 +46,7 @@ export class PayrollService {
         base_salary: baseSalary,
         effectiveFrom: new Date(dto.effectiveFrom),
         isActive: dto.isActive ?? true,
-        createdBy: tenant.id,
+        createdById: tenant.id,
       });
 
       const rows =
@@ -55,7 +55,7 @@ export class PayrollService {
           componentId: c.componentId,
           amount: c.amount,
           type: c.type,
-          createdBy: tenant.id,
+          createdById: tenant.id,
         })) ?? [];
 
       if (rows.length) {
@@ -100,7 +100,7 @@ export class PayrollService {
           componentId: c.componentId,
           amount: c.amount,
           type: c.type,
-          createdBy: tenant.id,
+          createdById: tenant.id,
         }));
         await this.salaryStructuresRepo.replaceComponents(tx, id, rows);
       }
@@ -121,7 +121,7 @@ export class PayrollService {
       run_date: runDate,
       departmentId: dto.departmentId ?? null,
       status: "DRAFT",
-      createdBy: tenant.id,
+      createdById: tenant.id,
     });
   }
 
@@ -243,7 +243,7 @@ export class PayrollService {
       gross_pay: pe.gross_pay,
       total_deductions: pe.total_deductions,
       net_pay: pe.net_pay,
-      createdBy: tenant.id,
+      createdById: tenant.id,
     }));
 
     // Delete existing payslips for this run to prevent duplicates

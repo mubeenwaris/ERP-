@@ -18,7 +18,7 @@ export class WasteManagementRepository {
       plantId?: string;
       warehouseId?: string;
       tenantId: string;
-      createdBy?: string;
+      createdById?: string;
     },
   ) {
     return tenantClient.wasteManagement.create({
@@ -35,7 +35,7 @@ export class WasteManagementRepository {
         plantId: data.plantId,
         warehouseId: data.warehouseId,
         tenantId: data.tenantId,
-        createdBy: data.createdBy,
+        createdById: data.createdById,
       },
       include: {
         product: true,

@@ -17,12 +17,16 @@ import {
   createPaginatedResponse,
   getPaginationParams,
 } from "../common/utils/pagination.helper";
+import { UserResolver } from "../common/utils/user-resolver";
 
 @Injectable()
 export class StockTransactionsService {
   private readonly logger = new Logger(StockTransactionsService.name);
+  private userResolver = new UserResolver();
 
-  constructor(private auditService: AuditService) {}
+  constructor(
+    private auditService: AuditService,
+  ) {}
 
   private getPrisma(tenantClient?: PrismaClient): PrismaClient {
     if (!tenantClient) {
@@ -122,7 +126,7 @@ export class StockTransactionsService {
           remarks,
           saleId,
           purchaseOrderId,
-          createdBy: userId,
+          createdById: userId,
           saleReturnId,
         },
       });
@@ -176,7 +180,7 @@ export class StockTransactionsService {
           remarks,
           saleId,
           purchaseOrderId,
-          createdBy: userId,
+          createdById: userId,
           saleReturnId,
         },
       });
@@ -274,13 +278,6 @@ export class StockTransactionsService {
               name: true,
             },
           },
-          creator: {
-            select: {
-              id: true,
-              name: true,
-              email: true,
-            },
-          },
         },
         orderBy: { createdAt: "desc" },
         skip,
@@ -289,8 +286,16 @@ export class StockTransactionsService {
       prisma.stockTransaction.count({ where }),
     ]);
 
+    const userIds = transactions.flatMap((item) => [(item as any).createdById]).filter(Boolean);
+    const userMap = await this.userResolver.getUserMap(prisma, userIds);
+
+    const enrichedTransactions = transactions.map((item) => ({
+      ...item,
+      createdByName: userMap[(item as any).createdById] || null,
+    }));
+
     return createPaginatedResponse(
-      transactions,
+      enrichedTransactions,
       total,
       pageNumber,
       limitNumber,
@@ -324,13 +329,6 @@ export class StockTransactionsService {
           select: {
             id: true,
             name: true,
-          },
-        },
-        creator: {
-          select: {
-            id: true,
-            name: true,
-            email: true,
           },
         },
       },
@@ -739,7 +737,7 @@ export class StockTransactionsService {
                 newQuantity: adj.newQuantity,
               })),
             }),
-            createdBy: userId,
+            createdById: userId,
           },
         });
 
@@ -881,7 +879,7 @@ export class StockTransactionsService {
                       newQuantity: adj.newQuantity,
                     })),
                   }),
-                  createdBy: userId,
+                  createdById: userId,
                 },
               });
 
@@ -1124,7 +1122,7 @@ export class StockTransactionsService {
                 toQuantity: trf.toQuantity,
               })),
             }),
-            createdBy: userId,
+            createdById: userId,
           },
         });
 
@@ -1257,7 +1255,7 @@ export class StockTransactionsService {
                       toQuantity: trf.toQuantity,
                     })),
                   }),
-                  createdBy: userId,
+                  createdById: userId,
                 },
               });
 
@@ -1592,7 +1590,7 @@ export class StockTransactionsService {
         quantity: adjustment.quantity,
         referenceNo,
         remarks: adjustment.remarks || `Bulk operation: ${bulkReferenceNo}`,
-        createdBy: userId,
+        createdById: userId,
       },
     });
 
@@ -1667,7 +1665,7 @@ export class StockTransactionsService {
         quantity: transfer.quantity,
         referenceNo,
         remarks: transfer.remarks || `Bulk operation: ${bulkReferenceNo}`,
-        createdBy: userId,
+        createdById: userId,
       },
     });
 

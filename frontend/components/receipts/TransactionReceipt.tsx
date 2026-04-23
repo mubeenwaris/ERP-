@@ -30,6 +30,7 @@ interface TransactionReceiptProps {
     creator: {
       name: string
     }
+    createdByName?: string
     createdAt: string
   }
   onClose?: () => void
@@ -188,7 +189,7 @@ export default function TransactionReceipt({ transaction, onClose }: Transaction
     
     // Use displayType already defined earlier in the function
     yPosition = addText(`Type: ${getTransactionTitle(displayType)}`, 20, yPosition, 12)
-    yPosition = addText(`Performed By: ${transaction.creator.name}`, 20, yPosition, 12)
+    yPosition = addText(`Performed By: ${transaction.createdByName ?? 'System'}`, 20, yPosition, 12)
     yPosition = addText(`Timestamp: ${new Date(transaction.createdAt).toLocaleString()}`, 20, yPosition, 12)
     
     // Footer
@@ -429,7 +430,7 @@ export default function TransactionReceipt({ transaction, onClose }: Transaction
                 </div>
                 <div>
                   <p className="text-sm text-gray-300">Performed By</p>
-                  <p className="font-medium text-white">{transaction.creator.name}</p>
+                  <p className="font-medium text-white">{transaction.createdByName ?? 'System'}</p>
                 </div>
                 <div className="col-span-2">
                   <p className="text-sm text-gray-300">Timestamp</p>

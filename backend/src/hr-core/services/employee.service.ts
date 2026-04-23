@@ -177,7 +177,7 @@ export class EmployeeService {
         orgUnitId: dto.orgUnitId ?? null,
         managerId: dto.managerId ?? null,
         userId: dto.userId ?? null,
-        createdBy: userId,
+        createdById: userId,
       },
     });
 
@@ -192,7 +192,7 @@ export class EmployeeService {
           dateOfJoining: dto.dateOfJoining,
         },
         effectiveDate: new Date(dto.dateOfJoining),
-        createdBy: userId,
+        createdById: userId,
       },
     });
 
@@ -349,7 +349,7 @@ export class EmployeeService {
                 oldValue: entry.oldValue,
                 newValue: entry.newValue,
                 effectiveDate: now,
-                createdBy: userId,
+                createdById: userId,
               },
             }),
           ),
@@ -393,7 +393,7 @@ export class EmployeeService {
           oldValue: { status: existing.status },
           newValue: { status: EmployeeStatus.TERMINATED, reason: dto.reason },
           effectiveDate,
-          createdBy: userId,
+          createdById: userId,
         },
       });
 
@@ -443,7 +443,7 @@ export class EmployeeService {
           oldValue: { managerId: employee.managerId },
           newValue: { managerId: dto.managerId },
           effectiveDate: new Date(),
-          createdBy: userId,
+          createdById: userId,
         },
       });
 
@@ -470,7 +470,7 @@ export class EmployeeService {
         employeeId: id,
         documentType: dto.documentType,
         fileUrl: dto.fileUrl,
-        createdBy: userId,
+        createdById: userId,
       },
     });
 

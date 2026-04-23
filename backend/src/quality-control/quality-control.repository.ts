@@ -34,7 +34,6 @@ export class QualityControlRepository {
       include: {
         product: true,
         batch: true,
-        inspectedBy: true,
       },
     });
   }
@@ -74,7 +73,6 @@ export class QualityControlRepository {
         include: {
           product: true,
           batch: true,
-          inspectedBy: true,
         },
         orderBy: {
           inspectedDate: "desc",
@@ -106,7 +104,6 @@ export class QualityControlRepository {
       include: {
         product: true,
         batch: true,
-        inspectedBy: true,
       },
     });
   }
@@ -126,7 +123,6 @@ export class QualityControlRepository {
       include: {
         product: true,
         batch: true,
-        inspectedBy: true,
       },
     });
   }

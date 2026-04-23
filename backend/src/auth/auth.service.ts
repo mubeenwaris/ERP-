@@ -91,24 +91,15 @@ export class AuthService {
       this.logger.log(`DEBUG: Password comparison result: ${isPasswordValid}`);
 
       if (isPasswordValid) {
-        // Check if user is active (status might be null for existing users before migration)
-        if (user.status && user.status !== "ACTIVE") {
+        // Check if user is active
+        if (!user.isActive) {
           this.logger.warn(
-            `Login attempt for inactive user: ${email} (status: ${user.status})`,
+            `Login attempt for inactive user: ${email}`,
           );
           throw new UnauthorizedException(
-            `User account is ${user.status.toLowerCase()}`,
+            "User account is inactive",
           );
         }
-
-        // Update last login time
-        await tenantClient.user.update({
-          where: { id: user.id },
-          data: {
-            lastLoginAt: new Date(),
-            lastActivityAt: new Date(),
-          },
-        });
 
         const { password, ...result } = user;
         return {
@@ -269,7 +260,6 @@ export class AuthService {
     const tenantClient = await this.multiTenantPrisma.getTenantClient(
       authenticatedUser.tenantId,
     );
-    await this.ensurePasswordChangedAtColumn(tenantClient);
 
     let user = await tenantClient.user.findUnique({
       where: { id: authenticatedUser.id },
@@ -300,7 +290,6 @@ export class AuthService {
       where: { id: user.id },
       data: {
         password: hashedPassword,
-        passwordChangedAt: new Date(),
       },
     });
 
@@ -552,20 +541,4 @@ export class AuthService {
     });
   }
 
-  private async ensurePasswordChangedAtColumn(tenantClient: PrismaClient) {
-    await tenantClient.$executeRawUnsafe(`
-      DO $$
-      BEGIN
-        IF NOT EXISTS (
-          SELECT 1
-          FROM information_schema.columns
-          WHERE table_name = 'users'
-            AND column_name = 'password_changed_at'
-        ) THEN
-          ALTER TABLE "users" ADD COLUMN "password_changed_at" TIMESTAMP(3);
-        END IF;
-      END;
-      $$;
-    `);
-  }
 }

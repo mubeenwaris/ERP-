@@ -25,7 +25,6 @@ export class ProductionLinesRepository {
       },
       include: {
         plant: true,
-        supervisor: true,
         productionOrders: {
           select: {
             id: true,
@@ -64,7 +63,6 @@ export class ProductionLinesRepository {
         where,
         include: {
           plant: true,
-          supervisor: true,
           productionOrders: {
             select: {
               id: true,
@@ -95,7 +93,6 @@ export class ProductionLinesRepository {
       where: { id, tenantId },
       include: {
         plant: true,
-        supervisor: true,
         productionOrders: {
           include: {
             materials: true,
@@ -115,7 +112,6 @@ export class ProductionLinesRepository {
       data: updateDto,
       include: {
         plant: true,
-        supervisor: true,
         productionOrders: {
           select: {
             id: true,
@@ -215,7 +211,6 @@ export class ProductionLinesRepository {
       where,
       include: {
         plant: true,
-        supervisor: true,
         productionOrders: {
           select: {
             id: true,

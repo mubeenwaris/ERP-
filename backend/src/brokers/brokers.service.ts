@@ -51,7 +51,7 @@ export class BrokersService {
       data: {
         ...createBrokerDto,
         brokerCode,
-        createdBy: userId,
+        createdById: userId,
       },
       include: {
         zone: true,
@@ -225,7 +225,7 @@ export class BrokersService {
       where: { id },
       data: {
         ...updateBrokerDto,
-        updatedBy: userId,
+        updatedById: userId,
       },
       include: {
         zone: true,
@@ -252,7 +252,7 @@ export class BrokersService {
       where: { id },
       data: {
         deletedAt: new Date(),
-        updatedBy: userId,
+        updatedById: userId,
         isActive: false,
       },
     });
@@ -565,7 +565,7 @@ export class BrokersService {
       data: {
         status: "APPROVED",
         approvedDate: new Date(),
-        approvedBy: userId,
+        approvedById: userId,
         payableDate: new Date(),
       },
     });

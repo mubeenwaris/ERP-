@@ -27,8 +27,8 @@ export class PlantsRepository {
               contactEmail: createDto.contactEmail || null,
               contactPerson: createDto.contactPerson || null,
               description: createDto.description || null,
-              createdBy: userId || null,
-              updatedBy: userId || null,
+              createdById: userId || null,
+              updatedById: userId || null,
             },
             userId: userId,
           },
@@ -52,12 +52,11 @@ export class PlantsRepository {
           contactEmail: createDto.contactEmail || null,
           contactPerson: createDto.contactPerson || null,
           description: createDto.description || null,
-          createdBy: userId || null,
-          updatedBy: userId || null,
+          createdById: userId || null,
+          updatedById: userId || null,
         },
         include: {
           location: true,
-          manager: true,
         },
       });
 
@@ -141,7 +140,6 @@ export class PlantsRepository {
         where,
         include: {
           location: true,
-          manager: true,
         },
         orderBy: {
           createdAt: "desc",
@@ -172,7 +170,6 @@ export class PlantsRepository {
       where: { id },
       include: {
         location: true,
-        manager: true,
       },
     });
   }
@@ -187,11 +184,10 @@ export class PlantsRepository {
       where: { id },
       data: {
         ...updateDto,
-        updatedBy: userId || null,
+        updatedById: userId || null,
       },
       include: {
         location: true,
-        manager: true,
       },
     });
   }

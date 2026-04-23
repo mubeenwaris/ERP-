@@ -68,7 +68,7 @@ export class OrgUnitService {
         name: dto.name,
         type: dto.type,
         parentId: dto.parentId ?? null,
-        createdBy: userId,
+        createdById: userId,
       },
     });
   }
@@ -92,7 +92,7 @@ export class OrgUnitService {
         type: dto.type ?? existing.type,
         parentId:
           dto.parentId !== undefined ? dto.parentId : existing.parentId,
-        createdBy: existing.createdBy ?? userId,
+        createdById: existing.createdById ?? userId,
       },
     });
   }

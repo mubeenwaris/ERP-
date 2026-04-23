@@ -40,7 +40,7 @@ export class HrConfigService {
         isActive: dto.isActive ?? true,
         effectiveFrom: new Date(dto.effectiveFrom),
         effectiveTo: dto.effectiveTo ? new Date(dto.effectiveTo) : null,
-        createdBy: userId,
+        createdById: userId,
       },
     });
   }
@@ -95,7 +95,7 @@ export class HrConfigService {
         isActive: dto.isActive ?? true,
         effectiveFrom: new Date(dto.effectiveFrom),
         effectiveTo: dto.effectiveTo ? new Date(dto.effectiveTo) : null,
-        createdBy: userId,
+        createdById: userId,
       },
     });
   }
@@ -151,7 +151,7 @@ export class HrConfigService {
         isActive: dto.isActive ?? true,
         effectiveFrom: new Date(dto.effectiveFrom),
         effectiveTo: dto.effectiveTo ? new Date(dto.effectiveTo) : null,
-        createdBy: userId,
+        createdById: userId,
       },
     });
   }
@@ -205,7 +205,7 @@ export class HrConfigService {
         effectiveFrom: new Date(dto.effectiveFrom),
         effectiveTo: dto.effectiveTo ? new Date(dto.effectiveTo) : null,
         isActive: dto.isActive ?? true,
-        createdBy: userId,
+        createdById: userId,
       },
     });
   }
@@ -262,7 +262,7 @@ export class HrConfigService {
         isActive: dto.isActive ?? true,
         effectiveFrom: new Date(dto.effectiveFrom),
         effectiveTo: dto.effectiveTo ? new Date(dto.effectiveTo) : null,
-        createdBy: userId,
+        createdById: userId,
       },
     });
   }

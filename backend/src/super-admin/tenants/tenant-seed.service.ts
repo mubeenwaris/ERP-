@@ -160,14 +160,12 @@ export class TenantSeedService {
       update: {
         password: hashedPassword,
         role: "ADMIN",
-        status: "ACTIVE",
       },
       create: {
         name: "Admin User",
         email: emailNorm,
         password: hashedPassword,
         role: "ADMIN",
-        status: "ACTIVE",
       },
     });
 

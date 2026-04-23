@@ -67,7 +67,7 @@ export class LeaveBalanceService {
           totalDays: total,
           usedDays: 0,
           remainingDays: total,
-          createdBy: userId,
+          createdById: userId,
         });
         results.push(row);
       }
@@ -88,7 +88,7 @@ export class LeaveBalanceService {
       totalDays: dto.totalDays,
       usedDays: used,
       remainingDays: Math.max(0, dto.totalDays - used),
-      createdBy: existing.createdBy ?? userId,
+      createdById: existing.createdById ?? userId,
     });
   }
 }

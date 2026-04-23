@@ -364,7 +364,7 @@ export default function PurchaseOrderDetailPage() {
             <Card className="bg-white border border-gray-200 shadow-sm">
               <CardContent className="pt-6">
                 <div className="text-sm text-gray-500">
-                  Created by {purchaseOrder.creator.name} on {format(new Date(purchaseOrder.createdAt), 'MMM dd, yyyy hh:mm a')}
+                  Created by {purchaseOrder.createdByName ?? 'System'} on {format(new Date(purchaseOrder.createdAt), 'MMM dd, yyyy hh:mm a')}
                 </div>
               </CardContent>
             </Card>

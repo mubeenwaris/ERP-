@@ -36,10 +36,6 @@ export class FactoryReceivingRepository {
         purchaseOrder: true,
         materialTransfer: true,
         supplier: true,
-        receivedBy: true,
-        inspectedBy: true,
-        approvedBy: true,
-        completedBy: true,
         items: {
           include: {
             material: true,
@@ -88,10 +84,6 @@ export class FactoryReceivingRepository {
           purchaseOrder: true,
           materialTransfer: true,
           supplier: true,
-          receivedBy: true,
-          inspectedBy: true,
-          approvedBy: true,
-          completedBy: true,
           items: {
             include: {
               material: true,
@@ -134,18 +126,10 @@ export class FactoryReceivingRepository {
         purchaseOrder: true,
         materialTransfer: true,
         supplier: true,
-        receivedBy: true,
-        inspectedBy: true,
-        approvedBy: true,
-        completedBy: true,
         items: {
           include: {
             material: true,
-            qualityInspections: {
-              include: {
-                inspectedBy: true,
-              },
-            },
+            qualityInspections: true,
           },
         },
         auditLogs: {
@@ -171,10 +155,6 @@ export class FactoryReceivingRepository {
         purchaseOrder: true,
         materialTransfer: true,
         supplier: true,
-        receivedBy: true,
-        inspectedBy: true,
-        approvedBy: true,
-        completedBy: true,
         items: {
           include: {
             material: true,
@@ -307,14 +287,6 @@ export class FactoryReceivingRepository {
           : [],
     };
 
-    // OPTIONAL relation - use connect syntax if provided
-    if (inspectedById) {
-      createData.inspectedBy = {
-        connect: {
-          id: inspectedById,
-        },
-      };
-    }
 
     // Optional direct field
     if (notes) {
@@ -370,14 +342,6 @@ export class FactoryReceivingRepository {
             : [],
       };
 
-      // Add optional inspectedBy relation if provided
-      if (inspectedById) {
-        finalData.inspectedBy = {
-          connect: {
-            id: inspectedById,
-          },
-        };
-      }
 
       // Add optional notes if provided
       if (notes) {
@@ -402,12 +366,7 @@ export class FactoryReceivingRepository {
         "[QualityInspection] factoryReceivingItem:",
         JSON.stringify(finalData.factoryReceivingItem, null, 2),
       );
-      console.log(
-        "[QualityInspection] inspectedBy:",
-        finalData.inspectedBy
-          ? JSON.stringify(finalData.inspectedBy, null, 2)
-          : "undefined",
-      );
+      // inspectedById is not in the data object, it's accessed via relation
       console.log("[QualityInspection] Full finalData (excluding relations):", {
         inspectionType: finalData.inspectionType,
         qualityStatus: finalData.qualityStatus,
@@ -428,7 +387,6 @@ export class FactoryReceivingRepository {
               factoryReceiving: true,
             },
           },
-          inspectedBy: true,
         },
       });
     } catch (error: any) {

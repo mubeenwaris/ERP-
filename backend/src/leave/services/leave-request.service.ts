@@ -51,7 +51,7 @@ export class LeaveRequestService {
       totalDays,
       reason: dto.reason ?? null,
       status,
-      createdBy: userId,
+      createdById: userId,
     });
 
     console.log(`[LEAVE DEBUG] Request created with status: ${request.status}`);
@@ -103,7 +103,7 @@ export class LeaveRequestService {
       approverId: managerId,
       approvalLevel: 1,
       status: "PENDING",
-      createdBy: userId,
+      createdById: userId,
     }];
 
     return await this.approvalsRepo.createMany(prisma, approvalData);

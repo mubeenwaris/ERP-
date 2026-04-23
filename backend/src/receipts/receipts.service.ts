@@ -305,11 +305,6 @@ export class ReceiptsService {
     const prisma = this.getPrisma(tenantClient);
     return prisma.receipt.findMany({
       where: { saleId },
-      include: {
-        generator: {
-          select: { id: true, name: true, email: true },
-        },
-      },
       orderBy: { createdAt: "desc" },
     });
   }

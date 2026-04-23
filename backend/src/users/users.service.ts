@@ -73,21 +73,16 @@ export class UsersService {
         ...userData,
         password,
         role: selectedRole,
-        status: userData.status || UserStatus.ACTIVE,
-        createdBy,
-        emailVerified: true,
+        isActive: userData.status === UserStatus.ACTIVE,
       },
       select: {
         id: true,
         name: true,
         email: true,
         role: true,
-        status: true,
-        phone: true,
-        avatar: true,
+        isActive: true,
         createdAt: true,
         updatedAt: true,
-        createdBy: true,
       },
     });
 
@@ -140,21 +135,9 @@ export class UsersService {
           name: true,
           email: true,
           role: true,
-          status: true,
-          phone: true,
-          avatar: true,
-          lastLoginAt: true,
-          lastActivityAt: true,
+          isActive: true,
           createdAt: true,
           updatedAt: true,
-          createdBy: true,
-          createdByUser: {
-            select: {
-              id: true,
-              name: true,
-              email: true,
-            },
-          },
         },
         orderBy: { createdAt: "desc" },
         skip,
@@ -183,22 +166,9 @@ export class UsersService {
         name: true,
         email: true,
         role: true,
-        status: true,
-        phone: true,
-        avatar: true,
-        lastLoginAt: true,
-        lastActivityAt: true,
-        emailVerified: true,
+        isActive: true,
         createdAt: true,
         updatedAt: true,
-        createdBy: true,
-        createdByUser: {
-          select: {
-            id: true,
-            name: true,
-            email: true,
-          },
-        },
       },
     });
 
@@ -280,7 +250,6 @@ export class UsersService {
 
     if (password) {
       updateData.password = await bcrypt.hash(password, 10);
-      updateData.passwordChangedAt = new Date();
     }
 
     const user = await tenantClient.user.update({
@@ -291,9 +260,7 @@ export class UsersService {
         name: true,
         email: true,
         role: true,
-        status: true,
-        phone: true,
-        avatar: true,
+        isActive: true,
         createdAt: true,
         updatedAt: true,
       },
@@ -328,12 +295,11 @@ export class UsersService {
       throw new BadRequestException("You cannot delete your own account");
     }
 
-    // Soft delete by setting status to INACTIVE instead of hard delete
+    // Soft delete by setting isActive to false instead of hard delete
     await tenantClient.user.update({
       where: { id },
       data: {
-        status: UserStatus.INACTIVE,
-        deletedAt: new Date(),
+        isActive: false,
       },
     });
 
@@ -374,20 +340,20 @@ export class UsersService {
     const updatedUser = await tenantClient.user.update({
       where: { id },
       data: {
-        status: statusDto.status,
+        isActive: statusDto.status === UserStatus.ACTIVE,
       },
       select: {
         id: true,
         name: true,
         email: true,
         role: true,
-        status: true,
+        isActive: true,
         updatedAt: true,
       },
     });
 
     this.logger.log(
-      `User status changed: ${updatedUser.email} to ${statusDto.status} by user ${changedBy}`,
+      `User status changed: ${updatedUser.email} to ${updatedUser.isActive ? 'ACTIVE' : 'INACTIVE'} by user ${changedBy}`,
     );
     return updatedUser;
   }
@@ -423,7 +389,6 @@ export class UsersService {
       where: { id },
       data: {
         password: hashedPassword,
-        passwordChangedAt: new Date(),
       },
     });
 

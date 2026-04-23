@@ -45,6 +45,7 @@ interface Sale {
     name: string;
     email: string;
   };
+  createdByName?: string;
   saleType: 'RETAIL' | 'SERVICE';
   subtotal: number;
   taxAmount: number;
@@ -970,7 +971,7 @@ export default function SalesHistoryPage() {
                       <TableCell>
                         <div className="flex items-center text-sm">
                           <User className="h-3 w-3 mr-1" />
-                          {sale.creator.name}
+                          {sale.createdByName ?? 'System'}
                         </div>
                       </TableCell>
                       <TableCell>

@@ -23,10 +23,12 @@ import {
   createPaginatedResponse,
   getPaginationParams,
 } from "../common/utils/pagination.helper";
+import { UserResolver } from "../common/utils/user-resolver";
 
 @Injectable()
 export class ExpensesService {
   private readonly logger = new Logger(ExpensesService.name);
+  private userResolver = new UserResolver();
 
   constructor(
     private auditService: AuditService,
@@ -134,14 +136,11 @@ export class ExpensesService {
           nextRecurringDate,
           attachments: createDto.attachments || [],
           status: ExpenseStatus.PENDING,
-          createdBy: userId,
+          createdById: userId,
         },
         include: {
           category: true,
           location: true,
-          creator: {
-            select: { id: true, name: true, email: true },
-          },
         },
       });
 
@@ -258,18 +257,24 @@ export class ExpensesService {
         include: {
           category: true,
           location: true,
-          creator: {
-            select: { id: true, name: true, email: true },
-          },
-          approver: {
-            select: { id: true, name: true, email: true },
-          },
         },
       }),
       prisma.expense.count({ where }),
     ]);
 
-    return createPaginatedResponse(expenses, total, page, limit);
+    const userIds = expenses.flatMap((item) => [
+      (item as any).createdById,
+      (item as any).approvedById,
+    ]).filter(Boolean);
+    const userMap = await this.userResolver.getUserMap(prisma, userIds);
+
+    const enrichedExpenses = expenses.map((item) => ({
+      ...item,
+      createdByName: userMap[(item as any).createdById] || null,
+      approvedByName: userMap[(item as any).approvedById] || null,
+    }));
+
+    return createPaginatedResponse(enrichedExpenses, total, page, limit);
   }
 
   async findOne(tenantClient: PrismaClient, id: string) {
@@ -280,12 +285,6 @@ export class ExpensesService {
       include: {
         category: true,
         location: true,
-        creator: {
-          select: { id: true, name: true, email: true },
-        },
-        approver: {
-          select: { id: true, name: true, email: true },
-        },
         cashTransaction: {
           select: {
             id: true,
@@ -300,7 +299,14 @@ export class ExpensesService {
       throw new NotFoundException("Expense not found");
     }
 
-    return expense;
+    const createdByName = await this.userResolver.getUserName(prisma, (expense as any).createdById);
+    const approvedByName = await this.userResolver.getUserName(prisma, (expense as any).approvedById);
+
+    return {
+      ...expense,
+      createdByName,
+      approvedByName,
+    };
   }
 
   async update(
@@ -447,7 +453,7 @@ export class ExpensesService {
 
     const updateData: any = {
       status: approveDto.status,
-      approvedBy: userId,
+      approvedById: userId,
       approvedAt: new Date(),
     };
 
@@ -464,9 +470,6 @@ export class ExpensesService {
       include: {
         category: true,
         location: true,
-        approver: {
-          select: { id: true, name: true, email: true },
-        },
       },
     });
 

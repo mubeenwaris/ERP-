@@ -309,8 +309,7 @@ export default function ExpenseDetailsPage() {
             </CardHeader>
             <CardContent>
               <div>
-                <p className="text-white">{expense.creator.name}</p>
-                <p className="text-xs text-gray-500">{expense.creator.email}</p>
+                <p className="text-white">{expense.createdByName ?? 'System'}</p>
               </div>
             </CardContent>
           </Card>

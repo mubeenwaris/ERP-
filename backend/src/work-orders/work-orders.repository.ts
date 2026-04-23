@@ -32,7 +32,6 @@ export class WorkOrdersRepository {
             plant: true,
           },
         },
-        assignedTo: true,
       },
     });
   }
@@ -76,7 +75,6 @@ export class WorkOrdersRepository {
               plant: true,
             },
           },
-          assignedTo: true,
         },
         orderBy: {
           scheduledStartDate: "asc",
@@ -111,7 +109,6 @@ export class WorkOrdersRepository {
             plant: true,
           },
         },
-        assignedTo: true,
       },
     });
   }
@@ -135,7 +132,6 @@ export class WorkOrdersRepository {
             plant: true,
           },
         },
-        assignedTo: true,
       },
     });
   }
@@ -176,7 +172,6 @@ export class WorkOrdersRepository {
             plant: true,
           },
         },
-        assignedTo: true,
       },
       orderBy: {
         scheduledStartDate: "asc",

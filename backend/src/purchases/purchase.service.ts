@@ -11,7 +11,6 @@ import {
   Prisma,
   StockTransactionType,
 } from "@prisma/client";
-import { StockTransactionsService } from "../stock-transactions/stock-transactions.service";
 import { StockLedgerService } from "../common/services/stock-ledger.service";
 import { FinancialEventService } from "../common/services/financial-event.service";
 import { AuditService } from "../audit/audit.service";
@@ -28,13 +27,14 @@ import { CashInHandService } from "../cash-in-hand/cash-in-hand.service";
 import PDFDocument from "pdfkit";
 import { MasterPrismaService } from "../master-prisma/master-prisma.service";
 import { InvoiceSettingsService } from "../invoice-settings/invoice-settings.service";
+import { UserResolver } from "../common/utils/user-resolver";
 
 @Injectable()
 export class PurchaseService {
   private readonly logger = new Logger(PurchaseService.name);
+  private userResolver = new UserResolver();
 
   constructor(
-    private stockTransactionsService: StockTransactionsService, // Keep for backward compatibility
     private stockLedgerService: StockLedgerService,
     private financialEventService: FinancialEventService,
     private auditService: AuditService,
@@ -106,7 +106,7 @@ export class PurchaseService {
             : null,
           totalAmount,
           remarks: createPurchaseOrderDto.remarks,
-          createdBy: userId,
+          createdById: userId,
         },
       });
 
@@ -244,13 +244,6 @@ export class PurchaseService {
               },
             },
           },
-          creator: {
-            select: {
-              id: true,
-              name: true,
-              email: true,
-            },
-          },
         },
         orderBy: { createdAt: "desc" },
         skip: (pageNumber - 1) * limitNumber,
@@ -259,8 +252,16 @@ export class PurchaseService {
       prisma.purchaseOrder.count({ where }),
     ]);
 
+    const userIds = purchaseOrders.flatMap((item) => [(item as any).createdById]).filter(Boolean);
+    const userMap = await this.userResolver.getUserMap(prisma, userIds);
+
+    const enrichedOrders = purchaseOrders.map((item) => ({
+      ...item,
+      createdByName: userMap[(item as any).createdById] || null,
+    }));
+
     return createPaginatedResponse(
-      purchaseOrders,
+      enrichedOrders,
       total,
       pageNumber,
       limitNumber,
@@ -281,13 +282,6 @@ export class PurchaseService {
                 category: true,
               },
             },
-          },
-        },
-        creator: {
-          select: {
-            id: true,
-            name: true,
-            email: true,
           },
         },
         stockTransactions: {
@@ -329,7 +323,12 @@ export class PurchaseService {
       throw new NotFoundException("Purchase order not found");
     }
 
-    return purchaseOrder;
+    const createdByName = await this.userResolver.getUserName(prisma, (purchaseOrder as any).createdById);
+
+    return {
+      ...purchaseOrder,
+      createdByName,
+    };
   }
 
   async update(
@@ -888,7 +887,7 @@ export class PurchaseService {
           reason: createPurchaseReturnDto.reason,
           totalAmount,
           remarks: createPurchaseReturnDto.remarks,
-          createdBy: userId,
+          createdById: userId,
         },
       });
 
@@ -1089,7 +1088,7 @@ export class PurchaseService {
           paymentMethod,
           referenceNumber: updatePaymentDto.paymentReference,
           notes: updatePaymentDto.paymentNotes,
-          processedBy: userId,
+          processedById: userId,
         },
       });
 
@@ -1120,13 +1119,6 @@ export class PurchaseService {
                   sku: true,
                 },
               },
-            },
-          },
-          creator: {
-            select: {
-              id: true,
-              name: true,
-              email: true,
             },
           },
         },
@@ -1306,13 +1298,6 @@ export class PurchaseService {
                 },
               },
             },
-            creator: {
-              select: {
-                id: true,
-                name: true,
-                email: true,
-              },
-            },
           },
           orderBy: { createdAt: "desc" },
           skip,
@@ -1387,7 +1372,6 @@ export class PurchaseService {
               product: true,
             },
           },
-          creator: true,
         },
       });
 
@@ -1447,7 +1431,6 @@ export class PurchaseService {
               product: true,
             },
           },
-          creator: true,
         },
       });
 
@@ -1507,7 +1490,6 @@ export class PurchaseService {
               product: true,
             },
           },
-          creator: true,
         },
       });
 
@@ -1616,13 +1598,6 @@ export class PurchaseService {
                 uom: true,
               },
             },
-          },
-        },
-        creator: {
-          select: {
-            id: true,
-            name: true,
-            email: true,
           },
         },
       },

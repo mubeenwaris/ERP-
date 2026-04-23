@@ -524,12 +524,12 @@ export default function ExpensesPage() {
                     )}
                     <div className="flex justify-between">
                       <span className="text-gray-400">Created By:</span>
-                      <span className="text-white">{selectedExpense.creator.name}</span>
+                      <span className="text-white">{selectedExpense.createdByName ?? 'System'}</span>
                     </div>
-                    {selectedExpense.approver && (
+                    {selectedExpense.approvedByName && (
                       <div className="flex justify-between">
                         <span className="text-gray-400">Approved By:</span>
-                        <span className="text-white">{selectedExpense.approver.name}</span>
+                        <span className="text-white">{selectedExpense.approvedByName}</span>
                       </div>
                     )}
                     {selectedExpense.approvedAt && (

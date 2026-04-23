@@ -83,7 +83,7 @@ export class WasteManagementService {
           plantId: createDto.plantId,
           warehouseId: createDto.warehouseId,
           tenantId,
-          createdBy: userId,
+          createdById: userId,
         },
         include: {
           product: true,

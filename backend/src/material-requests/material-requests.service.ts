@@ -13,21 +13,25 @@ import {
 import { AuditService } from "../audit/audit.service";
 import { StockLedgerService } from "../common/services/stock-ledger.service";
 import { WarehouseValidationService } from "../common/services/warehouse-validation.service";
+import { PrismaService } from "../prisma/prisma.service";
 import {
   PrismaClient,
   StockTransactionType,
   WarehouseType,
 } from "@prisma/client";
+import { UserResolver } from "../common/utils/user-resolver";
 
 @Injectable()
 export class MaterialRequestsService {
   private readonly logger = new Logger(MaterialRequestsService.name);
+  private readonly userResolver = new UserResolver();
 
   constructor(
     private readonly materialRequestsRepository: MaterialRequestsRepository,
     private readonly auditService: AuditService,
     private readonly stockLedgerService: StockLedgerService,
     private readonly warehouseValidationService: WarehouseValidationService,
+    private readonly prismaService: PrismaService,
   ) {}
 
   async create(
@@ -297,7 +301,21 @@ export class MaterialRequestsService {
   }
 
   async findAll(tenantId: string, filters: any) {
-    return this.materialRequestsRepository.findAll(tenantId, filters);
+    const { requests, total } = await this.materialRequestsRepository.findAll(tenantId, filters);
+
+    const userIds = requests.flatMap((item) => [
+      (item as any).createdById,
+      (item as any).approvedById,
+    ]).filter(Boolean);
+    const userMap = await this.userResolver.getUserMap(this.prismaService, userIds);
+
+    const enrichedRequests = requests.map((item) => ({
+      ...item,
+      createdByName: userMap[(item as any).createdById] || null,
+      approvedByName: userMap[(item as any).approvedById] || null,
+    }));
+
+    return { requests: enrichedRequests, total };
   }
 
   async findOne(id: string, tenantId: string) {
@@ -308,7 +326,15 @@ export class MaterialRequestsService {
     if (!materialRequest) {
       throw new NotFoundException("Material request not found");
     }
-    return materialRequest;
+
+    const createdByName = await this.userResolver.getUserName(this.prismaService, (materialRequest as any).createdById);
+    const approvedByName = await this.userResolver.getUserName(this.prismaService, (materialRequest as any).approvedById);
+
+    return {
+      ...materialRequest,
+      createdByName,
+      approvedByName,
+    };
   }
 
   async update(

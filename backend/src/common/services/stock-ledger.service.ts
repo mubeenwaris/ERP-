@@ -215,7 +215,7 @@ export class StockLedgerService {
         openingQty: currentTotal,
         closingQty: currentTotal,
         remarks: params.remarks || `Stock reserved: ${quantityToReserve}`,
-        createdBy: params.userId,
+        createdById: params.userId,
       },
     });
 
@@ -523,7 +523,7 @@ export class StockLedgerService {
           remarks:
             params.remarks ||
             `FIFO consumption from batch ${batch.batchNumber}`,
-          createdBy: params.userId,
+          createdById: params.userId,
         },
       });
 
@@ -651,7 +651,7 @@ export class StockLedgerService {
         closingQty,
         remarks:
           params.remarks || `Consumption from batch ${batch.batchNumber}`,
-        createdBy: params.userId,
+        createdById: params.userId,
       },
     });
 
@@ -898,7 +898,7 @@ export class StockLedgerService {
         remarks:
           params.remarks ||
           `${params.movementType} - ${params.referenceType}:${params.referenceId}`,
-        createdBy: params.userId,
+        createdById: params.userId,
       },
     });
 

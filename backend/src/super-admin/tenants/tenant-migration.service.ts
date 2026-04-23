@@ -22,8 +22,10 @@ export class TenantMigrationService {
 
     try {
       try {
+        // Use db push for new tenant databases to ensure latest schema is applied
+        // This ensures Phase 2 schema changes (created_by_id fields) are included
         await this.runPrismaCommand(
-          "npx prisma migrate deploy",
+          "npx prisma db push --accept-data-loss --skip-generate",
           connectionString,
         );
       } catch (error: any) {

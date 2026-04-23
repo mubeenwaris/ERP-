@@ -225,7 +225,7 @@ export class PermissionsService {
   async createCustomRole(
     tenantClient: PrismaClient,
     createDto: CreateCustomRoleDto,
-    createdBy: string,
+    createdById: string,
   ) {
     // Check if role name already exists
     const existing = await tenantClient.customRole.findUnique({
@@ -256,7 +256,7 @@ export class PermissionsService {
       data: {
         name: createDto.name,
         description: createDto.description,
-        createdBy,
+        createdById,
         rolePermissions: {
           create: createDto.permissionIds.map((permissionId) => ({
             permissionId,
@@ -292,13 +292,6 @@ export class PermissionsService {
             permission: true,
           },
         },
-        createdByUser: {
-          select: {
-            id: true,
-            name: true,
-            email: true,
-          },
-        },
       },
       orderBy: {
         createdAt: "desc",
@@ -316,13 +309,6 @@ export class PermissionsService {
         rolePermissions: {
           include: {
             permission: true,
-          },
-        },
-        createdByUser: {
-          select: {
-            id: true,
-            name: true,
-            email: true,
           },
         },
       },

@@ -43,6 +43,8 @@ export interface Expense {
     name: string;
     email: string;
   };
+  createdByName?: string;
+  approvedByName?: string;
   createdAt: string;
   updatedAt: string;
 }

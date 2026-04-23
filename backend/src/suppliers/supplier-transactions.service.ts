@@ -59,7 +59,7 @@ export class SupplierTransactionsService {
         debit: new Prisma.Decimal(createDto.debit),
         credit: new Prisma.Decimal(createDto.credit),
         notes: createDto.notes,
-        createdBy: userId || null,
+        createdById: userId || null,
       },
     });
 

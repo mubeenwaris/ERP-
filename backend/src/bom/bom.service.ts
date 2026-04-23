@@ -81,7 +81,7 @@ export class BOMService {
       description: createDto.description,
       isActive: createDto.isActive,
       tenantId,
-      createdBy: userId,
+      createdById: userId,
       items: createDto.items,
     });
   }

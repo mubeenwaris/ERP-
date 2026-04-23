@@ -9,82 +9,16 @@ datasource db {
 }
 
 model User {
-  id                           String                   @id @default(uuid())
-  name                         String
-  email                        String                   @unique
-  password                     String                   @map("password_hash")
-  role                         UserRole                 @default(STAFF)
-  createdAt                    DateTime                 @default(now()) @map("created_at")
-  updatedAt                    DateTime                 @updatedAt @map("updated_at")
-  status                       UserStatus               @default(ACTIVE)
-  phone                        String?
-  avatar                       String?
-  lastLoginAt                  DateTime?                @map("last_login_at")
-  lastActivityAt               DateTime?                @map("last_activity_at")
-  emailVerified                Boolean                  @default(true) @map("email_verified")
-  createdBy                    String?                  @map("created_by")
-  passwordChangedAt            DateTime?                @map("password_changed_at")
-  createdById                  String?                  @map("created_by_id")
-  customRoleId                 String?                  @map("custom_role_id")
-  deletedAt                    DateTime?                @map("deleted_at")
-  auditLogs                    AuditLog[]
-  bulkImportRecords            BulkImportRecord[]
-  approvedCashCounts           CashInHand[]             @relation("CashInHandApprover")
-  cashInHandCounts             CashInHand[]             @relation("CashInHandCounter")
-  cashTransactions             CashTransaction[]
-  createdCustomRoles           CustomRole[]             @relation("CustomRoleCreator")
-  processedCustomerPayments    CustomerPayment[]        @relation("CustomerPaymentProcessor")
-  approvedExpenses             Expense[]                @relation("ExpenseApprover")
-  createdExpenses              Expense[]                @relation("ExpenseCreator")
-  approvedFactoryReceiving     FactoryReceiving[]       @relation("FactoryReceivingApprover")
-  completedFactoryReceiving    FactoryReceiving[]       @relation("FactoryReceivingCompleter")
-  inspectedFactoryReceiving    FactoryReceiving[]       @relation("FactoryReceivingInspector")
-  receivedFactoryReceiving     FactoryReceiving[]       @relation("FactoryReceivingReceiver")
-  heldInvoices                 HeldInvoice[]            @relation("HeldInvoiceHolder")
-  restoredInvoices             HeldInvoice[]            @relation("HeldInvoiceRestorer")
-  employees                    Employee[]
-  invoices                     Invoice[]                @relation("InvoiceCreator")
-  supervisedMachines           Machine[]                @relation("MachineSupervisor")
-  assignedMaintenances         MaintenanceRecord[]      @relation("MaintenanceAssignee")
-  approvedMaterialRequests     MaterialRequest[]        @relation("MaterialRequestApprover")
-  departmentRequests           MaterialRequest[]        @relation("MaterialRequestDepartment")
-  fulfilledMaterialRequests    MaterialRequest[]        @relation("MaterialRequestFulfiller")
-  requestedMaterialRequests    MaterialRequest[]        @relation("MaterialRequester")
-  approvedMaterialTransfers    MaterialTransfer[]       @relation("MaterialTransferApprover")
-  receivedMaterialTransfers    MaterialTransfer[]       @relation("MaterialTransferReceiver")
-  requestedMaterialTransfers   MaterialTransfer[]       @relation("MaterialTransferRequester")
-  transportedMaterialTransfers MaterialTransfer[]       @relation("MaterialTransferTransporter")
-  processedPayments            Payment[]
-  managedPlants                Plant[]                  @relation("PlantManager")
-  supervisedProductionLines    ProductionLine[]         @relation("ProductionLineSupervisor")
-  createdProductionOrders      ProductionOrder[]        @relation("ProductionOrderCreator")
-  createdPurchases             PurchaseOrder[]          @relation("PurchaseCreator")
-  processedPurchasePayments    PurchasePayment[]        @relation("PurchasePaymentProcessor")
-  createdReturns               PurchaseReturn[]         @relation("ReturnCreator")
-  qualityControlInspections    QualityControl[]         @relation("QualityControlInspector")
-  qualityInspections           QualityInspection[]      @relation("QualityInspector")
-  generatedReceipts            Receipt[]
-  approvedRefunds              SaleRefund[]             @relation("RefundApprover")
-  processedRefunds             SaleRefund[]             @relation("RefundProcessor")
-  approvedSaleReturns          SaleReturn[]             @relation("ReturnApprover")
-  processedSaleReturns         SaleReturn[]             @relation("ReturnProcessor")
-  cancelledSales               Sale[]                   @relation("SaleCanceller")
-  createdSales                 Sale[]                   @relation("SaleCreator")
-  createdStockLedgers          StockLedger[]            @relation("StockLedgerCreator")
-  createdTransactions          StockTransaction[]
-  performedStocktakes          Stocktake[]
-  userPermissions              UserPermission[]
-  createdByUser                User?                    @relation("UserCreator", fields: [createdBy], references: [id])
-  createdUsers                 User[]                   @relation("UserCreator")
-  customRole                   CustomRole?              @relation(fields: [customRoleId], references: [id])
-  resolvedCapacityAlerts       WarehouseCapacityAlert[] @relation("AlertResolver")
-  managedWarehouses            Warehouse[]              @relation("WarehouseManager")
-  assignedWorkOrders           WorkOrder[]              @relation("WorkOrderAssignee")
+  id        String   @id @default(uuid())
+  email     String   @unique
+  password  String
+  name      String
+  role      UserRole @default(STAFF)
+  isActive  Boolean  @default(true)
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
 
   @@index([email])
-  @@index([role])
-  @@index([status])
-  @@index([createdBy])
   @@map("users")
 }
 
@@ -96,8 +30,8 @@ model Category {
   isActive       Boolean         @default(true) @map("is_active")
   createdAt      DateTime        @default(now()) @map("created_at")
   updatedAt      DateTime        @updatedAt @map("updated_at")
-  createdBy      String?         @map("created_by")
-  updatedBy      String?         @map("updated_by")
+  createdById    String?         @map("created_by_id")
+  updatedById    String?         @map("updated_by_id")
   brokerProducts BrokerProduct[]
   products       Product[]
 
@@ -107,15 +41,15 @@ model Category {
 }
 
 model Company {
-  id        String    @id @default(uuid())
-  name      String    @unique
-  code      String?
-  isActive  Boolean   @default(true) @map("is_active")
-  createdAt DateTime  @default(now()) @map("created_at")
-  updatedAt DateTime  @updatedAt @map("updated_at")
-  createdBy String?   @map("created_by")
-  updatedBy String?   @map("updated_by")
-  products  Product[]
+  id          String    @id @default(uuid())
+  name        String    @unique
+  code        String?
+  isActive    Boolean   @default(true) @map("is_active")
+  createdAt   DateTime  @default(now()) @map("created_at")
+  updatedAt   DateTime  @updatedAt @map("updated_at")
+  createdById String?   @map("created_by")
+  updatedById String?   @map("updated_by")
+  products    Product[]
 
   @@index([name])
   @@index([isActive])
@@ -143,8 +77,8 @@ model Product {
   categoryId               String?                   @map("category_id")
   uomId                    String                    @map("uom_id")
   companyId                String?                   @map("company_id")
-  createdBy                String?                   @map("created_by")
-  updatedBy                String?                   @map("updated_by")
+  createdById              String?                   @map("created_by")
+  updatedById              String?                   @map("updated_by")
   volume                   Float                     @default(1.0)
   batches                  Batch[]
   bomMaterials             BOMItem[]                 @relation("BOMMaterial")
@@ -188,8 +122,8 @@ model Location {
   address           String?
   createdAt         DateTime           @default(now()) @map("created_at")
   updatedAt         DateTime           @updatedAt @map("updated_at")
-  createdBy         String?            @map("created_by")
-  updatedBy         String?            @map("updated_by")
+  createdById       String?            @map("created_by")
+  updatedById       String?            @map("updated_by")
   cashInHandRecords CashInHand[]
   expenses          Expense[]
   heldInvoices      HeldInvoice[]
@@ -228,12 +162,11 @@ model StockTransaction {
   quantity        Float
   referenceNo     String?         @map("reference_no")
   remarks         String?
-  createdBy       String          @map("created_by")
+  createdById     String          @map("created_by_id")
   createdAt       DateTime        @default(now()) @map("created_at")
   saleId          String?         @map("sale_id")
   purchaseOrderId String?         @map("purchase_order_id")
   saleReturnId    String?         @map("sale_return_id")
-  creator         User            @relation(fields: [createdBy], references: [id])
   fromLocation    Location?       @relation("FromLocation", fields: [fromLocationId], references: [id])
   product         Product         @relation(fields: [productId], references: [id], onDelete: Cascade)
   purchaseOrder   PurchaseOrder?  @relation(fields: [purchaseOrderId], references: [id])
@@ -241,6 +174,7 @@ model StockTransaction {
   saleReturn      SaleReturn?     @relation(fields: [saleReturnId], references: [id])
   toLocation      Location?       @relation("ToLocation", fields: [toLocationId], references: [id])
 
+  @@index([createdById])
   @@map("stock_transactions")
 }
 
@@ -254,7 +188,6 @@ model Stocktake {
   performedBy     String   @map("performed_by")
   createdAt       DateTime @default(now()) @map("created_at")
   location        Location @relation(fields: [locationId], references: [id], onDelete: Cascade)
-  performer       User     @relation(fields: [performedBy], references: [id])
   product         Product  @relation(fields: [productId], references: [id], onDelete: Cascade)
 
   @@map("stocktakes")
@@ -279,7 +212,6 @@ model AuditLog {
   MaterialRequest    MaterialRequest?  @relation(fields: [materialRequestId], references: [id])
   MaterialTransfer   MaterialTransfer? @relation(fields: [materialTransferId], references: [id])
   ProductionOrder    ProductionOrder?  @relation(fields: [productionOrderId], references: [id])
-  user               User?             @relation(fields: [userId], references: [id])
 
   @@map("audit_logs")
 }
@@ -299,8 +231,8 @@ model Supplier {
   openingBalanceDate      DateTime?             @map("opening_balance_date")
   openingBalanceNote      String?               @map("opening_balance_note")
   openingBalanceCreatedBy String?               @map("opening_balance_created_by")
-  createdBy               String?               @map("created_by")
-  updatedBy               String?               @map("updated_by")
+  createdById             String?               @map("created_by")
+  updatedById             String?               @map("updated_by")
   factoryReceivings       FactoryReceiving[]
   products                Product[]
   purchaseOrders          PurchaseOrder[]
@@ -322,7 +254,7 @@ model SupplierTransaction {
   debit       Decimal  @db.Decimal(12, 2)
   credit      Decimal  @db.Decimal(12, 2)
   notes       String?
-  createdBy   String?  @map("created_by")
+  createdById String?  @map("created_by")
   createdAt   DateTime @default(now()) @map("created_at")
   updatedAt   DateTime @updatedAt @map("updated_at")
   supplier    Supplier @relation(fields: [supplierId], references: [id], onDelete: Cascade)
@@ -340,8 +272,8 @@ model UOM {
   isActive    Boolean   @default(true) @map("is_active")
   createdAt   DateTime  @default(now()) @map("created_at")
   updatedAt   DateTime  @updatedAt @map("updated_at")
-  createdBy   String?   @map("created_by")
-  updatedBy   String?   @map("updated_by")
+  createdById String?   @map("created_by")
+  updatedById String?   @map("updated_by")
   products    Product[]
 
   @@index([symbol])
@@ -378,7 +310,6 @@ model BulkImportRecord {
   summary           Json?
   createdAt         DateTime  @default(now()) @map("created_at")
   completedAt       DateTime? @map("completed_at")
-  user              User      @relation(fields: [userId], references: [id])
 
   @@map("bulk_import_records")
 }
@@ -405,18 +336,18 @@ model Customer {
   openingBalanceDate      DateTime?           @map("opening_balance_date")
   openingBalanceNote      String?             @map("opening_balance_note")
   openingBalanceCreatedBy String?             @map("opening_balance_created_by")
-  createdBy               String?             @map("created_by")
+  createdById             String?             @map("created_by")
   defaultBrokerId         String?             @map("default_broker_id")
   deletedAt               DateTime?           @map("deleted_at")
   territory               String?
-  updatedBy               String?             @map("updated_by")
+  updatedById             String?             @map("updated_by")
   defaultBroker           Broker?             @relation(fields: [defaultBrokerId], references: [id])
   heldInvoices            HeldInvoice[]
   invoices                Invoice[]           @relation("SaleInvoices")
   sales                   Sale[]
 
-  customerInvoices       CustomerInvoice[]
-  customerARPayments     CustomerARPayment[]
+  customerInvoices   CustomerInvoice[]
+  customerARPayments CustomerARPayment[]
 
   @@index([customerNumber])
   @@index([name])
@@ -444,10 +375,10 @@ model Sale {
   changeGiven          Decimal            @default(0) @map("change_given") @db.Decimal(10, 2)
   paymentStatus        PaymentStatus      @default(PENDING) @map("payment_status")
   status               SaleStatus         @default(DRAFT)
-  createdBy            String             @map("created_by")
+  createdById          String             @map("created_by")
   completedAt          DateTime?          @map("completed_at")
   cancelledAt          DateTime?          @map("cancelled_at")
-  cancelledBy          String?            @map("cancelled_by")
+  cancelledById        String?            @map("cancelled_by")
   cancellationReason   String?            @map("cancellation_reason")
   notes                String?
   customerNotes        String?            @map("customer_notes")
@@ -467,8 +398,6 @@ model Sale {
   refunds              SaleRefund[]       @relation("OriginalSale")
   returns              SaleReturn[]       @relation("SaleReturns")
   broker               Broker?            @relation(fields: [brokerId], references: [id])
-  canceller            User?              @relation("SaleCanceller", fields: [cancelledBy], references: [id])
-  creator              User               @relation("SaleCreator", fields: [createdBy], references: [id])
   customer             Customer?          @relation(fields: [customerId], references: [id])
   location             Location           @relation(fields: [locationId], references: [id])
   warehouse            Warehouse?         @relation(fields: [warehouseId], references: [id])
@@ -476,6 +405,8 @@ model Sale {
 
   @@index([warehouseId])
   @@index([brokerId])
+  @@index([createdById])
+  @@index([cancelledById])
   @@map("sales")
 }
 
@@ -518,12 +449,12 @@ model Payment {
   bankName        String?       @map("bank_name")
   chequeNumber    String?       @map("cheque_number")
   paymentDate     DateTime      @default(now()) @map("payment_date")
-  processedBy     String        @map("processed_by")
+  processedById   String        @map("processed_by_id")
   notes           String?
   createdAt       DateTime      @default(now()) @map("created_at")
-  processor       User          @relation(fields: [processedBy], references: [id])
   sale            Sale          @relation(fields: [saleId], references: [id], onDelete: Cascade)
 
+  @@index([processedById])
   @@map("payments")
 }
 
@@ -540,7 +471,6 @@ model Receipt {
   printCount    Int           @default(0) @map("print_count")
   generatedBy   String        @map("generated_by")
   createdAt     DateTime      @default(now()) @map("created_at")
-  generator     User          @relation(fields: [generatedBy], references: [id])
   sale          Sale          @relation(fields: [saleId], references: [id], onDelete: Cascade)
 
   @@map("receipts")
@@ -585,17 +515,15 @@ model SaleRefund {
   id             String        @id @default(uuid())
   originalSaleId String        @map("original_sale_id")
   refundNumber   String        @unique @map("refund_number")
-  refundType     RefundType    @map("refund_type")
+  refundType     RefundType    @map("refund_type_id")
   refundAmount   Decimal       @map("refund_amount") @db.Decimal(10, 2)
-  refundMethod   PaymentMethod @map("refund_method")
+  refundMethod   PaymentMethod @map("refund_method_id")
   reason         String
-  processedBy    String        @map("processed_by")
-  approvedBy     String        @map("approved_by")
+  processedById  String        @map("processed_by_id")
+  approvedById   String?       @map("approved_by_id")
   notes          String?
   createdAt      DateTime      @default(now()) @map("created_at")
-  approver       User          @relation("RefundApprover", fields: [approvedBy], references: [id])
   originalSale   Sale          @relation("OriginalSale", fields: [originalSaleId], references: [id])
-  processor      User          @relation("RefundProcessor", fields: [processedBy], references: [id])
 
   @@map("sale_refunds")
 }
@@ -612,12 +540,11 @@ model PurchaseOrder {
   amountPaid        Decimal            @default(0) @map("amount_paid") @db.Decimal(10, 2)
   paymentStatus     PaymentStatus      @default(PENDING) @map("payment_status")
   remarks           String?
-  createdBy         String             @map("created_by")
+  createdById       String             @map("created_by_id")
   createdAt         DateTime           @default(now()) @map("created_at")
   updatedAt         DateTime           @updatedAt @map("updated_at")
   factoryReceivings FactoryReceiving[]
   items             PurchaseItem[]
-  creator           User               @relation("PurchaseCreator", fields: [createdBy], references: [id])
   supplier          Supplier           @relation(fields: [supplierId], references: [id])
   payments          PurchasePayment[]
   returns           PurchaseReturn[]
@@ -653,11 +580,10 @@ model PurchaseReturn {
   totalAmount     Decimal              @map("total_amount") @db.Decimal(10, 2)
   status          ReturnStatus         @default(PENDING)
   remarks         String?
-  createdBy       String               @map("created_by")
+  createdById     String               @map("created_by_id")
   createdAt       DateTime             @default(now()) @map("created_at")
   updatedAt       DateTime             @updatedAt @map("updated_at")
   items           PurchaseReturnItem[]
-  creator         User                 @relation("ReturnCreator", fields: [createdBy], references: [id])
   purchaseOrder   PurchaseOrder        @relation(fields: [purchaseOrderId], references: [id])
   supplier        Supplier             @relation(fields: [supplierId], references: [id])
 
@@ -672,9 +598,8 @@ model PurchasePayment {
   referenceNumber String?       @map("reference_number")
   paymentDate     DateTime      @default(now()) @map("payment_date")
   notes           String?
-  processedBy     String        @map("processed_by")
+  processedById   String        @map("processed_by_id")
   createdAt       DateTime      @default(now()) @map("created_at")
-  processor       User          @relation("PurchasePaymentProcessor", fields: [processedBy], references: [id])
   purchaseOrder   PurchaseOrder @relation(fields: [purchaseOrderId], references: [id], onDelete: Cascade)
 
   @@map("purchase_payments")
@@ -688,13 +613,13 @@ model CustomerPayment {
   referenceNumber String?  @map("reference_number")
   paymentDate     DateTime @default(now()) @map("payment_date")
   notes           String?
-  processedBy     String   @map("processed_by")
+  processedById   String   @map("processed_by")
   createdAt       DateTime @default(now()) @map("created_at")
   invoiceId       String?  @map("invoice_id")
   invoice         Invoice? @relation("InvoicePayments", fields: [invoiceId], references: [id])
-  processor       User     @relation("CustomerPaymentProcessor", fields: [processedBy], references: [id])
   sale            Sale     @relation(fields: [saleId], references: [id], onDelete: Cascade)
 
+  @@index([processedById])
   @@map("customer_payments")
 }
 
@@ -723,19 +648,19 @@ model CashInHand {
   actualCount     Decimal?          @map("actual_count") @db.Decimal(10, 2)
   variance        Decimal?          @map("variance") @db.Decimal(10, 2)
   notes           String?
-  countedBy       String            @map("counted_by")
+  countedBy       String            @map("counted_by_id")
   countedAt       DateTime          @map("counted_at")
-  approvedBy      String?           @map("approved_by")
+  approvedById    String?           @map("approved_by_id")
   approvedAt      DateTime?         @map("approved_at")
   status          CashCountStatus   @default(OPEN)
   createdAt       DateTime          @default(now()) @map("created_at")
   updatedAt       DateTime          @updatedAt @map("updated_at")
-  approver        User?             @relation("CashInHandApprover", fields: [approvedBy], references: [id])
-  counter         User              @relation("CashInHandCounter", fields: [countedBy], references: [id])
   location        Location          @relation(fields: [locationId], references: [id], onDelete: Cascade)
   transactions    CashTransaction[]
 
   @@unique([locationId, date])
+  @@index([countedBy])
+  @@index([approvedById])
   @@map("cash_in_hand")
 }
 
@@ -749,10 +674,9 @@ model CashTransaction {
   reference       String?
   referenceType   String?             @map("reference_type")
   transactionDate DateTime            @default(now()) @map("transaction_date")
-  processedBy     String              @map("processed_by")
+  processedById   String              @map("processed_by_id")
   createdAt       DateTime            @default(now()) @map("created_at")
   cashInHand      CashInHand?         @relation(fields: [cashInHandId], references: [id])
-  processor       User                @relation(fields: [processedBy], references: [id])
   expense         Expense?
 
   @@map("cash_transactions")
@@ -785,9 +709,7 @@ model HeldInvoice {
   createdAt       DateTime      @default(now()) @map("created_at")
   updatedAt       DateTime      @updatedAt @map("updated_at")
   customer        Customer?     @relation(fields: [customerId], references: [id])
-  holder          User          @relation("HeldInvoiceHolder", fields: [heldBy], references: [id])
   location        Location      @relation(fields: [locationId], references: [id])
-  restorer        User?         @relation("HeldInvoiceRestorer", fields: [restoredBy], references: [id])
   sale            Sale?         @relation(fields: [saleId], references: [id])
 
   @@map("held_invoices")
@@ -828,7 +750,6 @@ model UserPermission {
   grantedBy    String?    @map("granted_by")
   createdAt    DateTime   @default(now()) @map("created_at")
   permission   Permission @relation(fields: [permissionId], references: [id], onDelete: Cascade)
-  user         User       @relation(fields: [userId], references: [id], onDelete: Cascade)
 
   @@unique([userId, permissionId])
   @@index([userId])
@@ -842,10 +763,8 @@ model CustomRole {
   isActive        Boolean                @default(true) @map("is_active")
   createdAt       DateTime               @default(now()) @map("created_at")
   updatedAt       DateTime               @updatedAt @map("updated_at")
-  createdBy       String?                @map("created_by")
+  createdById     String?                @map("created_by")
   rolePermissions CustomRolePermission[]
-  createdByUser   User?                  @relation("CustomRoleCreator", fields: [createdBy], references: [id])
-  User            User[]
 
   @@index([name])
   @@index([isActive])
@@ -880,16 +799,14 @@ model SaleReturn {
   refundedAt        DateTime?          @map("refunded_at")
   reason            String
   notes             String?
-  processedBy       String             @map("processed_by")
-  approvedBy        String?            @map("approved_by")
+  processedById     String             @map("processed_by")
+  approvedById      String?            @map("approved_by")
   status            SaleReturnStatus   @default(PENDING)
   createdAt         DateTime           @default(now()) @map("created_at")
   updatedAt         DateTime           @updatedAt @map("updated_at")
   returnItems       SaleReturnItem[]
-  approver          User?              @relation("ReturnApprover", fields: [approvedBy], references: [id])
   location          Location           @relation(fields: [locationId], references: [id])
   originalSale      Sale               @relation("SaleReturns", fields: [originalSaleId], references: [id])
-  processor         User               @relation("ReturnProcessor", fields: [processedBy], references: [id])
   stockTransactions StockTransaction[]
 
   @@index([originalSaleId])
@@ -930,18 +847,16 @@ model Expense {
   nextRecurringDate  DateTime?           @map("next_recurring_date")
   attachments        String[]            @default([])
   status             ExpenseStatus       @default(PENDING)
-  approvedBy         String?             @map("approved_by")
+  approvedById       String?             @map("approved_by")
   approvedAt         DateTime?           @map("approved_at")
   rejectionReason    String?             @map("rejection_reason")
   cashTransactionId  String?             @unique @map("cash_transaction_id")
   deletedAt          DateTime?           @map("deleted_at")
-  createdBy          String              @map("created_by")
+  createdById        String              @map("created_by")
   createdAt          DateTime            @default(now()) @map("created_at")
   updatedAt          DateTime            @updatedAt @map("updated_at")
-  approver           User?               @relation("ExpenseApprover", fields: [approvedBy], references: [id])
   cashTransaction    CashTransaction?    @relation(fields: [cashTransactionId], references: [id])
   category           ExpenseCategory     @relation(fields: [categoryId], references: [id])
-  creator            User                @relation("ExpenseCreator", fields: [createdBy], references: [id])
   location           Location            @relation(fields: [locationId], references: [id])
 
   @@index([categoryId])
@@ -949,7 +864,8 @@ model Expense {
   @@index([expenseDate])
   @@index([paymentDate])
   @@index([status])
-  @@index([createdBy])
+  @@index([createdById])
+  @@index([approvedById])
   @@index([deletedAt])
   @@map("expenses")
 }
@@ -982,37 +898,37 @@ model SaleReturnItem {
 }
 
 model Warehouse {
-  id                String                   @id @default(uuid())
-  name              String
-  code              String                   @unique
-  warehouseType     WarehouseType            @map("warehouse_type")
-  locationId        String                   @map("location_id")
-  address           String?
-  contactPerson     String?                  @map("contact_person")
-  contactPhone      String?                  @map("contact_phone")
-  contactEmail      String?                  @map("contact_email")
-  totalCapacity     Float                    @map("total_capacity")
-  usedCapacity      Float                    @default(0) @map("used_capacity")
-  availableCapacity Float                    @map("available_capacity")
-  capacityUnit      String                   @default("CUBIC_METER") @map("capacity_unit")
-  status            WarehouseStatus          @default(ACTIVE)
-  isActive          Boolean                  @default(true) @map("is_active")
-  managerId         String?                  @map("manager_id")
-  description       String?
-  notes             String?
-  createdAt         DateTime                 @default(now()) @map("created_at")
-  updatedAt         DateTime                 @updatedAt @map("updated_at")
-  batches           Batch[]
-  factoryReceivings FactoryReceiving[]
-  materialRequests  MaterialRequest[]
-  sales             Sale[]
-  stockLedgers      StockLedger[]
-  capacityAlerts    WarehouseCapacityAlert[]
-  stockBalances     WarehouseStockBalance[]
-  zones             WarehouseZone[]
-  location          Location                 @relation(fields: [locationId], references: [id])
-  manager           User?                    @relation("WarehouseManager", fields: [managerId], references: [id])
-  wasteRecords      WasteManagement[]        @relation("WasteWarehouse")
+  id                       String                    @id @default(uuid())
+  name                     String
+  code                     String                    @unique
+  warehouseType            WarehouseType             @map("warehouse_type")
+  locationId               String                    @map("location_id")
+  address                  String?
+  contactPerson            String?                   @map("contact_person")
+  contactPhone             String?                   @map("contact_phone")
+  contactEmail             String?                   @map("contact_email")
+  totalCapacity            Float                     @map("total_capacity")
+  usedCapacity             Float                     @default(0) @map("used_capacity")
+  availableCapacity        Float                     @map("available_capacity")
+  capacityUnit             String                    @default("CUBIC_METER") @map("capacity_unit")
+  status                   WarehouseStatus           @default(ACTIVE)
+  isActive                 Boolean                   @default(true) @map("is_active")
+  managerId                String?                   @map("manager_id")
+  description              String?
+  notes                    String?
+  createdAt                DateTime                  @default(now()) @map("created_at")
+  updatedAt                DateTime                  @updatedAt @map("updated_at")
+  batches                  Batch[]
+  factoryReceivings        FactoryReceiving[]
+  materialRequests         MaterialRequest[]
+  productionOrderMaterials ProductionOrderMaterial[]
+  sales                    Sale[]
+  stockLedgers             StockLedger[]
+  capacityAlerts           WarehouseCapacityAlert[]
+  stockBalances            WarehouseStockBalance[]
+  zones                    WarehouseZone[]
+  location                 Location                  @relation(fields: [locationId], references: [id])
+  wasteRecords             WasteManagement[]         @relation("WasteWarehouse")
 
   @@index([locationId])
   @@index([warehouseType])
@@ -1089,7 +1005,6 @@ model WarehouseCapacityAlert {
   resolvedBy       String?            @map("resolved_by")
   resolvedAt       DateTime?          @map("resolved_at")
   createdAt        DateTime           @default(now()) @map("created_at")
-  resolver         User?              @relation("AlertResolver", fields: [resolvedBy], references: [id])
   warehouse        Warehouse          @relation(fields: [warehouseId], references: [id], onDelete: Cascade)
   zone             WarehouseZone?     @relation(fields: [zoneId], references: [id])
 
@@ -1118,18 +1033,17 @@ model Plant {
   updatedAt          DateTime           @updatedAt @map("updated_at")
   capacity           PlantCapacity      @default(MEDIUM)
   certifications     String[]           @default([])
-  createdBy          String?            @map("created_by")
+  createdById        String?            @map("created_by")
   departments        String[]           @default([])
   operatingHours     String?            @map("operating_hours")
   plantType          PlantType          @map("plant_type")
   productionCapacity Float?             @map("production_capacity")
   status             PlantStatus        @default(ACTIVE)
   totalArea          Float?             @map("total_area")
-  updatedBy          String?            @map("updated_by")
+  updatedById        String?            @map("updated_by")
   machines           Machine[]
   materialRequests   MaterialRequest[]
   location           Location           @relation(fields: [locationId], references: [id])
-  manager            User?              @relation("PlantManager", fields: [managerId], references: [id])
   productionLines    ProductionLine[]
   productionOrders   ProductionOrder[]
   wasteRecords       WasteManagement[]  @relation("WastePlant")
@@ -1214,7 +1128,6 @@ model ProductionOrder {
   auditLogs           AuditLog[]
   materialRequests    MaterialRequest[]
   materials           ProductionOrderMaterial[]
-  createdBy           User                      @relation("ProductionOrderCreator", fields: [createdById], references: [id])
   plant               Plant                     @relation(fields: [plantId], references: [id])
   product             Product                   @relation(fields: [productId], references: [id])
   productionLine      ProductionLine?           @relation(fields: [productionLineId], references: [id])
@@ -1235,13 +1148,16 @@ model ProductionOrderMaterial {
   materialId        String
   requiredQuantity  Float
   actualQuantity    Float           @default(0)
+  warehouseId       String?         @map("warehouse_id")
   createdAt         DateTime        @default(now()) @map("created_at")
   updatedAt         DateTime        @updatedAt @map("updated_at")
   material          Product         @relation(fields: [materialId], references: [id])
   productionOrder   ProductionOrder @relation(fields: [productionOrderId], references: [id])
+  warehouse         Warehouse?      @relation(fields: [warehouseId], references: [id])
 
   @@index([productionOrderId])
   @@index([materialId])
+  @@index([warehouseId])
   @@map("production_order_materials")
 }
 
@@ -1267,10 +1183,9 @@ model ProductionLine {
   isActive         Boolean              @default(true)
   createdAt        DateTime             @default(now()) @map("created_at")
   updatedAt        DateTime             @updatedAt @map("updated_at")
-  updatedBy        String?              @map("updated_by")
+  updatedById      String?              @map("updated_by")
   machines         Machine[]
   plant            Plant                @relation(fields: [plantId], references: [id])
-  supervisor       User?                @relation("ProductionLineSupervisor", fields: [supervisorId], references: [id])
   productionOrders ProductionOrder[]
 
   @@index([tenantId])
@@ -1311,10 +1226,9 @@ model Machine {
   isActive           Boolean             @default(true)
   createdAt          DateTime            @default(now()) @map("created_at")
   updatedAt          DateTime            @updatedAt @map("updated_at")
-  updatedBy          String?             @map("updated_by")
+  updatedById        String?             @map("updated_by")
   plant              Plant               @relation(fields: [plantId], references: [id])
   productionLine     ProductionLine?     @relation(fields: [productionLineId], references: [id])
-  supervisor         User?               @relation("MachineSupervisor", fields: [supervisorId], references: [id])
   maintenanceRecords MaintenanceRecord[]
 
   @@index([tenantId])
@@ -1349,7 +1263,6 @@ model MaintenanceRecord {
   isActive          Boolean           @default(true)
   createdAt         DateTime          @default(now()) @map("created_at")
   updatedAt         DateTime          @updatedAt @map("updated_at")
-  assignedTo        User?             @relation("MaintenanceAssignee", fields: [assignedToId], references: [id])
   machine           Machine           @relation(fields: [machineId], references: [id])
 
   @@index([tenantId])
@@ -1384,12 +1297,8 @@ model MaterialRequest {
   updatedAt         DateTime                @updatedAt @map("updated_at")
   auditLogs         AuditLog[]
   items             MaterialRequestItem[]
-  approvedBy        User?                   @relation("MaterialRequestApprover", fields: [approvedById], references: [id])
-  department        User?                   @relation("MaterialRequestDepartment", fields: [departmentId], references: [id])
-  fulfilledBy       User?                   @relation("MaterialRequestFulfiller", fields: [fulfilledById], references: [id])
   plant             Plant                   @relation(fields: [plantId], references: [id])
   productionOrder   ProductionOrder?        @relation(fields: [productionOrderId], references: [id])
-  requestedBy       User?                   @relation("MaterialRequester", fields: [requestedById], references: [id])
   warehouse         Warehouse?              @relation(fields: [warehouseId], references: [id])
 
   @@index([tenantId])
@@ -1455,10 +1364,6 @@ model MaterialTransfer {
   auditLogs                  AuditLog[]
   factoryReceivings          FactoryReceiving[]
   items                      MaterialTransferItem[]
-  approvedBy                 User?                    @relation("MaterialTransferApprover", fields: [approvedById], references: [id])
-  receivedBy                 User?                    @relation("MaterialTransferReceiver", fields: [receivedById], references: [id])
-  requestedBy                User?                    @relation("MaterialTransferRequester", fields: [requestedById], references: [id])
-  transporter                User?                    @relation("MaterialTransferTransporter", fields: [transporterId], references: [id])
   plants                     Plant[]                  @relation("MaterialTransferToPlant")
 
   @@index([tenantId])
@@ -1520,12 +1425,8 @@ model FactoryReceiving {
   createdAt          DateTime               @default(now()) @map("created_at")
   updatedAt          DateTime               @updatedAt @map("updated_at")
   auditLogs          AuditLog[]
-  approvedBy         User?                  @relation("FactoryReceivingApprover", fields: [approvedById], references: [id])
-  completedBy        User?                  @relation("FactoryReceivingCompleter", fields: [completedById], references: [id])
-  inspectedBy        User?                  @relation("FactoryReceivingInspector", fields: [inspectedById], references: [id])
   materialTransfer   MaterialTransfer?      @relation(fields: [materialTransferId], references: [id])
   purchaseOrder      PurchaseOrder?         @relation(fields: [purchaseOrderId], references: [id])
-  receivedBy         User?                  @relation("FactoryReceivingReceiver", fields: [receivedById], references: [id])
   supplier           Supplier?              @relation(fields: [supplierId], references: [id])
   warehouse          Warehouse              @relation(fields: [warehouseId], references: [id])
   items              FactoryReceivingItem[]
@@ -1575,7 +1476,6 @@ model QualityInspection {
   createdAt              DateTime             @default(now()) @map("created_at")
   updatedAt              DateTime             @updatedAt @map("updated_at")
   factoryReceivingItem   FactoryReceivingItem @relation(fields: [factoryReceivingItemId], references: [id])
-  inspectedBy            User?                @relation("QualityInspector", fields: [inspectedById], references: [id])
 
   @@index([factoryReceivingItemId])
   @@index([qualityStatus])
@@ -1611,10 +1511,9 @@ model StockLedger {
   openingQty      Float?               @map("opening_qty")
   closingQty      Float?               @map("closing_qty")
   remarks         String?
-  createdBy       String               @map("created_by")
+  createdById     String               @map("created_by_id")
   createdAt       DateTime             @default(now()) @map("created_at")
   batch           Batch?               @relation(fields: [batchId], references: [id], onUpdate: NoAction)
-  user            User                 @relation("StockLedgerCreator", fields: [createdBy], references: [id], onUpdate: NoAction)
   product         Product              @relation(fields: [productId], references: [id], onDelete: Cascade, onUpdate: NoAction)
   warehouse       Warehouse?           @relation(fields: [warehouseId], references: [id], onUpdate: NoAction)
   zone            WarehouseZone?       @relation(fields: [zoneId], references: [id], onUpdate: NoAction)
@@ -1623,7 +1522,7 @@ model StockLedger {
   @@index([warehouseId])
   @@index([batchId])
   @@index([createdAt])
-  @@index([createdBy])
+  @@index([createdById])
   @@index([referenceId])
   @@index([referenceType])
   @@index([zoneId])
@@ -1647,7 +1546,6 @@ model WorkOrder {
   tenantId           String             @map("tenant_id")
   createdAt          DateTime           @default(now()) @map("created_at")
   updatedAt          DateTime           @updatedAt @map("updated_at")
-  assignedTo         User?              @relation("WorkOrderAssignee", fields: [assignedToId], references: [id])
   productionOrder    ProductionOrder    @relation(fields: [productionOrderId], references: [id])
 
   @@index([tenantId])
@@ -1667,7 +1565,7 @@ model BOM {
   description String?
   isActive    Boolean   @default(true) @map("is_active")
   tenantId    String    @map("tenant_id")
-  createdBy   String?   @map("created_by")
+  createdById String?   @map("created_by")
   createdAt   DateTime  @default(now()) @map("created_at")
   updatedAt   DateTime  @updatedAt @map("updated_at")
   deletedAt   DateTime? @map("deleted_at")
@@ -1716,7 +1614,6 @@ model QualityControl {
   updatedAt        DateTime       @updatedAt @map("updated_at")
   deletedAt        DateTime?      @map("deleted_at")
   batch            Batch?         @relation(fields: [batchId], references: [id])
-  inspectedBy      User?          @relation("QualityControlInspector", fields: [inspectedById], references: [id])
   product          Product        @relation("QualityControlProduct", fields: [productId], references: [id])
 
   @@index([tenantId])
@@ -1742,7 +1639,7 @@ model WasteManagement {
   plantId     String?         @map("plant_id")
   warehouseId String?         @map("warehouse_id")
   tenantId    String          @map("tenant_id")
-  createdBy   String?         @map("created_by")
+  createdById String?         @map("created_by")
   createdAt   DateTime        @default(now()) @map("created_at")
   updatedAt   DateTime        @updatedAt @map("updated_at")
   deletedAt   DateTime?       @map("deleted_at")
@@ -1812,15 +1709,15 @@ model Invoice {
   balanceDue        Decimal            @map("balance_due") @db.Decimal(12, 2)
   status            InvoiceStatus      @default(PENDING)
   notes             String?
-  createdBy         String             @map("created_by")
+  createdById       String             @map("created_by")
   createdAt         DateTime           @default(now()) @map("created_at")
   updatedAt         DateTime           @updatedAt @map("updated_at")
   brokerCommissions BrokerCommission[]
   payments          CustomerPayment[]  @relation("InvoicePayments")
-  creator           User               @relation("InvoiceCreator", fields: [createdBy], references: [id])
   customer          Customer?          @relation("SaleInvoices", fields: [customerId], references: [id])
   sale              Sale               @relation(fields: [saleId], references: [id], onDelete: Cascade)
 
+  @@index([createdById])
   @@map("invoices")
 }
 
@@ -1840,8 +1737,8 @@ model Broker {
   isActive          Boolean            @default(true) @map("is_active")
   createdAt         DateTime           @default(now()) @map("created_at")
   updatedAt         DateTime           @updatedAt @map("updated_at")
-  createdBy         String?            @map("created_by")
-  updatedBy         String?            @map("updated_by")
+  createdById       String?            @map("created_by")
+  updatedById       String?            @map("updated_by")
   deletedAt         DateTime?          @map("deleted_at")
   commissions       BrokerCommission[]
   brokerProducts    BrokerProduct[]
@@ -1909,7 +1806,7 @@ model BrokerCommission {
   accruedDate      DateTime         @default(now()) @map("accrued_date")
   payableDate      DateTime?        @map("payable_date")
   approvedDate     DateTime?        @map("approved_date")
-  approvedBy       String?          @map("approved_by")
+  approvedById     String?          @map("approved_by")
   paidDate         DateTime?        @map("paid_date")
   paidAmount       Decimal?         @map("paid_amount") @db.Decimal(12, 2)
   paymentReference String?          @map("payment_reference")
@@ -1940,7 +1837,7 @@ model TaxRule {
   effectiveTo   DateTime? @map("effective_to") @db.Timestamptz(6)
   createdAt     DateTime  @default(now()) @map("created_at") @db.Timestamptz(6)
   updatedAt     DateTime  @default(now()) @updatedAt @map("updated_at") @db.Timestamptz(6)
-  createdBy     String?   @map("created_by") @db.Uuid
+  createdById   String?   @map("created_by") @db.Uuid
 
   @@index([countryCode, isActive], map: "idx_hr_tax_rules_country_active")
   @@index([effectiveFrom, effectiveTo], map: "idx_hr_tax_rules_effective_dates")
@@ -1959,7 +1856,7 @@ model DeductionRule {
   isActive        Boolean                  @default(true) @map("is_active")
   createdAt       DateTime                 @default(now()) @map("created_at") @db.Timestamptz(6)
   updatedAt       DateTime                 @default(now()) @updatedAt @map("updated_at") @db.Timestamptz(6)
-  createdBy       String?                  @map("created_by") @db.Uuid
+  createdById     String?                  @map("created_by") @db.Uuid
 
   @@index([isActive], map: "idx_hr_deduction_rules_active")
   @@index([code], map: "idx_hr_deduction_rules_code")
@@ -1978,7 +1875,7 @@ model LeavePolicy {
   isActive             Boolean  @default(true) @map("is_active")
   createdAt            DateTime @default(now()) @map("created_at") @db.Timestamptz(6)
   updatedAt            DateTime @default(now()) @updatedAt @map("updated_at") @db.Timestamptz(6)
-  createdBy            String?  @map("created_by") @db.Uuid
+  createdById          String?  @map("created_by") @db.Uuid
 
   @@index([leaveTypeCode, applicableGrade, isActive], map: "idx_hr_leave_policies_type_grade_active")
   @@map("hr_leave_policies")
@@ -1994,7 +1891,7 @@ model WorkingCalendar {
   isActive     Boolean  @default(true) @map("is_active")
   createdAt    DateTime @default(now()) @map("created_at") @db.Timestamptz(6)
   updatedAt    DateTime @default(now()) @updatedAt @map("updated_at") @db.Timestamptz(6)
-  createdBy    String?  @map("created_by") @db.Uuid
+  createdById  String?  @map("created_by") @db.Uuid
 
   @@index([isActive], map: "idx_hr_working_calendars_active")
   @@index([year, country_code], map: "idx_hr_working_calendars_year_country")
@@ -2018,7 +1915,7 @@ model SalaryComponent {
   effectiveTo     DateTime? @map("effective_to") @db.Timestamptz(6)
   createdAt       DateTime  @default(now()) @map("created_at") @db.Timestamptz(6)
   updatedAt       DateTime  @default(now()) @updatedAt @map("updated_at") @db.Timestamptz(6)
-  createdBy       String?   @map("created_by") @db.Uuid
+  createdById     String?   @map("created_by") @db.Uuid
 
   @@index([isActive], map: "idx_hr_salary_components_active")
   @@index([code], map: "idx_hr_salary_components_code")
@@ -2033,7 +1930,7 @@ model Department {
   parentDepartmentId String?    @map("parent_department_id") @db.Uuid
   createdAt          DateTime   @default(now()) @map("created_at") @db.Timestamptz(6)
   updatedAt          DateTime   @default(now()) @updatedAt @map("updated_at") @db.Timestamptz(6)
-  createdBy          String?    @map("created_by") @db.Uuid
+  createdById        String?    @map("created_by") @db.Uuid
   employees          Employee[]
 
   @@index([name], map: "idx_hr_departments_name")
@@ -2047,7 +1944,7 @@ model Position {
   description String?
   createdAt   DateTime   @default(now()) @map("created_at") @db.Timestamptz(6)
   updatedAt   DateTime   @default(now()) @updatedAt @map("updated_at") @db.Timestamptz(6)
-  createdBy   String?    @map("created_by") @db.Uuid
+  createdById String?    @map("created_by") @db.Uuid
   employees   Employee[]
 
   @@index([title], map: "idx_hr_positions_title")
@@ -2062,7 +1959,7 @@ model Grade {
   salaryBandMax Decimal    @map("salary_band_max") @db.Decimal(12, 2)
   createdAt     DateTime   @default(now()) @map("created_at") @db.Timestamptz(6)
   updatedAt     DateTime   @default(now()) @updatedAt @map("updated_at") @db.Timestamptz(6)
-  createdBy     String?    @map("created_by") @db.Uuid
+  createdById   String?    @map("created_by") @db.Uuid
   employees     Employee[]
 
   @@index([level], map: "idx_hr_grades_level")
@@ -2071,14 +1968,14 @@ model Grade {
 }
 
 model OrgUnit {
-  id        String      @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
-  name      String
-  type      OrgUnitType
-  parentId  String?     @map("parent_id") @db.Uuid
-  createdAt DateTime    @default(now()) @map("created_at") @db.Timestamptz(6)
-  updatedAt DateTime    @default(now()) @updatedAt @map("updated_at") @db.Timestamptz(6)
-  createdBy String?     @map("created_by") @db.Uuid
-  employees Employee[]
+  id          String      @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  name        String
+  type        OrgUnitType
+  parentId    String?     @map("parent_id") @db.Uuid
+  createdAt   DateTime    @default(now()) @map("created_at") @db.Timestamptz(6)
+  updatedAt   DateTime    @default(now()) @updatedAt @map("updated_at") @db.Timestamptz(6)
+  createdById String?     @map("created_by") @db.Uuid
+  employees   Employee[]
 
   @@index([name], map: "idx_hr_org_units_name")
   @@index([parentId], map: "idx_hr_org_units_parent_id")
@@ -2103,7 +2000,7 @@ model Employee {
   userId         String?            @map("user_id")
   createdAt      DateTime           @default(now()) @map("created_at") @db.Timestamptz(6)
   updatedAt      DateTime           @default(now()) @updatedAt @map("updated_at") @db.Timestamptz(6)
-  createdBy      String?            @map("created_by") @db.Uuid
+  createdById    String?            @map("created_by") @db.Uuid
   attendanceLogs AttendanceLog[]
   documents      EmployeeDocument[]
   histories      EmployeeHistory[]
@@ -2113,7 +2010,6 @@ model Employee {
   directReports  Employee[]         @relation("EmployeeManager")
   orgUnit        OrgUnit?           @relation(fields: [orgUnitId], references: [id], onUpdate: NoAction, map: "fk_hr_employees_org_unit")
   position       Position?          @relation(fields: [positionId], references: [id], onUpdate: NoAction, map: "fk_hr_employees_position")
-  user           User?              @relation(fields: [userId], references: [id], onUpdate: NoAction, map: "fk_hr_employees_user")
   leaveApprovals LeaveApproval[]    @relation("LeaveApprover")
   leaveBalances  LeaveBalance[]
   payslips       Payslip[]
@@ -2139,7 +2035,7 @@ model EmployeeHistory {
   effectiveDate DateTime           @map("effective_date") @db.Timestamptz(6)
   createdAt     DateTime           @default(now()) @map("created_at") @db.Timestamptz(6)
   updatedAt     DateTime           @default(now()) @updatedAt @map("updated_at") @db.Timestamptz(6)
-  createdBy     String?            @map("created_by") @db.Uuid
+  createdById   String?            @map("created_by") @db.Uuid
   employee      Employee           @relation(fields: [employeeId], references: [id], onDelete: Cascade, onUpdate: NoAction, map: "fk_hr_employee_history_employee")
 
   @@index([employeeId, changeType, effectiveDate], map: "idx_hr_employee_history_emp_type_date")
@@ -2154,7 +2050,7 @@ model EmployeeDocument {
   uploadedAt   DateTime @default(now()) @map("uploaded_at") @db.Timestamptz(6)
   createdAt    DateTime @default(now()) @map("created_at") @db.Timestamptz(6)
   updatedAt    DateTime @default(now()) @updatedAt @map("updated_at") @db.Timestamptz(6)
-  createdBy    String?  @map("created_by") @db.Uuid
+  createdById  String?  @map("created_by") @db.Uuid
   employee     Employee @relation(fields: [employeeId], references: [id], onDelete: Cascade, onUpdate: NoAction, map: "fk_hr_employee_documents_employee")
 
   @@index([employeeId, documentType], map: "idx_hr_employee_documents_emp_type")
@@ -2171,7 +2067,7 @@ model LeaveType {
   requiresApproval    Boolean        @default(true) @map("requires_approval")
   createdAt           DateTime       @default(now()) @map("created_at") @db.Timestamptz(6)
   updatedAt           DateTime       @default(now()) @updatedAt @map("updated_at") @db.Timestamptz(6)
-  createdBy           String?        @map("created_by")
+  createdById         String?        @map("created_by")
   balances            LeaveBalance[]
   requests            LeaveRequest[]
 
@@ -2191,7 +2087,7 @@ model LeaveBalance {
   year          Int
   createdAt     DateTime  @default(now()) @map("created_at") @db.Timestamptz(6)
   updatedAt     DateTime  @default(now()) @updatedAt @map("updated_at") @db.Timestamptz(6)
-  createdBy     String?   @map("created_by")
+  createdById   String?   @map("created_by")
   employee      Employee  @relation(fields: [employeeId], references: [id], onDelete: Cascade, onUpdate: NoAction, map: "fk_hr_leave_balances_employee")
   leaveType     LeaveType @relation(fields: [leaveTypeId], references: [id], onDelete: Cascade, onUpdate: NoAction, map: "fk_hr_leave_balances_leave_type")
 
@@ -2213,7 +2109,7 @@ model LeaveRequest {
   status      LeaveRequestStatus @default(PENDING)
   createdAt   DateTime           @default(now()) @map("created_at") @db.Timestamptz(6)
   updatedAt   DateTime           @default(now()) @updatedAt @map("updated_at") @db.Timestamptz(6)
-  createdBy   String?            @map("created_by")
+  createdById String?            @map("created_by")
   approvals   LeaveApproval[]
   employee    Employee           @relation(fields: [employeeId], references: [id], onDelete: Cascade, onUpdate: NoAction, map: "fk_hr_leave_requests_employee")
   leaveType   LeaveType          @relation(fields: [leaveTypeId], references: [id], onDelete: Cascade, onUpdate: NoAction, map: "fk_hr_leave_requests_leave_type")
@@ -2233,7 +2129,7 @@ model LeaveApproval {
   remarks        String?
   createdAt      DateTime            @default(now()) @map("created_at") @db.Timestamptz(6)
   updatedAt      DateTime            @default(now()) @updatedAt @map("updated_at") @db.Timestamptz(6)
-  createdBy      String?             @map("created_by")
+  createdById    String?             @map("created_by")
   approver       Employee            @relation("LeaveApprover", fields: [approverId], references: [id], onDelete: Cascade, onUpdate: NoAction, map: "fk_hr_leave_approvals_approver")
   leaveRequest   LeaveRequest        @relation(fields: [leaveRequestId], references: [id], onDelete: Cascade, onUpdate: NoAction, map: "fk_hr_leave_approvals_request")
 
@@ -2253,7 +2149,7 @@ model Shift {
   isNightShift       Boolean  @default(false) @map("is_night_shift")
   createdAt          DateTime @default(now()) @map("created_at") @db.Timestamptz(6)
   updatedAt          DateTime @default(now()) @updatedAt @map("updated_at") @db.Timestamptz(6)
-  createdBy          String?  @map("created_by")
+  createdById        String?  @map("created_by")
   rosters            Roster[]
 
   @@index([name], map: "idx_hr_shifts_name")
@@ -2262,16 +2158,16 @@ model Shift {
 }
 
 model Roster {
-  id         String   @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
-  tenantId   String   @map("tenant_id")
-  employeeId String   @map("employee_id") @db.Uuid
-  shiftId    String   @map("shift_id") @db.Uuid
-  date       DateTime @db.Date
-  createdAt  DateTime @default(now()) @map("created_at") @db.Timestamptz(6)
-  updatedAt  DateTime @default(now()) @updatedAt @map("updated_at") @db.Timestamptz(6)
-  createdBy  String?  @map("created_by")
-  employee   Employee @relation(fields: [employeeId], references: [id], onDelete: Cascade, onUpdate: NoAction, map: "fk_hr_rosters_employee")
-  shift      Shift    @relation(fields: [shiftId], references: [id], onDelete: Cascade, onUpdate: NoAction, map: "fk_hr_rosters_shift")
+  id          String   @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  tenantId    String   @map("tenant_id")
+  employeeId  String   @map("employee_id") @db.Uuid
+  shiftId     String   @map("shift_id") @db.Uuid
+  date        DateTime @db.Date
+  createdAt   DateTime @default(now()) @map("created_at") @db.Timestamptz(6)
+  updatedAt   DateTime @default(now()) @updatedAt @map("updated_at") @db.Timestamptz(6)
+  createdById String?  @map("created_by")
+  employee    Employee @relation(fields: [employeeId], references: [id], onDelete: Cascade, onUpdate: NoAction, map: "fk_hr_rosters_employee")
+  shift       Shift    @relation(fields: [shiftId], references: [id], onDelete: Cascade, onUpdate: NoAction, map: "fk_hr_rosters_shift")
 
   @@unique([employeeId, date], map: "uniq_hr_rosters_employee_date")
   @@index([employeeId, date], map: "idx_hr_rosters_employee_date")
@@ -2289,7 +2185,7 @@ model AttendanceLog {
   status       AttendanceStatus @default(PRESENT)
   createdAt    DateTime         @default(now()) @map("created_at") @db.Timestamptz(6)
   updatedAt    DateTime         @default(now()) @updatedAt @map("updated_at") @db.Timestamptz(6)
-  createdBy    String?          @map("created_by")
+  createdById  String?          @map("created_by")
   employee     Employee         @relation(fields: [employeeId], references: [id], onDelete: Cascade, onUpdate: NoAction, map: "fk_hr_attendance_logs_employee")
 
   @@index([employeeId, checkInTime], map: "idx_hr_attendance_logs_employee_checkin")
@@ -2303,11 +2199,11 @@ model Overtime {
   employeeId      String                 @map("employee_id") @db.Uuid
   date            DateTime               @db.Date
   overtimeMinutes Int                    @map("overtime_minutes")
-  approvedBy      String?                @map("approved_by")
+  approvedById    String?                @map("approved_by")
   approvalStatus  OvertimeApprovalStatus @default(PENDING) @map("approval_status")
   createdAt       DateTime               @default(now()) @map("created_at") @db.Timestamptz(6)
   updatedAt       DateTime               @default(now()) @updatedAt @map("updated_at") @db.Timestamptz(6)
-  createdBy       String?                @map("created_by")
+  createdById     String?                @map("created_by")
   employee        Employee               @relation(fields: [employeeId], references: [id], onDelete: Cascade, onUpdate: NoAction, map: "fk_hr_overtimes_employee")
 
   @@unique([employeeId, date], map: "uniq_hr_overtimes_employee_date")
@@ -2328,7 +2224,7 @@ model SalaryStructure {
   effective_to  DateTime? @db.Timestamptz(6)
   createdAt     DateTime  @default(now()) @map("created_at") @db.Timestamptz(6)
   updatedAt     DateTime  @default(now()) @updatedAt @map("updated_at") @db.Timestamptz(6)
-  createdBy     String?   @map("created_by") @db.Uuid
+  createdById   String?   @map("created_by") @db.Uuid
 
   @@index([tenantId, employeeId, isActive], map: "idx_hr_salary_structures_tenant_employee_active")
   @@map("hr_salary_structures")
@@ -2342,7 +2238,7 @@ model SalaryStructureComponent {
   type        SalaryComponentKind
   createdAt   DateTime            @default(now()) @map("created_at") @db.Timestamptz(6)
   updatedAt   DateTime            @default(now()) @updatedAt @map("updated_at") @db.Timestamptz(6)
-  createdBy   String?             @map("created_by") @db.Uuid
+  createdById String?             @map("created_by") @db.Uuid
 
   @@index([componentId], map: "idx_hr_salary_structure_components_component")
   @@index([structureId], map: "idx_hr_salary_structure_components_structure")
@@ -2362,7 +2258,7 @@ model PayrollRun {
   total_net_pay   Decimal? @default(0) @db.Decimal(12, 2)
   createdAt       DateTime @default(now()) @map("created_at") @db.Timestamptz(6)
   updatedAt       DateTime @default(now()) @updatedAt @map("updated_at") @db.Timestamptz(6)
-  createdBy       String?  @map("created_by") @db.Uuid
+  createdById     String?  @map("created_by") @db.Uuid
 
   @@index([departmentId], map: "idx_hr_payroll_runs_department")
   @@index([tenantId, year, month], map: "idx_hr_payroll_runs_tenant_year_month")
@@ -2381,7 +2277,7 @@ model PayrollEmployee {
   status           String   @default("PENDING")
   createdAt        DateTime @default(now()) @map("created_at") @db.Timestamptz(6)
   updatedAt        DateTime @default(now()) @updatedAt @map("updated_at") @db.Timestamptz(6)
-  createdBy        String?  @map("created_by") @db.Uuid
+  createdById      String?  @map("created_by") @db.Uuid
 
   @@index([employeeId], map: "idx_hr_payroll_employees_employee")
   @@index([tenantId, payrollRunId], map: "idx_hr_payroll_employees_tenant_run")
@@ -2403,10 +2299,10 @@ model Payslip {
   status           String    @default("DRAFT")
   createdAt        DateTime  @default(now()) @map("created_at") @db.Timestamptz(6)
   updatedAt        DateTime  @default(now()) @updatedAt @map("updated_at") @db.Timestamptz(6)
-  createdBy        String?   @map("created_by") @db.Uuid
+  createdById      String?   @map("created_by") @db.Uuid
 
   // Relations
-  employee         Employee? @relation(fields: [employeeId], references: [id])
+  employee Employee? @relation(fields: [employeeId], references: [id])
 
   @@index([employeeId, year, month], map: "idx_hr_payslips_employee_year_month")
   @@index([tenantId, year, month], map: "idx_hr_payslips_tenant_year_month")
@@ -2427,7 +2323,7 @@ model JobRequisition {
   closing_date DateTime? @db.Timestamptz(6)
   createdAt    DateTime  @default(now()) @map("created_at") @db.Timestamptz(6)
   updatedAt    DateTime  @default(now()) @updatedAt @map("updated_at") @db.Timestamptz(6)
-  createdBy    String?   @map("created_by") @db.Uuid
+  createdById  String?   @map("created_by") @db.Uuid
 
   @@index([departmentId], map: "idx_hr_job_requisitions_department")
   @@index([positionId], map: "idx_hr_job_requisitions_position")
@@ -2451,7 +2347,7 @@ model Candidate {
   source           String?
   createdAt        DateTime @default(now()) @map("created_at") @db.Timestamptz(6)
   updatedAt        DateTime @default(now()) @updatedAt @map("updated_at") @db.Timestamptz(6)
-  createdBy        String?  @map("created_by") @db.Uuid
+  createdById      String?  @map("created_by") @db.Uuid
 
   @@index([email], map: "idx_hr_candidates_email")
   @@index([tenantId], map: "idx_hr_candidates_tenant")
@@ -2468,7 +2364,7 @@ model Application {
   notes         String?
   createdAt     DateTime @default(now()) @map("created_at") @db.Timestamptz(6)
   updatedAt     DateTime @default(now()) @updatedAt @map("updated_at") @db.Timestamptz(6)
-  createdBy     String?  @map("created_by") @db.Uuid
+  createdById   String?  @map("created_by") @db.Uuid
 
   @@index([candidateId], map: "idx_hr_applications_candidate")
   @@index([requisitionId], map: "idx_hr_applications_requisition")
@@ -2490,7 +2386,7 @@ model Interview {
   status           String   @default("SCHEDULED")
   createdAt        DateTime @default(now()) @map("created_at") @db.Timestamptz(6)
   updatedAt        DateTime @default(now()) @updatedAt @map("updated_at") @db.Timestamptz(6)
-  createdBy        String?  @map("created_by") @db.Uuid
+  createdById      String?  @map("created_by") @db.Uuid
 
   @@index([applicationId], map: "idx_hr_interviews_application")
   @@index([interviewDate], map: "idx_hr_interviews_date")
@@ -2510,7 +2406,7 @@ model Offer {
   terms          String?
   createdAt      DateTime  @default(now()) @map("created_at") @db.Timestamptz(6)
   updatedAt      DateTime  @default(now()) @updatedAt @map("updated_at") @db.Timestamptz(6)
-  createdBy      String?   @map("created_by") @db.Uuid
+  createdById    String?   @map("created_by") @db.Uuid
 
   @@index([applicationId], map: "idx_hr_offers_application")
   @@index([status], map: "idx_hr_offers_status")
@@ -3102,164 +2998,158 @@ enum EntryStatus {
 
 // Financial models
 model ChartOfAccounts {
-  id            String       @id @default(uuid())
-  accountCode   String       @unique
+  id            String        @id @default(uuid())
+  accountCode   String        @unique
   accountName   String
   accountType   AccountType
   normalBalance NormalBalance
   parentId      String?
-  isActive      Boolean      @default(true)
+  isActive      Boolean       @default(true)
   description   String?
-  createdAt     DateTime     @default(now()) @map("created_at")
-  updatedAt     DateTime     @updatedAt @map("updated_at")
-  createdBy     String?      @map("created_by")
-  createdById   String?      @map("created_by_id")
-  deletedAt     DateTime?    @map("deleted_at")
-  
+  createdAt     DateTime      @default(now()) @map("created_at")
+  updatedAt     DateTime      @updatedAt @map("updated_at")
+  createdById   String?       @map("created_by_id")
+  deletedAt     DateTime?     @map("deleted_at")
+
   // Relations
-  parent        ChartOfAccounts? @relation("AccountHierarchy", fields: [parentId], references: [id])
-  children      ChartOfAccounts[] @relation("AccountHierarchy")
-  journalLines  JournalLine[]
+  parent       ChartOfAccounts?  @relation("AccountHierarchy", fields: [parentId], references: [id])
+  children     ChartOfAccounts[] @relation("AccountHierarchy")
+  journalLines JournalLine[]
   budgetLines  BudgetLine[]
-  
+
   @@map("chart_of_accounts")
 }
 
 model JournalEntry {
-  id            String       @id @default(uuid())
-  entryNumber   String       @unique
-  description   String
-  entryDate     DateTime     @default(now()) @map("entry_date")
-  status        EntryStatus  @default(DRAFT)
-  totalDebit    Decimal      @map("total_debit")
-  totalCredit   Decimal      @map("total_credit")
-  postedAt      DateTime?    @map("posted_at")
-  postedBy      String?      @map("posted_by")
-  postedById    String?      @map("posted_by_id")
-  reversedAt    DateTime?    @map("reversed_at")
-  reversedBy    String?      @map("reversed_by")
-  reversedById  String?      @map("reversed_by_id")
-  reversalEntryId String?    @map("reversal_entry_id")
-  createdAt     DateTime     @default(now()) @map("created_at")
-  updatedAt     DateTime     @updatedAt @map("updated_at")
-  createdBy     String?      @map("created_by")
-  createdById   String?      @map("created_by_id")
-  deletedAt     DateTime?    @map("deleted_at")
-  
+  id              String      @id @default(uuid())
+  entryNumber     String      @unique
+  description     String
+  entryDate       DateTime    @default(now()) @map("entry_date")
+  status          EntryStatus @default(DRAFT)
+  totalDebit      Decimal     @map("total_debit")
+  totalCredit     Decimal     @map("total_credit")
+  postedAt        DateTime?   @map("posted_at")
+  postedBy        String?     @map("posted_by")
+  postedById      String?     @map("posted_by_id")
+  reversedAt      DateTime?   @map("reversed_at")
+  reversedBy      String?     @map("reversed_by")
+  reversedById    String?     @map("reversed_by_id")
+  reversalEntryId String?     @map("reversal_entry_id")
+  createdAt       DateTime    @default(now()) @map("created_at")
+  updatedAt       DateTime    @updatedAt @map("updated_at")
+  createdById     String?     @map("created_by_id")
+  deletedAt       DateTime?   @map("deleted_at")
+
   // Relations
-  journalLines  JournalLine[]
-  reversalEntry JournalEntry? @relation("ReversalEntry", fields: [reversalEntryId], references: [id])
+  journalLines    JournalLine[]
+  reversalEntry   JournalEntry?  @relation("ReversalEntry", fields: [reversalEntryId], references: [id])
   reversedEntries JournalEntry[] @relation("ReversalEntry")
-  
+
   @@map("journal_entries")
 }
 
 model JournalLine {
-  id          String       @id @default(uuid())
-  journalId   String       @map("journal_id")
-  accountId   String       @map("account_id")
-  description String?
-  debitAmount Decimal?     @map("debit_amount")
-  creditAmount Decimal?    @map("credit_amount")
-  createdAt   DateTime     @default(now()) @map("created_at")
-  updatedAt   DateTime     @updatedAt @map("updated_at")
-  createdBy   String?      @map("created_by")
-  createdById String?      @map("created_by_id")
-  deletedAt   DateTime?    @map("deleted_at")
-  
+  id           String    @id @default(uuid())
+  journalId    String    @map("journal_id")
+  accountId    String    @map("account_id")
+  description  String?
+  debitAmount  Decimal?  @map("debit_amount")
+  creditAmount Decimal?  @map("credit_amount")
+  createdAt    DateTime  @default(now()) @map("created_at")
+  updatedAt    DateTime  @updatedAt @map("updated_at")
+  createdById  String?   @map("created_by_id")
+  deletedAt    DateTime? @map("deleted_at")
+
   // Relations
-  journal     JournalEntry @relation(fields: [journalId], references: [id], onDelete: Cascade)
-  account     ChartOfAccounts @relation(fields: [accountId], references: [id])
-  
+  journal JournalEntry    @relation(fields: [journalId], references: [id], onDelete: Cascade)
+  account ChartOfAccounts @relation(fields: [accountId], references: [id])
+
   @@map("journal_lines")
 }
 
 model Vendor {
-  id        String   @id @default(uuid())
-  name      String
-  email     String?
-  phone     String?
-  address   String?
+  id      String  @id @default(uuid())
+  name    String
+  email   String?
+  phone   String?
+  address String?
 
-  bills     VendorBill[]
-  payments  VendorPayment[]
+  bills    VendorBill[]
+  payments VendorPayment[]
 
-  createdAt DateTime @default(now()) @map("created_at")
-  updatedAt DateTime @updatedAt @map("updated_at")
-  createdBy String? @map("created_by")
-  createdById String? @map("created_by_id")
-  deletedAt DateTime? @map("deleted_at")
+  createdAt   DateTime  @default(now()) @map("created_at")
+  updatedAt   DateTime  @updatedAt @map("updated_at")
+  createdById String?   @map("created_by_id")
+  deletedAt   DateTime? @map("deleted_at")
 
   @@map("vendors")
 }
 
 model VendorBill {
-  id            String   @id @default(uuid())
-  billNumber    String   @unique
-  vendorId      String   @map("vendor_id")
-  billDate      DateTime @map("bill_date")
-  dueDate       DateTime @map("due_date")
-  totalAmount   Decimal   @map("total_amount")
-  paidAmount    Decimal   @default(0) @map("paid_amount")
-  balance       Decimal
-  status        String   @default("OPEN")
+  id             String   @id @default(uuid())
+  billNumber     String   @unique
+  vendorId       String   @map("vendor_id")
+  billDate       DateTime @map("bill_date")
+  dueDate        DateTime @map("due_date")
+  totalAmount    Decimal  @map("total_amount")
+  paidAmount     Decimal  @default(0) @map("paid_amount")
+  balance        Decimal
+  status         String   @default("OPEN")
   journalEntryId String?  @map("journal_entry_id")
 
-  vendor        Vendor   @relation(fields: [vendorId], references: [id])
-  items         VendorBillItem[]
-  payments      VendorPaymentAllocation[]
+  vendor   Vendor                    @relation(fields: [vendorId], references: [id])
+  items    VendorBillItem[]
+  payments VendorPaymentAllocation[]
 
-  createdAt DateTime @default(now()) @map("created_at")
-  updatedAt DateTime @updatedAt @map("updated_at")
-  createdBy String? @map("created_by")
-  createdById String? @map("created_by_id")
-  deletedAt DateTime? @map("deleted_at")
+  createdAt   DateTime  @default(now()) @map("created_at")
+  updatedAt   DateTime  @updatedAt @map("updated_at")
+  createdById String?   @map("created_by_id")
+  deletedAt   DateTime? @map("deleted_at")
 
   @@map("vendor_bills")
 }
 
 model VendorBillItem {
-  id          String   @id @default(uuid())
-  billId      String   @map("bill_id")
+  id          String  @id @default(uuid())
+  billId      String  @map("bill_id")
   description String
   quantity    Int
-  unitPrice   Decimal  @map("unit_price")
+  unitPrice   Decimal @map("unit_price")
   total       Decimal
 
-  bill        VendorBill @relation(fields: [billId], references: [id], onDelete: Cascade)
+  bill VendorBill @relation(fields: [billId], references: [id], onDelete: Cascade)
 
   @@map("vendor_bill_items")
 }
 
 model VendorPayment {
-  id            String   @id @default(uuid())
-  paymentNumber String   @unique @map("payment_number")
-  vendorId      String   @map("vendor_id")
-  paymentDate   DateTime @map("payment_date")
-  amount        Decimal
-  method        String
+  id             String   @id @default(uuid())
+  paymentNumber  String   @unique @map("payment_number")
+  vendorId       String   @map("vendor_id")
+  paymentDate    DateTime @map("payment_date")
+  amount         Decimal
+  method         String
   journalEntryId String?  @map("journal_entry_id")
 
-  vendor        Vendor   @relation(fields: [vendorId], references: [id])
-  allocations   VendorPaymentAllocation[]
+  vendor      Vendor                    @relation(fields: [vendorId], references: [id])
+  allocations VendorPaymentAllocation[]
 
-  createdAt DateTime @default(now()) @map("created_at")
-  updatedAt DateTime @updatedAt @map("updated_at")
-  createdBy String? @map("created_by")
-  createdById String? @map("created_by_id")
-  deletedAt DateTime? @map("deleted_at")
+  createdAt   DateTime  @default(now()) @map("created_at")
+  updatedAt   DateTime  @updatedAt @map("updated_at")
+  createdById String?   @map("created_by_id")
+  deletedAt   DateTime? @map("deleted_at")
 
   @@map("vendor_payments")
 }
 
 model VendorPaymentAllocation {
-  id         String   @id @default(uuid())
-  paymentId  String   @map("payment_id")
-  billId     String   @map("bill_id")
-  amount     Decimal
+  id        String  @id @default(uuid())
+  paymentId String  @map("payment_id")
+  billId    String  @map("bill_id")
+  amount    Decimal
 
-  payment    VendorPayment @relation(fields: [paymentId], references: [id], onDelete: Cascade)
-  bill       VendorBill    @relation(fields: [billId], references: [id], onDelete: Cascade)
+  payment VendorPayment @relation(fields: [paymentId], references: [id], onDelete: Cascade)
+  bill    VendorBill    @relation(fields: [billId], references: [id], onDelete: Cascade)
 
   @@map("vendor_payment_allocations")
 }
@@ -3278,59 +3168,57 @@ enum BankTransactionType {
 // ------------------------------
 
 model CustomerInvoice {
-  id            String   @id @default(uuid())
-  invoiceNumber String   @unique @map("invoice_number")
-  customerId    String   @map("customer_id")
-  invoiceDate   DateTime @map("invoice_date")
-  dueDate       DateTime @map("due_date")
-  totalAmount   Decimal  @map("total_amount")
-  paidAmount    Decimal  @default(0) @map("paid_amount")
-  balance       Decimal
-  status        String   @default("OPEN")
-  journalEntryId String? @map("journal_entry_id")
+  id             String   @id @default(uuid())
+  invoiceNumber  String   @unique @map("invoice_number")
+  customerId     String   @map("customer_id")
+  invoiceDate    DateTime @map("invoice_date")
+  dueDate        DateTime @map("due_date")
+  totalAmount    Decimal  @map("total_amount")
+  paidAmount     Decimal  @default(0) @map("paid_amount")
+  balance        Decimal
+  status         String   @default("OPEN")
+  journalEntryId String?  @map("journal_entry_id")
 
-  customer      Customer @relation(fields: [customerId], references: [id])
-  items         Json?
-  payments      CustomerARPaymentAllocation[]
+  customer Customer                      @relation(fields: [customerId], references: [id])
+  items    Json?
+  payments CustomerARPaymentAllocation[]
 
-  createdAt DateTime @default(now()) @map("created_at")
-  updatedAt DateTime @updatedAt @map("updated_at")
-  createdBy String?  @map("created_by")
-  createdById String? @map("created_by_id")
-  deletedAt DateTime? @map("deleted_at")
+  createdAt   DateTime  @default(now()) @map("created_at")
+  updatedAt   DateTime  @updatedAt @map("updated_at")
+  createdById String?   @map("created_by_id")
+  deletedAt   DateTime? @map("deleted_at")
 
   @@map("customer_invoices")
 }
 
 model CustomerARPayment {
   id             String   @id @default(uuid())
-  paymentNumber String   @unique @map("payment_number")
+  paymentNumber  String   @unique @map("payment_number")
   customerId     String   @map("customer_id")
   paymentDate    DateTime @map("payment_date")
   amount         Decimal  @map("amount")
   method         String
-  journalEntryId String? @map("journal_entry_id")
+  journalEntryId String?  @map("journal_entry_id")
 
-  customer       Customer @relation(fields: [customerId], references: [id])
-  allocations    CustomerARPaymentAllocation[]
+  customer    Customer                      @relation(fields: [customerId], references: [id])
+  allocations CustomerARPaymentAllocation[]
 
-  createdAt DateTime @default(now()) @map("created_at")
-  updatedAt DateTime @updatedAt @map("updated_at")
-  createdBy String?  @map("created_by")
-  createdById String? @map("created_by_id")
-  deletedAt DateTime? @map("deleted_at")
+  createdAt   DateTime  @default(now()) @map("created_at")
+  updatedAt   DateTime  @updatedAt @map("updated_at")
+  createdById String?   @map("created_by_id")
+  deletedAt   DateTime? @map("deleted_at")
 
   @@map("customer_ar_payments")
 }
 
 model CustomerARPaymentAllocation {
-  id         String  @id @default(uuid())
+  id        String  @id @default(uuid())
   paymentId String  @map("payment_id")
   invoiceId String  @map("invoice_id")
-  amount     Decimal @map("amount")
+  amount    Decimal @map("amount")
 
-  payment    CustomerARPayment @relation(fields: [paymentId], references: [id], onDelete: Cascade)
-  invoice    CustomerInvoice   @relation(fields: [invoiceId], references: [id], onDelete: Cascade)
+  payment CustomerARPayment @relation(fields: [paymentId], references: [id], onDelete: Cascade)
+  invoice CustomerInvoice   @relation(fields: [invoiceId], references: [id], onDelete: Cascade)
 
   @@map("customer_ar_payment_allocations")
 }
@@ -3340,15 +3228,15 @@ model CustomerARPaymentAllocation {
 // ------------------------------
 
 model BankAccount {
-  id          String   @id @default(uuid())
-  accountName String   @map("account_name")
-  balance     Decimal  @default(0) @map("balance")
-  currency    String   @default("USD")
+  id          String  @id @default(uuid())
+  accountName String  @map("account_name")
+  balance     Decimal @default(0) @map("balance")
+  currency    String  @default("USD")
 
   transactions BankTransaction[]
 
-  createdAt DateTime @default(now()) @map("created_at")
-  updatedAt DateTime @updatedAt @map("updated_at")
+  createdAt DateTime  @default(now()) @map("created_at")
+  updatedAt DateTime  @updatedAt @map("updated_at")
   deletedAt DateTime? @map("deleted_at")
 
   @@map("bank_accounts")
@@ -3356,17 +3244,17 @@ model BankAccount {
 
 model BankTransaction {
   id              String              @id @default(uuid())
-  bankAccountId  String              @map("bank_account_id")
+  bankAccountId   String              @map("bank_account_id")
   type            BankTransactionType
   amount          Decimal             @map("amount")
-  transactionDate DateTime           @default(now()) @map("transaction_date")
-  description     String?            @map("description")
-  journalEntryId String?            @map("journal_entry_id")
+  transactionDate DateTime            @default(now()) @map("transaction_date")
+  description     String?             @map("description")
+  journalEntryId  String?             @map("journal_entry_id")
 
-  bankAccount     BankAccount        @relation(fields: [bankAccountId], references: [id], onDelete: Cascade)
+  bankAccount BankAccount @relation(fields: [bankAccountId], references: [id], onDelete: Cascade)
 
-  createdAt DateTime @default(now()) @map("created_at")
-  updatedAt DateTime @updatedAt @map("updated_at")
+  createdAt DateTime  @default(now()) @map("created_at")
+  updatedAt DateTime  @updatedAt @map("updated_at")
   deletedAt DateTime? @map("deleted_at")
 
   @@map("bank_transactions")
@@ -3386,8 +3274,8 @@ model FixedAsset {
 
   depreciationEntries DepreciationEntry[]
 
-  createdAt DateTime @default(now()) @map("created_at")
-  updatedAt DateTime @updatedAt @map("updated_at")
+  createdAt DateTime  @default(now()) @map("created_at")
+  updatedAt DateTime  @updatedAt @map("updated_at")
   deletedAt DateTime? @map("deleted_at")
 
   @@map("fixed_assets")
@@ -3395,10 +3283,10 @@ model FixedAsset {
 
 model DepreciationEntry {
   id             String   @id @default(uuid())
-  assetId       String   @map("asset_id")
-  amount        Decimal  @map("amount")
-  date          DateTime @map("date")
-  journalEntryId String? @map("journal_entry_id")
+  assetId        String   @map("asset_id")
+  amount         Decimal  @map("amount")
+  date           DateTime @map("date")
+  journalEntryId String?  @map("journal_entry_id")
 
   asset FixedAsset @relation(fields: [assetId], references: [id], onDelete: Cascade)
 
@@ -3413,28 +3301,28 @@ model DepreciationEntry {
 // ------------------------------
 
 model Budget {
-  id          String   @id @default(uuid())
-  fiscalYear  Int      @map("fiscal_year")
-  totalBudget Decimal  @map("total_budget")
+  id          String  @id @default(uuid())
+  fiscalYear  Int     @map("fiscal_year")
+  totalBudget Decimal @map("total_budget")
 
   lines BudgetLine[]
 
-  createdAt DateTime @default(now()) @map("created_at")
-  updatedAt DateTime @updatedAt @map("updated_at")
+  createdAt DateTime  @default(now()) @map("created_at")
+  updatedAt DateTime  @updatedAt @map("updated_at")
   deletedAt DateTime? @map("deleted_at")
 
   @@map("budgets")
 }
 
 model BudgetLine {
-  id            String   @id @default(uuid())
-  budgetId      String  @map("budget_id")
-  accountId     String  @map("account_id")
-  period        Int     @map("period") // month 1..12
+  id             String  @id @default(uuid())
+  budgetId       String  @map("budget_id")
+  accountId      String  @map("account_id")
+  period         Int     @map("period") // month 1..12
   budgetedAmount Decimal @map("budgeted_amount")
-  actualAmount  Decimal @default(0) @map("actual_amount")
+  actualAmount   Decimal @default(0) @map("actual_amount")
 
-  budget Budget @relation(fields: [budgetId], references: [id], onDelete: Cascade)
+  budget  Budget          @relation(fields: [budgetId], references: [id], onDelete: Cascade)
   account ChartOfAccounts @relation(fields: [accountId], references: [id])
 
   createdAt DateTime @default(now()) @map("created_at")

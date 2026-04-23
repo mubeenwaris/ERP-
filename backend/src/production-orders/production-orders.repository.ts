@@ -25,18 +25,14 @@ export class ProductionOrdersRepository {
       scheduledStartDate,
       scheduledEndDate,
       materials,
-      sourceWarehouseId: _sourceWarehouseId, // Explicitly exclude - Prisma doesn't accept this
+      warehouseId: _warehouseId, // Remove warehouseId from root level
       ...rest
     } = createDto as any;
 
-    // Remove sourceWarehouseId from rest if it somehow got through
-    const { sourceWarehouseId: _, ...cleanRest } = rest as any;
-    
     return client.productionOrder.create({
       data: {
-        ...cleanRest,
-        // Explicitly map warehouseId (even if DTO had sourceWarehouseId, we use warehouseId)
-        warehouseId: createDto.warehouseId || null,
+        ...rest,
+        // NO warehouseId here - ProductionOrder doesn't have this field
         tenantId,
         createdById,
         status: ProductionOrderStatus.PENDING,
@@ -54,12 +50,11 @@ export class ProductionOrdersRepository {
               create: materials.map((m: any) => ({
                 materialId: m.materialId,
                 requiredQuantity: m.requiredQuantity,
-                warehouseId:
-                  m.warehouseId || createDto.warehouseId || null,
+                warehouseId: m.warehouseId, // warehouseId goes here in materials
               })),
             }
           : undefined,
-      } as any,
+      },
       include: {
         product: true,
         plant: true,
@@ -67,9 +62,119 @@ export class ProductionOrdersRepository {
         materials: {
           include: {
             material: true,
-                      },
+            warehouse: true, // Include warehouse relation
+          },
         },
       },
+    });
+  }
+
+  async createWithStockDeduction(
+    createDto: CreateProductionOrderDto,
+    tenantId: string,
+    createdById: string,
+  ) {
+    const client = await this.getClient(tenantId);
+    const {
+      materialIds: _materialIds,
+      scheduledStartDate,
+      scheduledEndDate,
+      materials,
+      warehouseId: _warehouseId, // Remove warehouseId from root level
+      ...rest
+    } = createDto as any;
+
+    // Use transaction for stock deduction
+    return client.$transaction(async (tx) => {
+      // Create production order WITHOUT warehouseId at root level
+      const order = await tx.productionOrder.create({
+        data: {
+          ...rest,
+          // NO warehouseId here
+          tenantId,
+          createdById,
+          status: ProductionOrderStatus.PENDING,
+          scheduledStartDate: new Date(scheduledStartDate),
+          scheduledEndDate: new Date(scheduledEndDate),
+          actualStartDate: null,
+          actualEndDate: null,
+          actualQuantity: 0,
+          completedQuantity: 0,
+          scrapQuantity: 0,
+          efficiency: 0,
+          notes: createDto.notes || null,
+          materials: materials
+            ? {
+                create: materials.map((m: any) => ({
+                  materialId: m.materialId,
+                  requiredQuantity: m.requiredQuantity,
+                  warehouseId: m.warehouseId, // warehouseId goes here
+                })),
+              }
+            : undefined,
+        },
+        include: {
+          product: true,
+          plant: true,
+          productionLine: true,
+          materials: {
+            include: {
+              material: true,
+              warehouse: true,
+            },
+          },
+        },
+      });
+
+      // Deduct stock for each material
+      if (materials) {
+        for (const material of materials) {
+          // Check stock balance
+          const stockBalance = await tx.warehouseStockBalance.findFirst({
+            where: {
+              warehouseId: material.warehouseId,
+              productId: material.materialId,
+              zoneId: null,
+              batchId: null,
+            },
+          });
+
+          if (!stockBalance || stockBalance.quantity < material.requiredQuantity) {
+            throw new Error(
+              `Insufficient stock for material ${material.materialId} in warehouse ${material.warehouseId}. Available: ${stockBalance?.quantity || 0}, Required: ${material.requiredQuantity}`,
+            );
+          }
+
+          // Deduct stock
+          await tx.warehouseStockBalance.update({
+            where: {
+              id: stockBalance.id,
+            },
+            data: {
+              quantity: {
+                decrement: material.requiredQuantity,
+              },
+            },
+          });
+
+          // Create stock ledger entry
+          await tx.stockLedger.create({
+            data: {
+              productId: material.materialId,
+              warehouseId: material.warehouseId,
+              quantity: -material.requiredQuantity, // Negative for deduction
+              transactionType: "OUT", // Use correct enum value
+              referenceId: order.id,
+              referenceType: "PRODUCTION_ORDER",
+              createdById: createdById,
+              remarks: `Material deducted for production order ${order.orderNumber}`,
+              createdAt: new Date(),
+            },
+          });
+        }
+      }
+
+      return order;
     });
   }
 

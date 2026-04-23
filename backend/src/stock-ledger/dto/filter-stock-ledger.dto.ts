@@ -52,7 +52,7 @@ export class FilterStockLedgerDto extends PaginationDto {
   @ApiPropertyOptional({ description: "Created by user ID" })
   @IsString()
   @IsOptional()
-  createdBy?: string;
+  createdById?: string;
 
   @ApiPropertyOptional({ description: "Start date (ISO string)" })
   @IsDateString()

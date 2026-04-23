@@ -88,12 +88,25 @@ export class ProductionOrdersService {
         (createDto as any).materials = activeBOM.items.map((item) => ({
           materialId: item.materialId,
           requiredQuantity: item.quantity * createDto.quantity,
-          warehouseId: createDto.warehouseId || null,
+          // NOTE: warehouseId must be provided by user for each material
+          // We cannot auto-populate warehouse from BOM
         }));
       }
     }
 
-    const productionOrder = await this.productionOrdersRepository.create(
+    // Validate that all materials have warehouseId
+    if (createDto.materials) {
+      for (const material of createDto.materials) {
+        if (!material.warehouseId) {
+          throw new BadRequestException(
+            `Warehouse ID is required for material ${material.materialId}`,
+          );
+        }
+      }
+    }
+
+    // Use transaction for stock deduction
+    const productionOrder = await this.productionOrdersRepository.createWithStockDeduction(
       createDto,
       tenantId,
       userId,

@@ -82,8 +82,8 @@ export class StockLedgerService {
       where.referenceId = filters.referenceId;
     }
 
-    if (filters.createdBy) {
-      where.createdBy = filters.createdBy;
+    if (filters.createdById) {
+      where.createdById = filters.createdById;
     }
 
     if (filters.startDate || filters.endDate) {
@@ -126,13 +126,6 @@ export class StockLedgerService {
               id: true,
               batchNumber: true,
               expiryDate: true,
-            },
-          },
-          user: {
-            select: {
-              id: true,
-              name: true,
-              email: true,
             },
           },
         },
@@ -187,13 +180,6 @@ export class StockLedgerService {
             batchNumber: true,
             expiryDate: true,
             status: true,
-          },
-        },
-        user: {
-          select: {
-            id: true,
-            name: true,
-            email: true,
           },
         },
       },

@@ -42,16 +42,6 @@ export class AuditService {
     const [logs, total] = await Promise.all([
       prisma.auditLog.findMany({
         where,
-        include: {
-          user: {
-            select: {
-              id: true,
-              name: true,
-              email: true,
-              role: true,
-            },
-          },
-        },
         orderBy: { timestamp: "desc" },
         take: limit,
         skip: offset,
@@ -75,16 +65,6 @@ export class AuditService {
 
     return prisma.auditLog.findUnique({
       where: { id },
-      include: {
-        user: {
-          select: {
-            id: true,
-            name: true,
-            email: true,
-            role: true,
-          },
-        },
-      },
     });
   }
 
@@ -122,16 +102,6 @@ export class AuditService {
       prisma.auditLog.findMany({
         take: 10,
         orderBy: { timestamp: "desc" },
-        include: {
-          user: {
-            select: {
-              id: true,
-              name: true,
-              email: true,
-              role: true,
-            },
-          },
-        },
       }),
       prisma.auditLog.groupBy({
         by: ["action"],

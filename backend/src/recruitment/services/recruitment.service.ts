@@ -38,7 +38,7 @@ export class RecruitmentService {
     return this.jobRequisitionRepo.create(prisma, {
       ...data,
       tenantId: tenant.tenantId,
-      createdBy: tenant.id,
+      createdById: tenant.id,
     });
   }
 
@@ -87,7 +87,7 @@ export class RecruitmentService {
     return this.candidateRepo.create(prisma, {
       ...data,
       tenantId: tenant.tenantId,
-      createdBy: tenant.id,
+      createdById: tenant.id,
     });
   }
 
@@ -150,7 +150,7 @@ export class RecruitmentService {
       ...data,
       tenantId: tenant.tenantId,
       stage: ApplicationStage.APPLIED,
-      createdBy: tenant.id,
+      createdById: tenant.id,
     });
   }
 
@@ -253,7 +253,7 @@ export class RecruitmentService {
     return this.interviewRepo.create(prisma, {
       ...data,
       tenantId: tenant.tenantId,
-      createdBy: tenant.id,
+      createdById: tenant.id,
     });
   }
 
@@ -306,7 +306,7 @@ export class RecruitmentService {
       ...data,
       tenantId: tenant.tenantId,
       status: OfferStatus.PENDING,
-      createdBy: tenant.id,
+      createdById: tenant.id,
     });
 
     // Update application stage to OFFERED
@@ -377,7 +377,7 @@ export class RecruitmentService {
         positionId: application.requisition.positionId,
         status: "ACTIVE",
         dateOfJoining: new Date(),
-        createdBy: application.createdBy,
+        createdById: application.createdById,
       },
     });
 
