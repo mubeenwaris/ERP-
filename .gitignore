@@ -24,6 +24,7 @@ nginx/certs/
 # Database
 *.db
 *.sqlite
+*.sql
 
 # Logs
 logs
@@ -89,6 +90,8 @@ jspm_packages/
 # Temporary folders
 tmp/
 temp/
+temp_*
+*.tmp
 
 # Editor directories and files
 .vscode/
