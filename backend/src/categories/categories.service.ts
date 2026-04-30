@@ -54,8 +54,8 @@ export class CategoriesService {
     const category = await prisma.category.create({
       data: {
         ...createCategoryDto,
-        createdBy: userId || null,
-        updatedBy: userId || null,
+        createdById: userId || null,
+        updatedById: userId || null,
       },
     });
 
@@ -159,7 +159,7 @@ export class CategoriesService {
       where: { id },
       data: {
         ...updateCategoryDto,
-        updatedBy: userId || null,
+        updatedById: userId || null,
       },
     });
 
@@ -206,7 +206,7 @@ export class CategoriesService {
       where: { id },
       data: {
         isActive: !category.isActive,
-        updatedBy: userId || null,
+        updatedById: userId || null,
       },
     });
 

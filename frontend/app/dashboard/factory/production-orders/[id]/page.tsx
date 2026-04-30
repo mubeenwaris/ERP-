@@ -21,6 +21,7 @@ import {
 import type { MaterialIssue, FinishedGoodsBatch } from '@/data/dummy/factory/production-orders'
 import { ArrowLeft, Factory, Package, TrendingUp, MapPin, Calendar, User, CheckCircle, XCircle, Loader2, Play, CheckSquare } from 'lucide-react'
 import { format } from 'date-fns'
+import { userResolver } from '@/lib/user-resolver'
 
 export default function ProductionOrderDetailsPage() {
   const params = useParams()
@@ -572,7 +573,7 @@ export default function ProductionOrderDetailsPage() {
                         <div className="flex-1">
                           <p className="text-gray-900 font-medium">Order Created</p>
                           <p className="text-sm text-gray-600">
-                            Created by {order.createdBy?.name || 'Unknown'} on {order.createdAt ? format(new Date(order.createdAt), 'PPp') : 'N/A'}
+                            Created by {userResolver.getUserName(order.createdById || '')} on {order.createdAt ? format(new Date(order.createdAt), 'PPp') : 'N/A'}
                           </p>
                         </div>
                       </div>

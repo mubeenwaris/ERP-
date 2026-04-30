@@ -30,7 +30,7 @@ type JobRequisition = {
   status: string
   description?: string
   createdAt: string
-  creator: { id: string; name: string; email: string }
+  createdById: string
   _count: { applications: number }
 }
 

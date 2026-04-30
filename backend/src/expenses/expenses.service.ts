@@ -134,14 +134,11 @@ export class ExpensesService {
           nextRecurringDate,
           attachments: createDto.attachments || [],
           status: ExpenseStatus.PENDING,
-          createdBy: userId,
+          createdById: userId,
         },
         include: {
           category: true,
           location: true,
-          creator: {
-            select: { id: true, name: true, email: true },
-          },
         },
       });
 
@@ -258,12 +255,6 @@ export class ExpensesService {
         include: {
           category: true,
           location: true,
-          creator: {
-            select: { id: true, name: true, email: true },
-          },
-          approver: {
-            select: { id: true, name: true, email: true },
-          },
         },
       }),
       prisma.expense.count({ where }),
@@ -280,12 +271,6 @@ export class ExpensesService {
       include: {
         category: true,
         location: true,
-        creator: {
-          select: { id: true, name: true, email: true },
-        },
-        approver: {
-          select: { id: true, name: true, email: true },
-        },
         cashTransaction: {
           select: {
             id: true,
@@ -464,9 +449,6 @@ export class ExpensesService {
       include: {
         category: true,
         location: true,
-        approver: {
-          select: { id: true, name: true, email: true },
-        },
       },
     });
 

@@ -47,7 +47,7 @@ export class PositionService {
       data: {
         title: dto.title,
         description: dto.description ?? null,
-        createdBy: userId,
+        createdById: userId,
       },
     });
   }
@@ -70,7 +70,7 @@ export class PositionService {
         title: dto.title ?? existing.title,
         description:
           dto.description !== undefined ? dto.description : existing.description,
-        createdBy: existing.createdBy ?? userId,
+        createdById: existing.createdById ?? userId,
       },
     });
   }

@@ -115,13 +115,6 @@ export class WarehousesService {
       },
       include: {
         location: true,
-        manager: {
-          select: {
-            id: true,
-            name: true,
-            email: true,
-          },
-        },
         _count: {
           select: {
             zones: true,
@@ -193,13 +186,6 @@ export class WarehousesService {
               name: true,
             },
           },
-          manager: {
-            select: {
-              id: true,
-              name: true,
-              email: true,
-            },
-          },
           _count: {
             select: {
               zones: true,
@@ -266,14 +252,6 @@ export class WarehousesService {
       where: { id },
       include: {
         location: true,
-        manager: {
-          select: {
-            id: true,
-            name: true,
-            email: true,
-            phone: true,
-          },
-        },
         zones: {
           where: { isActive: true },
           orderBy: { name: "asc" },
@@ -392,13 +370,6 @@ export class WarehousesService {
       data: updateData,
       include: {
         location: true,
-        manager: {
-          select: {
-            id: true,
-            name: true,
-            email: true,
-          },
-        },
         _count: {
           select: {
             zones: true,
@@ -500,13 +471,6 @@ export class WarehousesService {
       data: updateData,
       include: {
         location: true,
-        manager: {
-          select: {
-            id: true,
-            name: true,
-            email: true,
-          },
-        },
       },
     });
   }
@@ -575,13 +539,6 @@ export class WarehousesService {
             code: true,
           },
         },
-        resolver: {
-          select: {
-            id: true,
-            name: true,
-            email: true,
-          },
-        },
       },
     });
 
@@ -642,14 +599,6 @@ export class WarehousesService {
       where: { id },
       data: { managerId },
       include: {
-        manager: {
-          select: {
-            id: true,
-            name: true,
-            email: true,
-            phone: true,
-          },
-        },
         location: true,
       },
     });
@@ -704,13 +653,6 @@ export class WarehousesService {
       data: { status },
       include: {
         location: true,
-        manager: {
-          select: {
-            id: true,
-            name: true,
-            email: true,
-          },
-        },
       },
     });
   }

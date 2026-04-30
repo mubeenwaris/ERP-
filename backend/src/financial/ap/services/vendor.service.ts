@@ -6,7 +6,7 @@ import { CreateVendorDto } from '../dto/create-vendor.dto';
 export class VendorService {
   constructor(private prisma: PrismaService) {}
 
-  async create(createVendorDto: CreateVendorDto) {
+  async create(createVendorDto: CreateVendorDto, userId?: string) {
     // Check if vendor with same name exists
     const existingVendor = await this.prisma.vendor.findFirst({
       where: { name: createVendorDto.name }
@@ -17,7 +17,10 @@ export class VendorService {
     }
 
     return this.prisma.vendor.create({
-      data: createVendorDto
+      data: {
+        ...createVendorDto,
+        createdById: userId || null
+      }
     });
   }
 

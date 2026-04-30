@@ -23,7 +23,7 @@ export class LeaveTypeService {
       maxDaysPerYear: dto.maxDaysPerYear,
       carryForwardAllowed: dto.carryForwardAllowed ?? false,
       requiresApproval: dto.requiresApproval ?? true,
-      createdBy: userId,
+      createdById: userId,
     });
   }
 

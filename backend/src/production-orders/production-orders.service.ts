@@ -2,6 +2,7 @@
   Injectable,
   NotFoundException,
   BadRequestException,
+  Logger,
 } from "@nestjs/common";
 import { ProductionOrdersRepository } from "./production-orders.repository";
 import {
@@ -23,6 +24,8 @@ import {
 
 @Injectable()
 export class ProductionOrdersService {
+  private readonly logger = new Logger(ProductionOrdersService.name);
+
   constructor(
     private readonly productionOrdersRepository: ProductionOrdersRepository,
     private readonly auditService: AuditService,
@@ -62,15 +65,11 @@ export class ProductionOrdersService {
         );
     }
 
-    if (!createDto.orderNumber) {
-      createDto.orderNumber = await this.generateOrderNumber(tenantId);
-    }
-
     // Auto-populate materials from BOM if not provided
+    let materials = (createDto as any).materials;
     if (
       !createDto.materialIds &&
-      (!(createDto as any).materials ||
-        (createDto as any).materials.length === 0)
+      (!materials || materials.length === 0)
     ) {
       const activeBOM = await tenantClient.bOM.findFirst({
         where: {
@@ -85,32 +84,84 @@ export class ProductionOrdersService {
       });
 
       if (activeBOM && activeBOM.items.length > 0) {
-        (createDto as any).materials = activeBOM.items.map((item) => ({
+        materials = activeBOM.items.map((item) => ({
           materialId: item.materialId,
           requiredQuantity: item.quantity * createDto.quantity,
           warehouseId: createDto.warehouseId || null,
         }));
+        (createDto as any).materials = materials;
       }
     }
 
-    const productionOrder = await this.productionOrdersRepository.create(
-      createDto,
-      tenantId,
-      userId,
-    );
+    // Validate stock availability for materials before creating order
+    if (materials && materials.length > 0) {
+      for (const material of materials) {
+        if (material.warehouseId) {
+          const available = await this.stockLedgerService.checkStockAvailability(
+            tenantClient,
+            material.materialId,
+            material.requiredQuantity,
+            material.warehouseId,
+            undefined, // zoneId
+            false, // allowExpired
+            true, // checkPhysical (allow using reserved stock)
+          );
 
-    await this.auditService.log(
-      tenantClient,
-      userId,
-      "USER",
-      "ProductionOrder",
-      productionOrder.id,
-      "CREATE",
-      undefined,
-      productionOrder,
-    );
+          if (!available) {
+            throw new BadRequestException(
+              `Insufficient stock for material ${material.materialId} in warehouse ${material.warehouseId}. Required: ${material.requiredQuantity}`,
+            );
+          }
+        }
+      }
+    }
 
-    return productionOrder;
+    // Create production order with retry for orderNumber uniqueness
+    const maxRetries = 3;
+    let lastError: any;
+
+    for (let attempt = 0; attempt < maxRetries; attempt++) {
+      try {
+        // Generate orderNumber if not provided
+        if (!createDto.orderNumber) {
+          createDto.orderNumber = await this.generateOrderNumber(tenantId);
+        }
+
+        const productionOrder = await this.productionOrdersRepository.create(
+          createDto,
+          tenantId,
+          userId,
+        );
+
+        await this.auditService.log(
+          tenantClient,
+          userId,
+          "USER",
+          "ProductionOrder",
+          productionOrder.id,
+          "CREATE",
+          undefined,
+          productionOrder,
+        );
+
+        return productionOrder;
+      } catch (error: any) {
+        lastError = error;
+        
+        // Check if it's a unique constraint error on orderNumber
+        if (error.code === 'P2002' && error.meta?.target?.includes('orderNumber')) {
+          // Regenerate orderNumber and retry
+          createDto.orderNumber = await this.generateOrderNumber(tenantId);
+          continue;
+        }
+        
+        // If not a unique constraint error, throw immediately
+        throw error;
+      }
+    }
+
+    // If all retries failed, throw the last error
+    throw lastError;
   }
 
   async getProductionStats(tenantId: string, plantId?: string) {
@@ -604,7 +655,6 @@ export class ProductionOrdersService {
     tenantId: string,
   ): Promise<{
     productionOrder: any;
-    finishedGoodsBatch: any;
     productionCost: number;
     costPerUnit: number;
   }> {
@@ -629,66 +679,15 @@ export class ProductionOrdersService {
         : Number(po.completedQuantity);
     if (finalQty <= 0) throw new BadRequestException("Zero completed quantity");
 
-    const storageWarehouse = await tenantClient.warehouse.findFirst({
-      where: {
-        warehouseType: "STORAGE" as any,
-        locationId: po.plant.locationId,
-      },
-    });
-
-    const dispatchWarehouse =
-      (await tenantClient.warehouse.findFirst({
-        where: {
-          warehouseType: "DISPATCH" as any,
-          locationId: po.plant.locationId,
-        },
-      })) ||
-      storageWarehouse ||
-      (await tenantClient.warehouse.findFirst({
-        where: { locationId: po.plant.locationId },
-      }));
-
-    if (!dispatchWarehouse)
-      throw new BadRequestException("No suitable warehouse found");
-
     const productionCost = await this.calculateProductionCost(tenantClient, po);
     const costPerUnit = finalQty > 0 ? productionCost / finalQty : 0;
 
     const result = await tenantClient.$transaction(async (tx) => {
-      // Create finished goods batch
-      const fgBatch = await tx.batch.create({
-        data: {
-          batchNumber: `FG-${po.orderNumber}-${Date.now().toString().slice(-6)}`,
-          productId: po.productId,
-          warehouseId: dispatchWarehouse.id,
-          quantity: finalQty,
-          receivedQuantity: finalQty,
-          availableQty: finalQty,
-          manufacturingDate: po.actualStartDate || new Date(),
-          expiryDate: this.calculateExpiryDate(po.product, po.actualStartDate),
-          receivedDate: new Date(),
-          status: BatchStatus.ACTIVE,
-        },
-      });
-
-      // Record finished goods receipt using StockLedgerService
-      await this.stockLedgerService.recordMovement(
-        tenantClient,
-        {
-          productId: po.productId,
-          warehouseId: dispatchWarehouse.id,
-          batchId: fgBatch.id,
-          quantity: finalQty,
-          movementType: StockTransactionType.IN,
-          referenceType: "PRODUCTION_ORDER",
-          referenceId: po.id,
-          remarks: `Finished goods from PO ${po.orderNumber}`,
-          userId: completerId,
-          batchNumber: fgBatch.batchNumber,
-          expiryDate: fgBatch.expiryDate,
-          manufacturingDate: fgBatch.manufacturingDate || undefined,
-        },
-        tx,
+      // Production order completion does NOT create finished goods stock
+      // Finished goods are created when WORK ORDER is completed
+      this.logger.log(
+        `[PRODUCTION-ORDER] PO ${po.orderNumber} marked as COMPLETED. ` +
+          `Finished goods will be created when Work Order is completed.`,
       );
 
       if (productionCost > 0) {
@@ -715,12 +714,11 @@ export class ProductionOrdersService {
         },
       });
 
-      return { updatedPO, fgBatch };
+      return { updatedPO };
     });
 
     return {
       productionOrder: result.updatedPO,
-      finishedGoodsBatch: result.fgBatch,
       productionCost,
       costPerUnit,
     };
@@ -793,12 +791,9 @@ export class ProductionOrdersService {
     const date = new Date();
     const year = date.getFullYear();
     const month = String(date.getMonth() + 1).padStart(2, "0");
-    const count = await this.productionOrdersRepository.countOrdersInMonth(
-      tenantId,
-      year,
-      month,
-    );
-    return `PO-${year}${month}-${String(count + 1).padStart(4, "0")}`;
+    const timestamp = Date.now();
+    const randomSuffix = Math.floor(Math.random() * 10000).toString().padStart(4, "0");
+    return `PO-${year}${month}-${timestamp}-${randomSuffix}`;
   }
 
   private isValidStatusTransition(

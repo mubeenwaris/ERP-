@@ -43,7 +43,6 @@ export class MachinesRepository {
       include: {
         plant: true,
         productionLine: true,
-        supervisor: true,
         maintenanceRecords: {
           orderBy: {
             scheduledDate: "desc",
@@ -81,7 +80,6 @@ export class MachinesRepository {
         include: {
           plant: true,
           productionLine: true,
-          supervisor: true,
           maintenanceRecords: {
             select: {
               id: true,
@@ -112,11 +110,7 @@ export class MachinesRepository {
       include: {
         plant: true,
         productionLine: true,
-        supervisor: true,
         maintenanceRecords: {
-          include: {
-            assignedTo: true,
-          },
           orderBy: {
             scheduledDate: "desc",
           },
@@ -132,7 +126,6 @@ export class MachinesRepository {
       include: {
         plant: true,
         productionLine: true,
-        supervisor: true,
         maintenanceRecords: {
           select: {
             id: true,
@@ -172,7 +165,6 @@ export class MachinesRepository {
       },
       include: {
         machine: true,
-        assignedTo: true,
       },
     });
   }
@@ -192,7 +184,6 @@ export class MachinesRepository {
       },
       include: {
         machine: true,
-        assignedTo: true,
       },
     });
   }
@@ -220,7 +211,6 @@ export class MachinesRepository {
       data: updateData,
       include: {
         machine: true,
-        assignedTo: true,
       },
     });
   }
@@ -401,7 +391,6 @@ export class MachinesRepository {
       },
       include: {
         machine: true,
-        assignedTo: true,
       },
       orderBy: {
         scheduledDate: "asc",

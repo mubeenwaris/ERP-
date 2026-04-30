@@ -38,11 +38,7 @@ export interface PurchaseOrder {
     retailPrice: number
     totalPrice: number
   }>
-  creator: {
-    id: string
-    name: string
-    email: string
-  }
+  createdById: string
   createdAt: string
   updatedAt: string
 }

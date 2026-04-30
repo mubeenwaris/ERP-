@@ -107,11 +107,7 @@ export interface ProductionOrder {
   progress: ProductionProgress
   finishedGoodsBatches: FinishedGoodsBatch[]
   notes?: string
-  createdBy: {
-    id: string
-    name: string
-    email: string
-  }
+  createdById: string
   createdAt: string
   updatedAt: string
 }
@@ -285,11 +281,7 @@ export function generateDummyProductionOrders(count: number = 50): ProductionOrd
       },
       finishedGoodsBatches,
       notes: Math.random() > 0.7 ? `Production notes for order ${generateOrderNumber(i)}` : undefined,
-      createdBy: {
-        id: 'user-1',
-        name: 'John Doe',
-        email: 'john.doe@example.com',
-      },
+      createdById: 'user-1',
       createdAt: plannedStartDate.toISOString(),
       updatedAt: new Date(plannedStartDate.getTime() + Math.random() * 30 * 24 * 60 * 60 * 1000).toISOString(),
     }

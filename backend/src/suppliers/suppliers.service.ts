@@ -60,8 +60,8 @@ export class SuppliersService {
 
     const data: Prisma.SupplierCreateInput = {
       ...supplierData,
-      createdBy: userId || null,
-      updatedBy: userId || null,
+      createdById: userId || null,
+      updatedById: userId || null,
     };
 
     if (
@@ -180,7 +180,7 @@ export class SuppliersService {
 
     const data: Prisma.SupplierUpdateInput = {
       ...supplierData,
-      updatedBy: userId || null,
+      updatedById: userId || null,
     };
 
     if (openingBalance) {
@@ -201,7 +201,7 @@ export class SuppliersService {
         data.openingBalanceType = null;
         data.openingBalanceDate = null;
         data.openingBalanceNote = null;
-        data.openingBalanceCreatedBy = null;
+        data.openingBalanceCreatedById = null;
       } else {
         const amountDecimal = new Prisma.Decimal(openingBalance.amount);
         data.openingBalanceAmount = amountDecimal;
@@ -260,7 +260,7 @@ export class SuppliersService {
       where: { id },
       data: {
         isActive: !supplier.isActive,
-        updatedBy: userId || null,
+        updatedById: userId || null,
       },
     });
 

@@ -8,6 +8,7 @@ import { apiClient } from '@/lib/api-client'
 import { useState } from 'react'
 import { getDummyDataStore } from '@/hooks/useWarehouses'
 import { toast } from 'react-hot-toast'
+import { userResolver } from '@/lib/user-resolver'
 
 // Set to true to use dummy data (frontend-only mode)
 const USE_DUMMY_DATA = process.env.NEXT_PUBLIC_USE_DUMMY_DATA === 'true'
@@ -23,18 +24,13 @@ interface CapacityAlert {
   threshold: number
   message?: string
   isResolved: boolean
-  resolvedBy?: string
+  resolvedById?: string
   resolvedAt?: string
   createdAt: string
   zone?: {
     id: string
     name: string
     code: string
-  }
-  resolver?: {
-    id: string
-    name: string
-    email: string
   }
 }
 
@@ -63,11 +59,7 @@ export function CapacityAlerts({ alerts, isLoading, warehouseId }: CapacityAlert
             ...alerts[alertIndex],
             isResolved: true,
             resolvedAt: new Date().toISOString(),
-            resolver: {
-              id: 'user-1',
-              name: 'Current User',
-              email: 'user@example.com',
-            },
+            resolvedById: 'user-1',
           }
           store.alerts.set(warehouseId, alerts)
         }
@@ -245,8 +237,8 @@ export function CapacityAlerts({ alerts, isLoading, warehouseId }: CapacityAlert
                     <p className="text-xs text-gray-500">
                       Resolved: {alert.resolvedAt ? new Date(alert.resolvedAt).toLocaleDateString() : 'N/A'}
                     </p>
-                    {alert.resolver && (
-                      <p className="text-xs text-gray-500">By: {alert.resolver.name}</p>
+                    {alert.resolvedById && (
+                      <p className="text-xs text-gray-500">By: {userResolver.getUserName(alert.resolvedById)}</p>
                     )}
                   </div>
                 </div>

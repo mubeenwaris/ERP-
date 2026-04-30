@@ -164,7 +164,7 @@ export function TransferStockModal({ isOpen, onClose, stockBalance }: TransferSt
           referenceId: `transfer-${Date.now()}`,
           notes: data.notes,
           createdAt: new Date().toISOString(),
-          createdBy: { id: 'user-1', name: 'Current User' },
+          createdById: 'user-1',
           warehouse: warehouses.find((w: Warehouse) => w.id === data.fromWarehouseId),
           zone: data.fromZoneId ? allZones.find(z => z.id === data.fromZoneId) : undefined,
           product: stockBalance?.product,

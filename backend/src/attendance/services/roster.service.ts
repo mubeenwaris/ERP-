@@ -19,7 +19,7 @@ export class RosterService {
     const date = new Date(dto.date);
     return this.repository.upsertByEmployeeDate(prisma, tenantId, dto.employeeId, date, {
       shiftId: dto.shiftId,
-      createdBy: userId,
+      createdById: userId,
     });
   }
 
@@ -33,7 +33,7 @@ export class RosterService {
       const date = new Date(a.date);
       const row = await this.repository.upsertByEmployeeDate(prisma, tenantId, a.employeeId, date, {
         shiftId: a.shiftId,
-        createdBy: userId,
+        createdById: userId,
       });
       created.push(row);
     }

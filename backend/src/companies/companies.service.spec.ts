@@ -63,8 +63,8 @@ describe("CompaniesService", () => {
         data: {
           name: companyData.name,
           code: companyData.code,
-          createdBy: userId,
-          updatedBy: userId,
+          createdById: userId,
+          updatedById: userId,
         },
       });
     });
@@ -112,8 +112,8 @@ describe("CompaniesService", () => {
         data: {
           name: companyData.name,
           code: undefined,
-          createdBy: userId,
-          updatedBy: userId,
+          createdById: userId,
+          updatedById: userId,
         },
       });
     });
@@ -183,7 +183,7 @@ describe("CompaniesService", () => {
         where: { id: companyId },
         data: {
           ...updateData,
-          updatedBy: userId,
+          updatedById: userId,
         },
       });
     });

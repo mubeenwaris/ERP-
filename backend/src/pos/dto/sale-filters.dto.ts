@@ -53,7 +53,7 @@ export class SaleFiltersDto extends PaginationDto {
   })
   @IsOptional()
   @IsUUID()
-  createdBy?: string;
+  createdById?: string;
 
   @ApiProperty({
     example: "COMPLETED",

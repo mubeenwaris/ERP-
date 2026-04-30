@@ -62,10 +62,7 @@ export interface WarehouseStockTransaction {
   referenceId?: string
   notes?: string
   createdAt: string
-  createdBy?: {
-    id: string
-    name: string
-  }
+  createdById?: string
   warehouse?: {
     id: string
     name: string

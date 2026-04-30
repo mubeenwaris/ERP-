@@ -69,7 +69,7 @@ export class DepartmentService {
         name: dto.name,
         description: dto.description ?? null,
         parentDepartmentId: dto.parentDepartmentId ?? null,
-        createdBy: userId,
+        createdById: userId,
       },
     });
   }
@@ -113,7 +113,7 @@ export class DepartmentService {
           dto.parentDepartmentId !== undefined
             ? dto.parentDepartmentId
             : existing.parentDepartmentId,
-        createdBy: existing.createdBy ?? userId,
+        createdById: existing.createdById ?? userId,
       },
     });
   }

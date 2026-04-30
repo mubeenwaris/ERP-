@@ -147,8 +147,8 @@ export class ProductsService {
       maxStock: createProductDto.maxStock || null,
       isActive: createProductDto.isActive,
       images: createProductDto.images || [],
-      createdBy: userId || null,
-      updatedBy: userId || null,
+      createdById: userId || null,
+      updatedById: userId || null,
     };
 
     const product = await prisma.product.create({
@@ -727,7 +727,7 @@ export class ProductsService {
       }
 
       // Add auditing field
-      updatePayload.updatedBy = userId || null;
+      updatePayload.updatedById = userId || null;
 
       const updatedProduct = await prisma.product.update({
         where: { id },
@@ -950,15 +950,6 @@ export class ProductsService {
         skip,
         take,
         orderBy: { createdAt: "desc" },
-        include: {
-          user: {
-            select: {
-              id: true,
-              name: true,
-              email: true,
-            },
-          },
-        },
       }),
       prisma.bulkImportRecord.count(),
     ]);
@@ -2218,7 +2209,7 @@ export class ProductsService {
             quantity: location.quantity,
             referenceNo: this.generateBulkImportReference(),
             remarks: "Bulk import initial stock assignment",
-            createdBy: userId,
+            createdById: userId,
           },
         });
       }

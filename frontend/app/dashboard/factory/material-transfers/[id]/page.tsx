@@ -24,6 +24,7 @@ import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, D
 import { Input } from '@/components/ui/input'
 import { Label } from '@/components/ui/label'
 import { Textarea } from '@/components/ui/textarea'
+import { userResolver } from '@/lib/user-resolver'
 
 export default function MaterialTransferDetailsPage() {
   const params = useParams()
@@ -399,27 +400,27 @@ export default function MaterialTransferDetailsPage() {
                           Requested By
                         </p>
                         <p className="text-gray-900 font-medium">
-                          {transfer.requestedBy?.name || transfer.createdBy?.name || 'N/A'}
+                          {userResolver.getUserName(transfer.createdById || '')}
                         </p>
                         <p className="text-gray-600 text-sm">
-                          {transfer.requestedBy?.email || transfer.createdBy?.email || 'N/A'}
+                          {userResolver.getUserEmail(transfer.createdById || '')}
                         </p>
                         <p className="text-gray-600 text-sm mt-1">
                           {transfer.createdAt ? format(new Date(transfer.createdAt), 'MMM dd, yyyy HH:mm') : 'N/A'}
                         </p>
                       </div>
-                      {transfer.receivedBy && (
+                      {transfer.receivedById && (
                         <div>
                           <p className="text-sm text-gray-600 mb-1">Received By</p>
-                          <p className="text-gray-900 font-medium">{transfer.receivedBy?.name || 'N/A'}</p>
-                          <p className="text-gray-600 text-sm">{transfer.receivedBy?.email || 'N/A'}</p>
+                          <p className="text-gray-900 font-medium">{userResolver.getUserName(transfer.receivedById)}</p>
+                          <p className="text-gray-600 text-sm">{userResolver.getUserEmail(transfer.receivedById)}</p>
                         </div>
                       )}
-                      {transfer.approvedBy && (
+                      {transfer.approvedById && (
                         <div>
                           <p className="text-sm text-gray-600 mb-1">Approved By</p>
-                          <p className="text-gray-900 font-medium">{transfer.approvedBy?.name || 'N/A'}</p>
-                          <p className="text-gray-600 text-sm">{transfer.approvedBy?.email || 'N/A'}</p>
+                          <p className="text-gray-900 font-medium">{userResolver.getUserName(transfer.approvedById)}</p>
+                          <p className="text-gray-600 text-sm">{userResolver.getUserEmail(transfer.approvedById)}</p>
                         </div>
                       )}
                       {transfer.transporter && (

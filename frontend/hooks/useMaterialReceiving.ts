@@ -165,7 +165,7 @@ export function useCreateMaterialReceiving() {
           items,
           itemsCount: items.length,
           totalQuantity,
-          receivedBy: { id: 'user-1', name: 'Current User', email: 'user@factory.com' },
+          receivedById: 'user-1',
           notes: data.notes,
         })
 

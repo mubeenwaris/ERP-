@@ -73,10 +73,7 @@ export interface WarehouseStockTransaction {
   referenceId?: string
   notes?: string
   createdAt: string
-  createdBy?: {
-    id: string
-    name: string
-  }
+  createdById?: string
   warehouse?: {
     id: string
     name: string
@@ -190,17 +187,14 @@ export function generateDummyWarehouseStockTransactions(): WarehouseStockTransac
       batchId: batch?.id,
       transactionType,
       quantity,
-      referenceType: transactionType === 'IN' ? 'RECEIVING' : 
+      referenceType: transactionType === 'IN' ? 'RECEIVING' :
                      transactionType === 'OUT' ? 'MATERIAL_REQUEST' :
                      transactionType === 'TRANSFER_IN' || transactionType === 'TRANSFER_OUT' ? 'TRANSFER' :
                      'ADJUSTMENT',
       referenceId: `ref-${i}`,
       notes: transactionType === 'ADJUSTMENT' ? 'Stock adjustment' : undefined,
       createdAt: createdAt.toISOString(),
-      createdBy: {
-        id: 'user-1',
-        name: 'John Smith',
-      },
+      createdById: 'user-1',
       warehouse: {
         id: warehouse.id,
         name: warehouse.name,

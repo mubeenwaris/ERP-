@@ -22,11 +22,7 @@ export interface MaterialRequestItem {
 export interface MaterialRequest {
   id: string
   requestNumber: string
-  requestedBy: {
-    id: string
-    name: string
-    email: string
-  }
+  requestedById: string
   requestDate: string
   requiredDate?: string
   plantId?: string
@@ -47,34 +43,18 @@ export interface MaterialRequest {
   itemsCount: number
   totalQuantity: number
   notes?: string
-  approvedBy?: {
-    id: string
-    name: string
-    email: string
-  }
+  approvedById?: string
   approvedAt?: string
-  rejectedBy?: {
-    id: string
-    name: string
-    email: string
-  }
+  rejectedById?: string
   rejectedAt?: string
   rejectionReason?: string
-  fulfilledBy?: {
-    id: string
-    name: string
-    email: string
-  }
+  fulfilledById?: string
   fulfilledAt?: string
   createdAt: string
   updatedAt: string
   statusHistory?: Array<{
     status: MaterialRequestStatus
-    changedBy: {
-      id: string
-      name: string
-      email: string
-    }
+    changedById: string
     changedAt: string
     notes?: string
   }>
@@ -172,46 +152,46 @@ export function generateDummyMaterialRequests(count: number = 35): MaterialReque
     const statusHistory: MaterialRequest['statusHistory'] = [
       {
         status: 'DRAFT',
-        changedBy: requestedBy,
+        changedById: requestedBy.id,
         changedAt: requestDate.toISOString(),
       },
     ]
-    
+
     if (status !== 'DRAFT') {
       statusHistory.push({
         status: 'PENDING',
-        changedBy: requestedBy,
+        changedById: requestedBy.id,
         changedAt: new Date(requestDate.getTime() + 1000 * 60 * 60).toISOString(),
       })
     }
     
     if (status === 'APPROVED' || status === 'FULFILLED') {
-      const approver = dummyUsers[Math.floor(Math.random() * dummyUsers.length)]
+      const approvedById = dummyUsers[Math.floor(Math.random() * dummyUsers.length)].id
       const approvedAt = new Date(requestDate.getTime() + 1000 * 60 * 60 * 24)
       statusHistory.push({
         status: 'APPROVED',
-        changedBy: approver,
+        changedById: approvedById,
         changedAt: approvedAt.toISOString(),
       })
     }
-    
+
     if (status === 'REJECTED') {
-      const rejector = dummyUsers[Math.floor(Math.random() * dummyUsers.length)]
+      const rejectedById = dummyUsers[Math.floor(Math.random() * dummyUsers.length)].id
       const rejectedAt = new Date(requestDate.getTime() + 1000 * 60 * 60 * 24)
       statusHistory.push({
         status: 'REJECTED',
-        changedBy: rejector,
+        changedById: rejectedById,
         changedAt: rejectedAt.toISOString(),
         notes: 'Rejection reason: Insufficient stock or budget constraints',
       })
     }
     
     if (status === 'FULFILLED') {
-      const fulfiller = dummyUsers[Math.floor(Math.random() * dummyUsers.length)]
+      const fulfilledById = dummyUsers[Math.floor(Math.random() * dummyUsers.length)].id
       const fulfilledAt = new Date(requestDate.getTime() + 1000 * 60 * 60 * 48)
       statusHistory.push({
         status: 'FULFILLED',
-        changedBy: fulfiller,
+        changedById: fulfilledById,
         changedAt: fulfilledAt.toISOString(),
       })
     }
@@ -219,7 +199,7 @@ export function generateDummyMaterialRequests(count: number = 35): MaterialReque
     const request: MaterialRequest = {
       id: `mr-${i.toString().padStart(4, '0')}`,
       requestNumber: `MR-${new Date().getFullYear()}-${i.toString().padStart(5, '0')}`,
-      requestedBy,
+      requestedById: requestedBy.id,
       requestDate: requestDate.toISOString(),
       requiredDate: requiredDate?.toISOString(),
       plantId: plant?.id,
@@ -232,19 +212,19 @@ export function generateDummyMaterialRequests(count: number = 35): MaterialReque
       itemsCount: items.length,
       totalQuantity,
       notes: Math.random() > 0.5 ? 'Additional notes and requirements for this material request' : undefined,
-      approvedBy: status === 'APPROVED' || status === 'FULFILLED' 
-        ? dummyUsers[Math.floor(Math.random() * dummyUsers.length)]
+      approvedById: status === 'APPROVED' || status === 'FULFILLED'
+        ? dummyUsers[Math.floor(Math.random() * dummyUsers.length)].id
         : undefined,
       approvedAt: status === 'APPROVED' || status === 'FULFILLED'
         ? new Date(requestDate.getTime() + 1000 * 60 * 60 * 24).toISOString()
         : undefined,
-      rejectedBy: status === 'REJECTED' ? dummyUsers[Math.floor(Math.random() * dummyUsers.length)] : undefined,
-      rejectedAt: status === 'REJECTED' 
+      rejectedById: status === 'REJECTED' ? dummyUsers[Math.floor(Math.random() * dummyUsers.length)].id : undefined,
+      rejectedAt: status === 'REJECTED'
         ? new Date(requestDate.getTime() + 1000 * 60 * 60 * 24).toISOString()
         : undefined,
       rejectionReason: status === 'REJECTED' ? 'Insufficient budget or stock unavailable' : undefined,
-      fulfilledBy: status === 'FULFILLED'
-        ? dummyUsers[Math.floor(Math.random() * dummyUsers.length)]
+      fulfilledById: status === 'FULFILLED'
+        ? dummyUsers[Math.floor(Math.random() * dummyUsers.length)].id
         : undefined,
       fulfilledAt: status === 'FULFILLED'
         ? new Date(requestDate.getTime() + 1000 * 60 * 60 * 48).toISOString()
@@ -300,9 +280,8 @@ export function getDummyMaterialRequests(filters?: {
   // Apply filters
   if (filters?.search) {
     const searchLower = filters.search.toLowerCase()
-    requests = requests.filter(r => 
+    requests = requests.filter(r =>
       r.requestNumber.toLowerCase().includes(searchLower) ||
-      r.requestedBy.name.toLowerCase().includes(searchLower) ||
       r.items.some(item => item.product.name.toLowerCase().includes(searchLower))
     )
   }
@@ -316,7 +295,7 @@ export function getDummyMaterialRequests(filters?: {
   }
   
   if (filters?.requestedBy) {
-    requests = requests.filter(r => r.requestedBy.id === filters.requestedBy)
+    requests = requests.filter(r => r.requestedById === filters.requestedBy)
   }
   
   if (filters?.plantId) {
@@ -367,7 +346,7 @@ export function createDummyMaterialRequest(data: Omit<MaterialRequest, 'id' | 'r
     updatedAt: new Date().toISOString(),
     statusHistory: [{
       status: data.status,
-      changedBy: data.requestedBy,
+      changedById: data.requestedById,
       changedAt: new Date().toISOString(),
     }],
   }
@@ -394,34 +373,34 @@ export function updateDummyMaterialRequest(id: string, updates: Partial<Material
 
 // Update request status
 export function updateDummyMaterialRequestStatus(
-  id: string, 
-  status: MaterialRequestStatus, 
-  changedBy: { id: string; name: string; email: string },
+  id: string,
+  status: MaterialRequestStatus,
+  changedById: string,
   notes?: string
 ): MaterialRequest | null {
   const store = initializeRequestsStore()
   const index = store.findIndex(r => r.id === id)
   if (index === -1) return null
-  
+
   const request = store[index]
   const statusHistory = request.statusHistory || []
   statusHistory.push({
     status,
-    changedBy,
+    changedById,
     changedAt: new Date().toISOString(),
     notes,
   })
-  
+
   const updated: MaterialRequest = {
     ...request,
     status,
     updatedAt: new Date().toISOString(),
     statusHistory,
-    approvedBy: status === 'APPROVED' || status === 'FULFILLED' ? changedBy : request.approvedBy,
+    approvedById: status === 'APPROVED' || status === 'FULFILLED' ? changedById : request.approvedById,
     approvedAt: status === 'APPROVED' || status === 'FULFILLED' ? new Date().toISOString() : request.approvedAt,
-    rejectedBy: status === 'REJECTED' ? changedBy : request.rejectedBy,
+    rejectedById: status === 'REJECTED' ? changedById : request.rejectedById,
     rejectedAt: status === 'REJECTED' ? new Date().toISOString() : request.rejectedAt,
-    fulfilledBy: status === 'FULFILLED' ? changedBy : request.fulfilledBy,
+    fulfilledById: status === 'FULFILLED' ? changedById : request.fulfilledById,
     fulfilledAt: status === 'FULFILLED' ? new Date().toISOString() : request.fulfilledAt,
   }
   

@@ -6,6 +6,7 @@ import { Button } from '@/components/ui/button'
 import { Factory, MapPin, User, Settings, Activity, MoreVertical } from 'lucide-react'
 import { useRouter } from 'next/navigation'
 import type { Plant } from '@/hooks/usePlants'
+import { userResolver } from '@/lib/user-resolver'
 import {
   DropdownMenu,
   DropdownMenuContent,
@@ -67,10 +68,10 @@ export function PlantCard({
                 </div>
               )}
 
-              {plant.manager && (
+              {plant.managerId && (
                 <div className="flex items-center gap-2 text-sm text-gray-600">
                   <User className="h-4 w-4 shrink-0" />
-                  <span className="truncate">{plant.manager.name}</span>
+                  <span className="truncate">{userResolver.getUserName(plant.managerId)}</span>
                 </div>
               )}
 

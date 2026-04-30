@@ -288,7 +288,7 @@ export class ProductionOrdersController {
 
     return {
       success: true,
-      message: `Production completed. FG Batch: ${result.finishedGoodsBatch.batchNumber}`,
+      message: `Production order completed. Finished goods will be created when Work Order is completed.`,
       data: result,
     };
   }

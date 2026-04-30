@@ -1,6 +1,7 @@
 'use client'
 
 import jsPDF from 'jspdf'
+import { userResolver } from '@/lib/user-resolver'
 
 interface BulkImportRecord {
   id: string
@@ -14,10 +15,6 @@ interface BulkImportRecord {
   createdAt: string
   completedAt?: string
   userId: string
-  user: {
-    name: string
-    email: string
-  }
   summary?: {
     productsCreated: number
     productsUpdated: number
@@ -212,8 +209,8 @@ export const generateSimplePDF = (record: BulkImportRecord) => {
       ['Total Records', record.totalRecords.toString()],
       ['Import Date', new Date(record.createdAt).toLocaleString()],
       ['Completed Date', record.completedAt ? new Date(record.completedAt).toLocaleString() : 'N/A'],
-      ['Imported By', record.user.name],
-      ['User Email', record.user.email]
+      ['Imported By', userResolver.getUserName(record.userId)],
+      ['User Email', userResolver.getUserEmail(record.userId)]
     ]
 
     yPosition = addTable(importDetailsData, 20, yPosition, [60, 120])

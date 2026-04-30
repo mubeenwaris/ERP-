@@ -62,11 +62,7 @@ interface PurchaseOrder {
     totalPrice: number
     expiryDate?: string
   }>
-  creator: {
-    id: string
-    name: string
-    email: string
-  }
+  createdById: string
   createdAt: string
   updatedAt: string
 }

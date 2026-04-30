@@ -34,7 +34,7 @@ export class UsersService {
   async create(
     tenantClient: PrismaClient,
     createUserDto: CreateUserDto,
-    createdBy: string,
+    createdById: string,
   ) {
     if (!tenantClient) {
       throw new BadRequestException("Tenant client is required");
@@ -64,7 +64,7 @@ export class UsersService {
       );
     }
 
-    const { password: rawPassword, ...userData } = createUserDto;
+    const { password: rawPassword, status, ...userData } = createUserDto;
     const password = await bcrypt.hash(rawPassword, 10);
 
     // Create user with role assignment
@@ -73,21 +73,16 @@ export class UsersService {
         ...userData,
         password,
         role: selectedRole,
-        status: userData.status || UserStatus.ACTIVE,
-        createdBy,
-        emailVerified: true,
+        isActive: status === UserStatus.ACTIVE,
       },
       select: {
         id: true,
         name: true,
         email: true,
         role: true,
-        status: true,
-        phone: true,
-        avatar: true,
+        isActive: true,
         createdAt: true,
         updatedAt: true,
-        createdBy: true,
       },
     });
 
@@ -96,7 +91,7 @@ export class UsersService {
     // The role-permission mappings are managed in the Roles & Permissions settings module
 
     this.logger.log(
-      `User created: ${user.email} with role ${user.role} by user ${createdBy}`,
+      `User created: ${user.email} with role ${user.role} by user ${createdById}`,
     );
     return user;
   }
@@ -122,7 +117,7 @@ export class UsersService {
     }
 
     if (status) {
-      where.status = status;
+      where.isActive = status === UserStatus.ACTIVE;
     }
 
     if (search) {
@@ -140,21 +135,9 @@ export class UsersService {
           name: true,
           email: true,
           role: true,
-          status: true,
-          phone: true,
-          avatar: true,
-          lastLoginAt: true,
-          lastActivityAt: true,
+          isActive: true,
           createdAt: true,
           updatedAt: true,
-          createdBy: true,
-          createdByUser: {
-            select: {
-              id: true,
-              name: true,
-              email: true,
-            },
-          },
         },
         orderBy: { createdAt: "desc" },
         skip,
@@ -183,22 +166,9 @@ export class UsersService {
         name: true,
         email: true,
         role: true,
-        status: true,
-        phone: true,
-        avatar: true,
-        lastLoginAt: true,
-        lastActivityAt: true,
-        emailVerified: true,
+        isActive: true,
         createdAt: true,
         updatedAt: true,
-        createdBy: true,
-        createdByUser: {
-          select: {
-            id: true,
-            name: true,
-            email: true,
-          },
-        },
       },
     });
 
@@ -244,7 +214,7 @@ export class UsersService {
     tenantClient: PrismaClient,
     id: string,
     updateUserDto: UpdateUserDto,
-    updatedBy: string,
+    updatedById: string,
   ) {
     if (!tenantClient) {
       throw new BadRequestException("Tenant client is required");
@@ -291,15 +261,13 @@ export class UsersService {
         name: true,
         email: true,
         role: true,
-        status: true,
-        phone: true,
-        avatar: true,
+        isActive: true,
         createdAt: true,
         updatedAt: true,
       },
     });
 
-    this.logger.log(`User updated: ${user.email} by user ${updatedBy}`);
+    this.logger.log(`User updated: ${user.email} by user ${updatedById}`);
     return user;
   }
 
@@ -332,8 +300,7 @@ export class UsersService {
     await tenantClient.user.update({
       where: { id },
       data: {
-        status: UserStatus.INACTIVE,
-        deletedAt: new Date(),
+        isActive: false,
       },
     });
 
@@ -374,14 +341,14 @@ export class UsersService {
     const updatedUser = await tenantClient.user.update({
       where: { id },
       data: {
-        status: statusDto.status,
+        isActive: statusDto.status === UserStatus.ACTIVE,
       },
       select: {
         id: true,
         name: true,
         email: true,
         role: true,
-        status: true,
+        isActive: true,
         updatedAt: true,
       },
     });
@@ -423,7 +390,6 @@ export class UsersService {
       where: { id },
       data: {
         password: hashedPassword,
-        passwordChangedAt: new Date(),
       },
     });
 

@@ -1,11 +1,12 @@
 'use client'
 
-import React, { useRef } from 'react'
+import React, { useRef, useEffect } from 'react'
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card'
 import { Button } from '@/components/ui/button'
 import { Badge } from '@/components/ui/badge'
 import { ArrowDown, ArrowUp, ArrowUpDown, RotateCcw, Download, Printer, FileText } from 'lucide-react'
 import jsPDF from 'jspdf'
+import { userResolver } from '@/lib/user-resolver'
 
 interface TransactionReceiptProps {
   transaction: {
@@ -27,9 +28,7 @@ interface TransactionReceiptProps {
     toLocation?: {
       name: string
     }
-    creator: {
-      name: string
-    }
+    createdById: string
     createdAt: string
   }
   onClose?: () => void
@@ -37,6 +36,11 @@ interface TransactionReceiptProps {
 
 export default function TransactionReceipt({ transaction, onClose }: TransactionReceiptProps) {
   const receiptRef = useRef<HTMLDivElement>(null)
+
+  // Load users on mount
+  useEffect(() => {
+    userResolver.loadUsers()
+  }, [])
 
   // Helper to get display type (SALE for POS sales, otherwise original type)
   const getDisplayType = (transaction: any): string => {
@@ -188,7 +192,7 @@ export default function TransactionReceipt({ transaction, onClose }: Transaction
     
     // Use displayType already defined earlier in the function
     yPosition = addText(`Type: ${getTransactionTitle(displayType)}`, 20, yPosition, 12)
-    yPosition = addText(`Performed By: ${transaction.creator.name}`, 20, yPosition, 12)
+    yPosition = addText(`Performed By: ${userResolver.getUserName(transaction.createdById)}`, 20, yPosition, 12)
     yPosition = addText(`Timestamp: ${new Date(transaction.createdAt).toLocaleString()}`, 20, yPosition, 12)
     
     // Footer
@@ -429,7 +433,7 @@ export default function TransactionReceipt({ transaction, onClose }: Transaction
                 </div>
                 <div>
                   <p className="text-sm text-gray-300">Performed By</p>
-                  <p className="font-medium text-white">{transaction.creator.name}</p>
+                  <p className="font-medium text-white">{userResolver.getUserName(transaction.createdById)}</p>
                 </div>
                 <div className="col-span-2">
                   <p className="text-sm text-gray-300">Timestamp</p>

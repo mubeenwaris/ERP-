@@ -50,7 +50,7 @@ export class GradeService {
         level: dto.level,
         salaryBandMin: dto.salaryBandMin,
         salaryBandMax: dto.salaryBandMax,
-        createdBy: userId,
+        createdById: userId,
       },
     });
   }
@@ -74,7 +74,7 @@ export class GradeService {
         level: dto.level ?? existing.level,
         salaryBandMin: dto.salaryBandMin ?? existing.salaryBandMin,
         salaryBandMax: dto.salaryBandMax ?? existing.salaryBandMax,
-        createdBy: existing.createdBy ?? userId,
+        createdById: existing.createdById ?? userId,
       },
     });
   }

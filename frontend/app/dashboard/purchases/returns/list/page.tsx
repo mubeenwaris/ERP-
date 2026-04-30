@@ -81,11 +81,7 @@ interface PurchaseReturn {
     totalPrice: number
     reason?: string
   }>
-  creator: {
-    id: string
-    name: string
-    email: string
-  }
+  createdById: string
   createdAt: string
   updatedAt: string
 }

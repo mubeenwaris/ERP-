@@ -39,8 +39,8 @@ export class CompaniesService {
       data: {
         name,
         code,
-        createdBy: userId || null,
-        updatedBy: userId || null,
+        createdById: userId || null,
+        updatedById: userId || null,
       },
     });
   }
@@ -142,7 +142,7 @@ export class CompaniesService {
       where: { id },
       data: {
         ...data,
-        updatedBy: userId || null,
+        updatedById: userId || null,
       },
     });
   }

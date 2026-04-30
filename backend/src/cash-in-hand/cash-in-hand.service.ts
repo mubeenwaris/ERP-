@@ -75,12 +75,6 @@ export class CashInHandService {
         transactions: {
           orderBy: { transactionDate: "asc" },
         },
-        counter: {
-          select: { id: true, name: true, email: true },
-        },
-        approver: {
-          select: { id: true, name: true, email: true },
-        },
       },
     });
 
@@ -316,16 +310,13 @@ export class CashInHandService {
             actualCount: null,
             variance: null,
             notes: null,
-            countedBy: userId,
+            countedById: userId,
             countedAt: new Date(),
-            approvedBy: null,
+            approvedById: null,
             approvedAt: null,
           },
           include: {
             location: true,
-            counter: {
-              select: { id: true, name: true, email: true },
-            },
           },
         });
 
@@ -433,14 +424,11 @@ export class CashInHandService {
         date: targetDate, // Use UTC-normalized targetDate
         locationId,
         openingBalance: calculatedOpeningBalance,
-        countedBy: userId,
+        countedById: userId,
         countedAt: new Date(),
       },
       include: {
         location: true,
-        counter: {
-          select: { id: true, name: true, email: true },
-        },
       },
     });
 
@@ -550,14 +538,11 @@ export class CashInHandService {
         notes: dto.notes ?? null,
         status:
           actualCount !== null ? CashCountStatus.COUNTED : CashCountStatus.OPEN,
-        countedBy: userId,
+        countedById: userId,
         countedAt: new Date(),
       },
       include: {
         location: true,
-        counter: {
-          select: { id: true, name: true, email: true },
-        },
       },
     });
 
@@ -628,7 +613,7 @@ export class CashInHandService {
     }
 
     const oldData = {
-      approvedBy: cashInHand.approvedBy,
+      approvedById: cashInHand.approvedById,
       approvedAt: cashInHand.approvedAt,
       status: cashInHand.status,
       notes: cashInHand.notes,
@@ -642,7 +627,7 @@ export class CashInHandService {
         },
       },
       data: {
-        approvedBy: userId,
+        approvedById: userId,
         approvedAt: new Date(),
         status: CashCountStatus.APPROVED,
         notes: dto.notes || cashInHand.notes,
@@ -650,12 +635,6 @@ export class CashInHandService {
       },
       include: {
         location: true,
-        counter: {
-          select: { id: true, name: true, email: true },
-        },
-        approver: {
-          select: { id: true, name: true, email: true },
-        },
       },
     });
 
@@ -669,7 +648,7 @@ export class CashInHandService {
       "UPDATE",
       oldData,
       {
-        approvedBy: userId,
+        approvedById: userId,
         approvedAt: new Date(),
         status: CashCountStatus.APPROVED,
       },
@@ -713,11 +692,6 @@ export class CashInHandService {
 
     return prisma.cashTransaction.findMany({
       where,
-      include: {
-        processor: {
-          select: { id: true, name: true, email: true },
-        },
-      },
       orderBy: { transactionDate: "desc" },
     });
   }
@@ -775,12 +749,7 @@ export class CashInHandService {
         reference: dto.reference,
         referenceType: dto.referenceType,
         transactionDate,
-        processedBy: userId,
-      },
-      include: {
-        processor: {
-          select: { id: true, name: true, email: true },
-        },
+        processedById: userId,
       },
     });
 
@@ -863,12 +832,6 @@ export class CashInHandService {
       where,
       include: {
         location: true,
-        counter: {
-          select: { id: true, name: true, email: true },
-        },
-        approver: {
-          select: { id: true, name: true, email: true },
-        },
       },
       orderBy: { date: "desc" },
     });
@@ -897,12 +860,6 @@ export class CashInHandService {
       where,
       include: {
         location: true,
-        counter: {
-          select: { id: true, name: true, email: true },
-        },
-        approver: {
-          select: { id: true, name: true, email: true },
-        },
       },
     });
 

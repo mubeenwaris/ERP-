@@ -156,10 +156,6 @@ export class MaterialRequestsRepository {
         include: {
           plant: true,
           productionOrder: true,
-          department: true,
-          requestedBy: true,
-          approvedBy: true,
-          fulfilledBy: true,
           items: {
             include: {
               material: true,
@@ -217,10 +213,6 @@ export class MaterialRequestsRepository {
         include: {
           plant: true,
           productionOrder: true,
-          department: true,
-          requestedBy: true,
-          approvedBy: true,
-          fulfilledBy: true,
           items: {
             include: {
               material: true,
@@ -247,10 +239,6 @@ export class MaterialRequestsRepository {
       include: {
         plant: true,
         productionOrder: true,
-        department: true,
-        requestedBy: true,
-        approvedBy: true,
-        fulfilledBy: true,
         items: {
           include: {
             material: true,
@@ -277,10 +265,6 @@ export class MaterialRequestsRepository {
       include: {
         plant: true,
         productionOrder: true,
-        department: true,
-        requestedBy: true,
-        approvedBy: true,
-        fulfilledBy: true,
         items: {
           include: {
             material: true,

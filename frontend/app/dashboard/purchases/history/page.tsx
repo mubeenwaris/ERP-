@@ -78,11 +78,7 @@ interface PurchaseOrder {
     costPrice: number
     totalPrice: number
   }>
-  creator: {
-    id: string
-    name: string
-    email: string
-  }
+  createdById: string
   createdAt: string
   updatedAt: string
 }

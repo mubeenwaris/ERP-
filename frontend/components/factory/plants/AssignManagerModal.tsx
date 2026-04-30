@@ -8,6 +8,7 @@ import { Button } from '@/components/ui/button'
 import { Label } from '@/components/ui/label'
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select'
 import { useAssignPlantManager, type Plant } from '@/hooks/usePlants'
+import { userResolver } from '@/lib/user-resolver'
 import { Loader2, User } from 'lucide-react'
 
 interface AssignManagerModalProps {
@@ -97,10 +98,10 @@ export function AssignManagerModal({
             </Select>
           </div>
 
-          {plant.manager && selectedManagerId === 'none' && (
+          {plant.managerId && selectedManagerId === 'none' && (
             <div className="bg-yellow-50 border border-yellow-200 rounded-lg p-3">
               <p className="text-sm text-yellow-800">
-                Current manager: <span className="font-semibold">{plant.manager.name}</span> will be removed.
+                Current manager: <span className="font-semibold">{userResolver.getUserName(plant.managerId)}</span> will be removed.
               </p>
             </div>
           )}

@@ -109,12 +109,7 @@ export interface CustomRole {
   isActive: boolean
   createdAt: string
   updatedAt: string
-  createdBy: string | null
-  createdByUser?: {
-    id: string
-    name: string
-    email: string
-  } | null
+  createdById: string | null
   rolePermissions: Array<{
     id: string
     permission: Permission

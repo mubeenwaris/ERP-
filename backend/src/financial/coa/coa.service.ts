@@ -7,7 +7,7 @@ import { UpdateAccountDto } from './dto/update-account.dto';
 export class CoaService {
   constructor(private prisma: PrismaService) {}
 
-  async create(createAccountDto: CreateAccountDto) {
+  async create(createAccountDto: CreateAccountDto, userId?: string) {
     // Check if account code already exists
     const existingAccount = await this.prisma.chartOfAccounts.findUnique({
       where: { accountCode: createAccountDto.accountCode }
@@ -36,7 +36,8 @@ export class CoaService {
     return this.prisma.chartOfAccounts.create({
       data: {
         ...createAccountDto,
-        parentId: parentId || null
+        parentId: parentId || null,
+        createdById: userId || null
       },
       include: {
         parent: true,

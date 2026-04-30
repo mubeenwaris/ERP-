@@ -25,7 +25,7 @@ export async function seedRecruitmentData(prisma: PrismaClient, tenantId: string
       openings: 2,
       status: JobRequisitionStatus.OPEN,
       description: 'Looking for an experienced React developer.',
-      createdBy: user.id,
+      createdById: user.id,
     }
   });
 
@@ -38,7 +38,7 @@ export async function seedRecruitmentData(prisma: PrismaClient, tenantId: string
       email: 'alice.smith@example.com',
       phone: '+1234567890',
       source: 'LinkedIn',
-      createdBy: user.id,
+      createdById: user.id,
     }
   });
 
@@ -49,7 +49,7 @@ export async function seedRecruitmentData(prisma: PrismaClient, tenantId: string
       candidateId: candidate.id,
       requisitionId: requisition.id,
       stage: ApplicationStage.APPLIED,
-      createdBy: user.id,
+      createdById: user.id,
     }
   });
 

@@ -55,11 +55,7 @@ export interface StockTransfer {
 export interface StockAdjustment extends StockMovement {
   openingQty: number
   closingQty: number
-  createdBy: {
-    id: string
-    name: string
-    email: string
-  }
+  createdById: string
 }
 
 export interface WasteMovement {

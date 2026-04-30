@@ -27,6 +27,7 @@ import { useWarehouses } from '@/hooks/useWarehouses'
 import { StockDetailsModal } from '@/components/factory/warehouse-stock'
 import Link from 'next/link'
 import { format } from 'date-fns'
+import { userResolver } from '@/lib/user-resolver'
 
 // Custom hook for debounced search
 function useDebounce(value: string, delay: number) {
@@ -405,7 +406,7 @@ export default function StockTransactionsPage() {
                                 )}
                               </TableCell>
                               <TableCell className="text-gray-600">
-                                {transaction.createdBy?.name || transaction.user?.name || 'System'}
+                                {userResolver.getUserName(transaction.createdById || '')}
                               </TableCell>
                               <TableCell>
                                 <Button

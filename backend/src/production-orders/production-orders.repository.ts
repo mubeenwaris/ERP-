@@ -25,18 +25,17 @@ export class ProductionOrdersRepository {
       scheduledStartDate,
       scheduledEndDate,
       materials,
+      warehouseId: _warehouseId, // Exclude from root - ProductionOrder is plant-based
       sourceWarehouseId: _sourceWarehouseId, // Explicitly exclude - Prisma doesn't accept this
       ...rest
     } = createDto as any;
 
-    // Remove sourceWarehouseId from rest if it somehow got through
-    const { sourceWarehouseId: _, ...cleanRest } = rest as any;
+    // Remove warehouseId and sourceWarehouseId from rest if they somehow got through
+    const { warehouseId: _, sourceWarehouseId: __, ...cleanRest } = rest as any;
     
     return client.productionOrder.create({
       data: {
         ...cleanRest,
-        // Explicitly map warehouseId (even if DTO had sourceWarehouseId, we use warehouseId)
-        warehouseId: createDto.warehouseId || null,
         tenantId,
         createdById,
         status: ProductionOrderStatus.PENDING,
@@ -54,8 +53,7 @@ export class ProductionOrdersRepository {
               create: materials.map((m: any) => ({
                 materialId: m.materialId,
                 requiredQuantity: m.requiredQuantity,
-                warehouseId:
-                  m.warehouseId || createDto.warehouseId || null,
+                warehouseId: m.warehouseId || null, // warehouseId only at material level
               })),
             }
           : undefined,

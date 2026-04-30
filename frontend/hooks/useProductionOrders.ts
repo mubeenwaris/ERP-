@@ -73,14 +73,9 @@ interface BackendProductionOrder {
     }
   }>
   notes?: string
-  createdBy?: {
-    id: string
-    name?: string
-    email?: string
-  }
   createdById?: string
-  createdAt: string
-  updatedAt: string
+  createdAt?: string
+  updatedAt?: string
 }
 
 export interface ProductionOrderFilters {
@@ -249,15 +244,7 @@ function transformProductionOrder(order: BackendProductionOrder): ProductionOrde
     },
     finishedGoodsBatches: [],
     notes: order.notes,
-    createdBy: order.createdBy ? {
-      id: order.createdBy.id,
-      name: order.createdBy.name || order.createdBy.email || 'Unknown',
-      email: order.createdBy.email || '',
-    } : {
-      id: order.createdById || 'unknown',
-      name: 'Unknown',
-      email: '',
-    },
+    createdById: order.createdById || 'unknown',
     createdAt: order.createdAt ? new Date(order.createdAt).toISOString() : new Date().toISOString(),
     updatedAt: order.updatedAt ? new Date(order.updatedAt).toISOString() : new Date().toISOString(),
   }
@@ -466,11 +453,7 @@ export function useCreateProductionOrder() {
           },
           finishedGoodsBatches: [],
           notes: data.notes,
-          createdBy: {
-            id: 'user-1',
-            name: 'Current User',
-            email: 'user@example.com',
-          },
+          createdById: 'user-1',
         })
 
         // Update store reference
@@ -778,10 +761,7 @@ export function useIssueMaterials() {
               batchId: update.batchId || issue.batchId,
               issuedQuantity: update.quantity,
               issuedAt: new Date().toISOString(),
-              issuedBy: {
-                id: 'user-1',
-                name: 'Current User',
-              },
+              issuedById: 'user-1',
             }
           }
           return issue

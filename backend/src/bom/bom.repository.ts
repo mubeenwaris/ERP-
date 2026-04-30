@@ -13,7 +13,7 @@ export class BOMRepository {
       description?: string;
       isActive: boolean;
       tenantId: string;
-      createdBy?: string;
+      createdById?: string;
       items: Array<{
         materialId: string;
         quantity: number;
@@ -31,7 +31,7 @@ export class BOMRepository {
         description: data.description,
         isActive: data.isActive,
         tenantId: data.tenantId,
-        createdBy: data.createdBy,
+        createdById: data.createdById,
         items: {
           create: data.items,
         },

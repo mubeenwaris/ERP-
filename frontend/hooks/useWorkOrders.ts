@@ -191,11 +191,6 @@ function transformWorkOrder(raw: any): WorkOrder {
         machineId: raw.machineId,
         machine: raw.machine as Machine | undefined,
         assignedToId: raw.assignedToId,
-        assignedToName:
-            raw.assignedToName ||
-            assignedTo?.name ||
-            assignedTo?.email ||
-            undefined,
         startDate: actualStartDate ? new Date(actualStartDate).toISOString() : undefined,
         endDate: actualEndDate ? new Date(actualEndDate).toISOString() : undefined,
         // Frontend treats dueDate as the scheduled end date

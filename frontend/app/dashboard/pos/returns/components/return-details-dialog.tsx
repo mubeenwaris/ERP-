@@ -10,6 +10,7 @@ import {
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@/components/ui/table'
 import { SaleReturn } from '@/hooks/pos/useReturns'
 import { formatCurrency } from '@/lib/currency'
+import { userResolver } from '@/lib/user-resolver'
 
 interface ReturnDetailsDialogProps {
   open: boolean
@@ -73,11 +74,11 @@ export function ReturnDetailsDialog({ open, onOpenChange, saleReturn }: ReturnDe
               </p>
               <p>
                 <span className="text-muted-foreground">Processed by:</span>{' '}
-                <span className="font-medium">{saleReturn.processor?.name ?? 'N/A'}</span>
+                <span className="font-medium">{saleReturn.processorId ? userResolver.getUserName(saleReturn.processorId) : 'N/A'}</span>
               </p>
               <p>
                 <span className="text-muted-foreground">Approved by:</span>{' '}
-                <span className="font-medium">{saleReturn.approver?.name ?? 'N/A'}</span>
+                <span className="font-medium">{saleReturn.approvedById ? userResolver.getUserName(saleReturn.approvedById) : 'N/A'}</span>
               </p>
             </div>
           </div>

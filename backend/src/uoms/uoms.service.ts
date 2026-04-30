@@ -50,8 +50,8 @@ export class UOMsService {
     const uom = await prisma.uOM.create({
       data: {
         ...createUOMDto,
-        createdBy: userId || null,
-        updatedBy: userId || null,
+        createdById: userId || null,
+        updatedById: userId || null,
       },
     });
 
@@ -112,9 +112,7 @@ export class UOMsService {
       include: {
         _count: {
           select: {
-            products: {
-              where: { isActive: true },
-            },
+            products: true,
           },
         },
       },
@@ -132,7 +130,6 @@ export class UOMsService {
       isActive: uom.isActive,
       createdAt: uom.createdAt,
       updatedAt: uom.updatedAt,
-      productCount: uom._count.products,
     };
   }
 
@@ -169,14 +166,12 @@ export class UOMsService {
       where: { id },
       data: {
         ...updateUOMDto,
-        updatedBy: userId || null,
+        updatedById: userId || null,
       },
       include: {
         _count: {
           select: {
-            products: {
-              where: { isActive: true },
-            },
+            products: true,
           },
         },
       },
@@ -191,7 +186,6 @@ export class UOMsService {
       isActive: uom.isActive,
       createdAt: uom.createdAt,
       updatedAt: uom.updatedAt,
-      productCount: uom._count.products,
     };
   }
 
@@ -205,9 +199,7 @@ export class UOMsService {
       include: {
         _count: {
           select: {
-            products: {
-              where: { isActive: true },
-            },
+            products: true,
           },
         },
       },
@@ -248,7 +240,7 @@ export class UOMsService {
       where: { id },
       data: {
         isActive: !existingUOM.isActive,
-        updatedBy: userId || null,
+        updatedById: userId || null,
       },
     });
 

@@ -18,6 +18,7 @@ import {
   type MaterialRequestPriority,
 } from '@/hooks/useMaterialRequests'
 import { apiClient } from '@/lib/api-client'
+import { userResolver } from '@/lib/user-resolver'
 import { ClipboardList, Plus, Search, RefreshCw, X, Loader2, Eye, CheckCircle, XCircle, Package, Calendar, User, AlertCircle } from 'lucide-react'
 import { format } from 'date-fns'
 import { useDebounce } from '@/hooks/useDebounce'
@@ -241,7 +242,7 @@ export default function MaterialRequestsPage() {
                           <TableCell>
                             <div className="flex items-center gap-2">
                               <User className="h-4 w-4 text-gray-400" />
-                              <span className="text-gray-900">{request.requestedBy.name}</span>
+                              <span className="text-gray-900">{userResolver.getUserName(request.requestedById)}</span>
                             </div>
                           </TableCell>
                           <TableCell className="text-gray-600">

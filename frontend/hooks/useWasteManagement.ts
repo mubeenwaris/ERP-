@@ -82,7 +82,6 @@ function transformWasteRecord(raw: any): WasteRecord {
         warehouseId: raw.warehouseId,
         warehouseName: raw.warehouse?.name,
         recordedById: raw.createdBy,
-        recordedByName: raw.createdByUser?.name,
         createdAt: raw.createdAt || new Date().toISOString(),
         updatedAt: raw.updatedAt || new Date().toISOString(),
     }

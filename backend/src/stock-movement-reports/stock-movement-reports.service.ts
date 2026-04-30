@@ -192,13 +192,6 @@ export class StockMovementReportsService {
         warehouse: true,
         zone: true,
         batch: true,
-        user: {
-          select: {
-            id: true,
-            name: true,
-            email: true,
-          },
-        },
       },
       orderBy: {
         createdAt: "desc",
@@ -208,17 +201,17 @@ export class StockMovementReportsService {
     return adjustments.map((a) => ({
       id: a.id,
       date: a.createdAt,
-      product: a.product,
+      productId: a.productId,
       quantity: Number(a.quantity),
       openingQty: Number(a.openingQty || 0),
       closingQty: Number(a.closingQty || 0),
       referenceType: a.referenceType,
       referenceId: a.referenceId,
-      warehouse: a.warehouse,
-      zone: a.zone,
-      batch: a.batch,
+      warehouseId: a.warehouseId,
+      zoneId: a.zoneId,
+      batchId: a.batchId,
       remarks: a.remarks,
-      createdBy: a.user,
+      createdById: a.createdById,
     }));
   }
 

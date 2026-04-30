@@ -10,6 +10,7 @@ import { AlertTriangle, CheckCircle, Loader2, Calendar, User } from 'lucide-reac
 import { useState } from 'react'
 import type { CapacityAlert } from '@/hooks/useWarehouses'
 import { getDummyDataStore } from '@/hooks/useWarehouses'
+import { userResolver } from '@/lib/user-resolver'
 
 // Set to true to use dummy data (frontend-only mode)
 const USE_DUMMY_DATA = process.env.NEXT_PUBLIC_USE_DUMMY_DATA === 'true'
@@ -45,11 +46,7 @@ export function CapacityAlertDetailsModal({
             ...alerts[alertIndex],
             isResolved: true,
             resolvedAt: new Date().toISOString(),
-            resolver: {
-              id: 'user-1',
-              name: 'Current User',
-              email: 'user@example.com',
-            },
+            resolvedById: 'user-1',
           }
           store.alerts.set(warehouseId, alerts)
         }
@@ -196,13 +193,13 @@ export function CapacityAlertDetailsModal({
                 </div>
               </div>
             )}
-            {alert.resolver && (
+            {alert.resolvedById && (
               <div className="flex items-center gap-3 text-sm">
                 <User className="h-4 w-4 text-gray-400" />
                 <div>
                   <p className="text-gray-600">Resolved By</p>
                   <p className="text-gray-900 font-medium">
-                    {alert.resolver.name} ({alert.resolver.email})
+                    {userResolver.getUserName(alert.resolvedById)} ({userResolver.getUserEmail(alert.resolvedById)})
                   </p>
                 </div>
               </div>

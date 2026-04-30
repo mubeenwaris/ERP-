@@ -26,6 +26,7 @@ import { formatCurrency } from '@/lib/currency';
 import RefundModal, { RefundData } from '@/components/pos/RefundModal';
 import { useCancelSale } from '@/hooks/pos/useSaleMutations';
 import { canEditSale } from '@/lib/sale-utils';
+import { userResolver } from '@/lib/user-resolver';
 
 interface Sale {
   id: string;
@@ -40,11 +41,7 @@ interface Sale {
     id: string;
     name: string;
   };
-  creator: {
-    id: string;
-    name: string;
-    email: string;
-  };
+  createdById: string;
   saleType: 'RETAIL' | 'SERVICE';
   subtotal: number;
   taxAmount: number;
@@ -84,11 +81,7 @@ interface SaleDetails {
     name: string;
     address?: string;
   };
-  creator: {
-    id: string;
-    name: string;
-    email: string;
-  };
+  createdById: string;
   saleType: 'RETAIL' | 'SERVICE';
   subtotal: number;
   taxRate: number;
@@ -292,7 +285,7 @@ export default function SalesHistoryPage() {
         ...(dateRange?.to && { endDate: dateRange.to.toISOString().split('T')[0] }),
         ...(locationFilter && locationFilter !== 'all' && { locationId: locationFilter }),
         ...(customerFilter && customerFilter !== 'all' && { customerId: customerFilter }),
-        ...(userFilter && userFilter !== 'all' && { createdBy: userFilter }),
+        ...(userFilter && userFilter !== 'all' && { createdById: userFilter }),
         ...(statusFilter && statusFilter !== 'all' && { status: statusFilter }),
         ...(paymentStatusFilter && paymentStatusFilter !== 'all' && { paymentStatus: paymentStatusFilter }),
         ...(saleTypeFilter && saleTypeFilter !== 'all' && { saleType: saleTypeFilter }),
@@ -332,7 +325,7 @@ export default function SalesHistoryPage() {
         ...(dateRange?.to && { endDate: dateRange.to.toISOString().split('T')[0] }),
         ...(locationFilter && locationFilter !== 'all' && { locationId: locationFilter }),
         ...(customerFilter && customerFilter !== 'all' && { customerId: customerFilter }),
-        ...(userFilter && userFilter !== 'all' && { createdBy: userFilter }),
+        ...(userFilter && userFilter !== 'all' && { createdById: userFilter }),
         ...(statusFilter && statusFilter !== 'all' && { status: statusFilter }),
         ...(paymentStatusFilter && paymentStatusFilter !== 'all' && { paymentStatus: paymentStatusFilter }),
         ...(saleTypeFilter && saleTypeFilter !== 'all' && { saleType: saleTypeFilter }),
@@ -360,7 +353,7 @@ export default function SalesHistoryPage() {
           ...(dateRange?.to && { endDate: dateRange.to.toISOString().split('T')[0] }),
           ...(locationFilter && locationFilter !== 'all' && { locationId: locationFilter }),
           ...(customerFilter && customerFilter !== 'all' && { customerId: customerFilter }),
-          ...(userFilter && userFilter !== 'all' && { createdBy: userFilter }),
+          ...(userFilter && userFilter !== 'all' && { createdById: userFilter }),
           ...(statusFilter && statusFilter !== 'all' && { status: statusFilter }),
           ...(paymentStatusFilter && paymentStatusFilter !== 'all' && { paymentStatus: paymentStatusFilter }),
           ...(saleTypeFilter && saleTypeFilter !== 'all' && { saleType: saleTypeFilter }),
@@ -970,7 +963,7 @@ export default function SalesHistoryPage() {
                       <TableCell>
                         <div className="flex items-center text-sm">
                           <User className="h-3 w-3 mr-1" />
-                          {sale.creator.name}
+                          {userResolver.getUserName(sale.createdById)}
                         </div>
                       </TableCell>
                       <TableCell>
@@ -1284,7 +1277,7 @@ export default function SalesHistoryPage() {
                         saleDate: selectedSale.saleDate,
                         customer: selectedSale.customer,
                         location: selectedSale.location,
-                        creator: selectedSale.creator,
+                        createdById: selectedSale.createdById,
                         saleType: selectedSale.saleType,
                         subtotal: selectedSale.subtotal,
                         taxAmount: selectedSale.taxAmount,

@@ -53,16 +53,8 @@ export interface SaleReturn {
     id: string
     name: string
   }
-  processor?: {
-    id: string
-    name: string
-    email?: string
-  }
-  approver?: {
-    id: string
-    name: string
-    email?: string
-  }
+  processorId?: string
+  approvedById?: string
   originalSale?: {
     id: string
     saleNumber: string

@@ -229,11 +229,7 @@ export interface ProductionOrder {
         wasteQuantity: number
     }
     finishedGoodsBatches: any[]
-    createdBy: {
-        id: string
-        name?: string
-        email?: string
-    }
+    createdById: string
     createdAt: string
     updatedAt: string
     materialIssues: Array<{

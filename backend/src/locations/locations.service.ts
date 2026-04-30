@@ -46,8 +46,8 @@ export class LocationsService {
     return prisma.location.create({
       data: {
         ...createLocationDto,
-        createdBy: userId || null,
-        updatedBy: userId || null,
+        createdById: userId || null,
+        updatedById: userId || null,
       },
     });
   }
@@ -147,7 +147,7 @@ export class LocationsService {
       where: { id },
       data: {
         ...updateLocationDto,
-        updatedBy: userId || null,
+        updatedById: userId || null,
       },
     });
   }

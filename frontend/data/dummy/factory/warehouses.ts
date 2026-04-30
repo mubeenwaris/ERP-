@@ -195,7 +195,7 @@ export function generateDummyCapacityAlerts(warehouseId: string, zoneIds: string
       threshold,
       message: messages[Math.floor(Math.random() * messages.length)],
       isResolved: Math.random() > 0.7, // 30% resolved
-      resolvedBy: Math.random() > 0.7 
+      resolvedById: Math.random() > 0.7
         ? dummyUsers[Math.floor(Math.random() * dummyUsers.length)].id
         : undefined,
       resolvedAt: Math.random() > 0.7
@@ -207,13 +207,6 @@ export function generateDummyCapacityAlerts(warehouseId: string, zoneIds: string
         name: `Zone ${zoneId.split('-').pop()}`,
         code: `Z-${zoneId.split('-').pop()}`,
       } : undefined,
-      resolver: Math.random() > 0.7
-        ? {
-            id: dummyUsers[Math.floor(Math.random() * dummyUsers.length)].id,
-            name: dummyUsers[Math.floor(Math.random() * dummyUsers.length)].name,
-            email: dummyUsers[Math.floor(Math.random() * dummyUsers.length)].email,
-          }
-        : undefined,
     }
 
     alerts.push(alert)

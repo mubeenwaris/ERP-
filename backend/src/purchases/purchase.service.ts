@@ -106,7 +106,7 @@ export class PurchaseService {
             : null,
           totalAmount,
           remarks: createPurchaseOrderDto.remarks,
-          createdBy: userId,
+          createdById: userId,
         },
       });
 
@@ -244,13 +244,6 @@ export class PurchaseService {
               },
             },
           },
-          creator: {
-            select: {
-              id: true,
-              name: true,
-              email: true,
-            },
-          },
         },
         orderBy: { createdAt: "desc" },
         skip: (pageNumber - 1) * limitNumber,
@@ -281,13 +274,6 @@ export class PurchaseService {
                 category: true,
               },
             },
-          },
-        },
-        creator: {
-          select: {
-            id: true,
-            name: true,
-            email: true,
           },
         },
         stockTransactions: {
@@ -756,7 +742,9 @@ export class PurchaseService {
 
             // Record stock movement via StockLedgerService (single source of truth)
             this.logger.log(
-              `Recording stock movement for PO ${purchaseOrder.orderNumber}: productId=${instr.item.productId}, warehouseId=${warehouseId}, zoneId=${zoneId}, quantity=${instr.acceptedQuantity}`,
+              `[PURCHASE] RAW MATERIAL ADDED - NO BATCH. ` +
+                `PO ${purchaseOrder.orderNumber}, Product: ${instr.item.productId}, ` +
+                `Warehouse: ${warehouseId}, Zone: ${zoneId}, Quantity: ${instr.acceptedQuantity}`,
             );
 
             await this.stockLedgerService.recordMovement(
@@ -888,7 +876,7 @@ export class PurchaseService {
           reason: createPurchaseReturnDto.reason,
           totalAmount,
           remarks: createPurchaseReturnDto.remarks,
-          createdBy: userId,
+          createdById: userId,
         },
       });
 
@@ -1089,7 +1077,7 @@ export class PurchaseService {
           paymentMethod,
           referenceNumber: updatePaymentDto.paymentReference,
           notes: updatePaymentDto.paymentNotes,
-          processedBy: userId,
+          processedById: userId,
         },
       });
 
@@ -1120,13 +1108,6 @@ export class PurchaseService {
                   sku: true,
                 },
               },
-            },
-          },
-          creator: {
-            select: {
-              id: true,
-              name: true,
-              email: true,
             },
           },
         },
@@ -1306,13 +1287,6 @@ export class PurchaseService {
                 },
               },
             },
-            creator: {
-              select: {
-                id: true,
-                name: true,
-                email: true,
-              },
-            },
           },
           orderBy: { createdAt: "desc" },
           skip,
@@ -1387,7 +1361,6 @@ export class PurchaseService {
               product: true,
             },
           },
-          creator: true,
         },
       });
 
@@ -1447,7 +1420,6 @@ export class PurchaseService {
               product: true,
             },
           },
-          creator: true,
         },
       });
 
@@ -1507,7 +1479,6 @@ export class PurchaseService {
               product: true,
             },
           },
-          creator: true,
         },
       });
 
@@ -1616,13 +1587,6 @@ export class PurchaseService {
                 uom: true,
               },
             },
-          },
-        },
-        creator: {
-          select: {
-            id: true,
-            name: true,
-            email: true,
           },
         },
       },

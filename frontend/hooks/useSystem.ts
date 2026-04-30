@@ -13,7 +13,7 @@ export interface AuditLog {
     action: string
     entity: string
     entityId: string
-    user: string
+    userId: string
     role: string
     timestamp: string
     details: string
@@ -40,7 +40,7 @@ export function useAuditLogs(filters: any = {}) {
                     action: i % 3 === 0 ? 'CREATE' : i % 3 === 1 ? 'UPDATE' : 'DELETE',
                     entity: i % 2 === 0 ? 'Product' : 'Order',
                     entityId: `ent-${100 + i}`,
-                    user: i % 4 === 0 ? 'admin@example.com' : 'user@example.com',
+                    userId: i % 4 === 0 ? 'usr-1' : 'usr-2',
                     role: i % 4 === 0 ? 'ADMIN' : 'OPERATOR',
                     timestamp: subHours(new Date(), i * 2).toISOString(),
                     details: 'Changed stock level from 50 to 45',
@@ -75,14 +75,13 @@ export function useAuditLogs(filters: any = {}) {
                     // Determine status - check if action failed (could be inferred from error in details or default to SUCCESS)
                     // For now, we'll default to SUCCESS unless there's an error indicator
                     const status = 'SUCCESS'
-                    
-                    // Extract user info
-                    const userName = log.user?.name || log.user?.email || 'System'
-                    const userEmail = log.user?.email || ''
+
+                    // Extract user ID
+                    const userId = log.userId || log.createdById || 'system'
                     
                     // Get role - User model might not have role directly, might need to fetch from UserRole
                     // For now, default to USER or check if there's a role field
-                    const userRole = log.user?.role || 'USER'
+                    const userRole = log.userRole || 'USER'
                     
                     // Build details from oldValue and newValue
                     let details = `${log.action} ${log.entityName || 'entity'}`
@@ -108,7 +107,7 @@ export function useAuditLogs(filters: any = {}) {
                         action: log.action,
                         entity: log.entityName || 'Unknown',
                         entityId: log.entityId || '',
-                        user: userName,
+                        userId: userId,
                         role: userRole,
                         timestamp: log.timestamp,
                         details: details,

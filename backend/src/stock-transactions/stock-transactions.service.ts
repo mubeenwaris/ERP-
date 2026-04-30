@@ -122,7 +122,7 @@ export class StockTransactionsService {
           remarks,
           saleId,
           purchaseOrderId,
-          createdBy: userId,
+          createdById: userId,
           saleReturnId,
         },
       });
@@ -176,7 +176,7 @@ export class StockTransactionsService {
           remarks,
           saleId,
           purchaseOrderId,
-          createdBy: userId,
+          createdById: userId,
           saleReturnId,
         },
       });
@@ -274,13 +274,6 @@ export class StockTransactionsService {
               name: true,
             },
           },
-          creator: {
-            select: {
-              id: true,
-              name: true,
-              email: true,
-            },
-          },
         },
         orderBy: { createdAt: "desc" },
         skip,
@@ -324,13 +317,6 @@ export class StockTransactionsService {
           select: {
             id: true,
             name: true,
-          },
-        },
-        creator: {
-          select: {
-            id: true,
-            name: true,
-            email: true,
           },
         },
       },
@@ -739,7 +725,7 @@ export class StockTransactionsService {
                 newQuantity: adj.newQuantity,
               })),
             }),
-            createdBy: userId,
+            createdById: userId,
           },
         });
 
@@ -881,7 +867,7 @@ export class StockTransactionsService {
                       newQuantity: adj.newQuantity,
                     })),
                   }),
-                  createdBy: userId,
+                  createdById: userId,
                 },
               });
 
@@ -1124,7 +1110,7 @@ export class StockTransactionsService {
                 toQuantity: trf.toQuantity,
               })),
             }),
-            createdBy: userId,
+            createdById: userId,
           },
         });
 
@@ -1257,7 +1243,7 @@ export class StockTransactionsService {
                       toQuantity: trf.toQuantity,
                     })),
                   }),
-                  createdBy: userId,
+                  createdById: userId,
                 },
               });
 
@@ -1592,7 +1578,7 @@ export class StockTransactionsService {
         quantity: adjustment.quantity,
         referenceNo,
         remarks: adjustment.remarks || `Bulk operation: ${bulkReferenceNo}`,
-        createdBy: userId,
+        createdById: userId,
       },
     });
 
@@ -1667,7 +1653,7 @@ export class StockTransactionsService {
         quantity: transfer.quantity,
         referenceNo,
         remarks: transfer.remarks || `Bulk operation: ${bulkReferenceNo}`,
-        createdBy: userId,
+        createdById: userId,
       },
     });
 

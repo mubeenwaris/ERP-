@@ -154,7 +154,6 @@ function transformInspection(raw: any): QualityInspection {
         observations: Array.isArray(raw.observations) ? raw.observations : [],
         notes: raw.notes,
         inspectorId: raw.inspectedById,
-        inspectorName: raw.inspectedBy?.name,
         inspectedDate: raw.inspectedDate,
         createdAt: raw.createdAt || new Date().toISOString(),
         updatedAt: raw.updatedAt || new Date().toISOString(),

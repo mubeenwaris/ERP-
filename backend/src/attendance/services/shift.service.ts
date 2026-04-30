@@ -43,7 +43,7 @@ export class ShiftService {
       gracePeriodMinutes: grace,
       breakMinutes: brk,
       isNightShift: dto.isNightShift ?? false,
-      createdBy: userId,
+      createdById: userId,
     });
   }
 

@@ -17,6 +17,7 @@ import {
   type ProductionLine,
   type Machine,
 } from '@/hooks/usePlants'
+import { userResolver } from '@/lib/user-resolver'
 import { ArrowLeft, Edit, Factory, Settings, Activity, TrendingUp, MapPin, User, Calendar, AlertTriangle, Plus, Trash2 } from 'lucide-react'
 import { Loader2 } from 'lucide-react'
 import {
@@ -280,14 +281,14 @@ export default function PlantDetailsPage() {
                           <p className="text-sm text-gray-600">{plant.location.address}</p>
                         </div>
                       )}
-                      {plant.manager ? (
+                      {plant.managerId ? (
                         <div>
                           <div className="flex items-center gap-2 mb-1">
                             <User className="h-4 w-4 text-gray-500" />
                             <p className="text-sm text-gray-600">Manager</p>
                           </div>
-                          <p className="text-gray-900 font-medium">{plant.manager.name}</p>
-                          <p className="text-sm text-gray-600">{plant.manager.email}</p>
+                          <p className="text-gray-900 font-medium">{userResolver.getUserName(plant.managerId)}</p>
+                          <p className="text-sm text-gray-600">{userResolver.getUserEmail(plant.managerId)}</p>
                         </div>
                       ) : (
                         <div>
@@ -559,7 +560,7 @@ export default function PlantDetailsPage() {
                         className="border-gray-300 text-gray-700 hover:bg-gray-50"
                       >
                         <User className="mr-2 h-4 w-4" />
-                        {plant.manager ? 'Change Manager' : 'Assign Manager'}
+                        {plant.managerId ? 'Change Manager' : 'Assign Manager'}
                       </Button>
                     </div>
                     <div className="flex items-center justify-between p-4 border border-red-200 rounded-lg bg-red-50">

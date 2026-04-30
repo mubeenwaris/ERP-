@@ -19,7 +19,7 @@ export interface Expense {
   nextRecurringDate?: string;
   attachments: string[];
   status: 'PENDING' | 'APPROVED' | 'REJECTED' | 'PAID';
-  approvedBy?: string;
+  approvedById?: string;
   approvedAt?: string;
   rejectionReason?: string;
   cashTransactionId?: string;
@@ -33,16 +33,7 @@ export interface Expense {
     id: string;
     name: string;
   };
-  creator: {
-    id: string;
-    name: string;
-    email: string;
-  };
-  approver?: {
-    id: string;
-    name: string;
-    email: string;
-  };
+  createdById: string;
   createdAt: string;
   updatedAt: string;
 }

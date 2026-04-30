@@ -200,7 +200,7 @@ export function useCreateMaterialTransfer() {
           itemsCount: items.length,
           totalQuantity,
           notes: data.notes,
-          createdBy: { id: 'user-1', name: 'Current User', email: 'user@factory.com' },
+          createdById: 'user-1',
           receivedBy: undefined,
         })
 

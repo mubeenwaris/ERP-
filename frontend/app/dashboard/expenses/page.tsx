@@ -49,6 +49,7 @@ import { useExpenses, useDeleteExpense, useApproveExpense, useMarkExpenseAsPaid,
 import { useExpenseCategories } from '@/hooks/useExpenseCategories';
 import { formatCurrency } from '@/lib/currency';
 import { apiClient } from '@/lib/api-client';
+import { userResolver } from '@/lib/user-resolver';
 
 const statusColors = {
   PENDING: 'bg-yellow-100 text-yellow-800 dark:bg-yellow-900/30 dark:text-yellow-400',
@@ -524,12 +525,12 @@ export default function ExpensesPage() {
                     )}
                     <div className="flex justify-between">
                       <span className="text-gray-400">Created By:</span>
-                      <span className="text-white">{selectedExpense.creator.name}</span>
+                      <span className="text-white">{userResolver.getUserName(selectedExpense.createdById)}</span>
                     </div>
-                    {selectedExpense.approver && (
+                    {selectedExpense.approvedById && (
                       <div className="flex justify-between">
                         <span className="text-gray-400">Approved By:</span>
-                        <span className="text-white">{selectedExpense.approver.name}</span>
+                        <span className="text-white">{userResolver.getUserName(selectedExpense.approvedById)}</span>
                       </div>
                     )}
                     {selectedExpense.approvedAt && (

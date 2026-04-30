@@ -9,6 +9,7 @@ import { Badge } from '@/components/ui/badge';
 import { Separator } from '@/components/ui/separator';
 import { useExpense, useDeleteExpense, useApproveExpense, useMarkExpenseAsPaid } from '@/hooks/useExpenses';
 import { formatCurrency } from '@/lib/currency';
+import { userResolver } from '@/lib/user-resolver';
 
 const statusColors = {
   PENDING: 'bg-yellow-100 text-yellow-800 dark:bg-yellow-900/30 dark:text-yellow-400',
@@ -271,17 +272,17 @@ export default function ExpenseDetailsPage() {
         {/* Sidebar */}
         <div className="space-y-6">
           {/* Approval Information */}
-          {(expense.approver || expense.approvedAt || expense.rejectionReason) && (
+          {(expense.approvedById || expense.approvedAt || expense.rejectionReason) && (
             <Card className="bg-gray-800/50 border-gray-700">
               <CardHeader>
                 <CardTitle className="text-white">Approval Information</CardTitle>
               </CardHeader>
               <CardContent className="space-y-3">
-                {expense.approver && (
+                {expense.approvedById && (
                   <div>
                     <p className="text-sm text-gray-400">Approved By</p>
-                    <p className="text-white">{expense.approver.name}</p>
-                    <p className="text-xs text-gray-500">{expense.approver.email}</p>
+                    <p className="text-white">{userResolver.getUserName(expense.approvedById)}</p>
+                    <p className="text-xs text-gray-500">{userResolver.getUserEmail(expense.approvedById)}</p>
                   </div>
                 )}
                 {expense.approvedAt && (
@@ -309,8 +310,8 @@ export default function ExpenseDetailsPage() {
             </CardHeader>
             <CardContent>
               <div>
-                <p className="text-white">{expense.creator.name}</p>
-                <p className="text-xs text-gray-500">{expense.creator.email}</p>
+                <p className="text-white">{userResolver.getUserName(expense.createdById || '')}</p>
+                <p className="text-xs text-gray-500">{userResolver.getUserEmail(expense.createdById || '')}</p>
               </div>
             </CardContent>
           </Card>

@@ -80,18 +80,54 @@ export class MaterialTransfersService {
       }
     }
 
-    // Generate unique transfer number if not provided
-    if (!createDto.transferNumber) {
-      createDto.transferNumber = await this.generateTransferNumber(tenantId);
+    // Create material transfer with retry mechanism for unique constraint violations
+    const maxRetries = 10;
+    let attempt = 0;
+    let materialTransfer;
+
+    while (attempt < maxRetries) {
+      try {
+        // Generate unique transfer number if not provided
+        if (!createDto.transferNumber) {
+          createDto.transferNumber = await this.generateTransferNumber(tenantId);
+        }
+
+        materialTransfer = await this.materialTransfersRepository.create(
+          {
+            ...createDto,
+            requestedById: userId,
+          },
+          tenantId,
+        );
+        break; // Success, exit retry loop
+      } catch (error: any) {
+        // Check if error is due to unique constraint violation on transferNumber
+        if (
+          error.code === 'P2002' &&
+          error.meta?.target?.includes('transferNumber')
+        ) {
+          attempt++;
+          this.logger.warn(
+            `Unique constraint violation on transferNumber. Retrying (${attempt}/${maxRetries})...`,
+          );
+          // Reset transferNumber to force regeneration on next attempt
+          createDto.transferNumber = undefined;
+          // Exponential backoff
+          await new Promise(resolve =>
+            setTimeout(resolve, Math.min(100 * Math.pow(2, attempt), 1000)),
+          );
+        } else {
+          // Re-throw non-unique-constraint errors
+          throw error;
+        }
+      }
     }
 
-    const materialTransfer = await this.materialTransfersRepository.create(
-      {
-        ...createDto,
-        requestedById: userId,
-      },
-      tenantId,
-    );
+    if (!materialTransfer) {
+      throw new Error(
+        `Failed to create material transfer after ${maxRetries} attempts due to transferNumber conflicts.`,
+      );
+    }
 
     // Log audit for creation
     await this.auditService.log(
@@ -401,6 +437,12 @@ export class MaterialTransfersService {
         }
 
         // Record stock decrease from source (FIFO)
+        this.logger.log(
+          `[TRANSFER] STOCK MOVED - NO BATCH. ` +
+            `Transfer ${existingTransfer.transferNumber}, Material: ${item.materialId}, ` +
+            `Source Warehouse: ${sourceWarehouseId}, Quantity: ${item.quantity}`,
+        );
+
         const movement = await this.stockLedgerService.recordMovement(
           tenantClient,
           {
@@ -789,18 +831,39 @@ export class MaterialTransfersService {
   }
 
   private async generateTransferNumber(tenantId: string): Promise<string> {
-    const date = new Date();
-    const year = date.getFullYear();
-    const month = String(date.getMonth() + 1).padStart(2, "0");
+    const maxRetries = 10;
+    let attempt = 0;
 
-    // Count existing transfers for this month
-    const count = await this.materialTransfersRepository.countTransfersInMonth(
-      tenantId,
-      year,
-      month,
+    while (attempt < maxRetries) {
+      const date = new Date();
+      const year = date.getFullYear();
+      const month = String(date.getMonth() + 1).padStart(2, "0");
+      const day = String(date.getDate()).padStart(2, "0");
+      const randomSuffix = Math.floor(Math.random() * 10000).toString().padStart(4, "0");
+
+      // Format: MT-YYYYMMDD-XXXX (ERP-style)
+      const transferNumber = `MT-${year}${month}${day}-${randomSuffix}`;
+
+      // Check if this transferNumber already exists
+      const exists = await this.materialTransfersRepository.transferNumberExists(
+        transferNumber,
+        tenantId,
+      );
+
+      if (!exists) {
+        return transferNumber;
+      }
+
+      // If collision occurs, retry with new random suffix
+      attempt++;
+      this.logger.warn(
+        `Transfer number collision detected: ${transferNumber}. Retrying (${attempt}/${maxRetries})...`,
+      );
+    }
+
+    throw new Error(
+      `Failed to generate unique transfer number after ${maxRetries} attempts. Please try again.`,
     );
-
-    return `MT-${year}${month}-${String(count + 1).padStart(4, "0")}`;
   }
 
   private isValidStatusTransition(

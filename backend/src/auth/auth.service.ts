@@ -91,24 +91,19 @@ export class AuthService {
       this.logger.log(`DEBUG: Password comparison result: ${isPasswordValid}`);
 
       if (isPasswordValid) {
-        // Check if user is active (status might be null for existing users before migration)
-        if (user.status && user.status !== "ACTIVE") {
+        // Check if user is active
+        if (!user.isActive) {
           this.logger.warn(
-            `Login attempt for inactive user: ${email} (status: ${user.status})`,
+            `Login attempt for inactive user: ${email}`,
           );
           throw new UnauthorizedException(
-            `User account is ${user.status.toLowerCase()}`,
+            "User account is inactive",
           );
         }
 
         // Update last login time
-        await tenantClient.user.update({
-          where: { id: user.id },
-          data: {
-            lastLoginAt: new Date(),
-            lastActivityAt: new Date(),
-          },
-        });
+        // Note: lastLoginAt and lastActivityAt fields removed from User model
+        // These would need to be tracked separately if needed
 
         const { password, ...result } = user;
         return {
@@ -300,7 +295,6 @@ export class AuthService {
       where: { id: user.id },
       data: {
         password: hashedPassword,
-        passwordChangedAt: new Date(),
       },
     });
 

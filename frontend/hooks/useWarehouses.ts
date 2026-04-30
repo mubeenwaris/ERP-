@@ -161,18 +161,13 @@ export interface CapacityAlert {
   threshold: number;
   message?: string;
   isResolved: boolean;
-  resolvedBy?: string;
+  resolvedById?: string;
   resolvedAt?: string;
   createdAt: string;
   zone?: {
     id: string;
     name: string;
     code: string;
-  };
-  resolver?: {
-    id: string;
-    name: string;
-    email: string;
   };
 }
 

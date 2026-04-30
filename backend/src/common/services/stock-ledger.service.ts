@@ -215,7 +215,7 @@ export class StockLedgerService {
         openingQty: currentTotal,
         closingQty: currentTotal,
         remarks: params.remarks || `Stock reserved: ${quantityToReserve}`,
-        createdBy: params.userId,
+        createdById: params.userId,
       },
     });
 
@@ -523,7 +523,7 @@ export class StockLedgerService {
           remarks:
             params.remarks ||
             `FIFO consumption from batch ${batch.batchNumber}`,
-          createdBy: params.userId,
+          createdById: params.userId,
         },
       });
 
@@ -651,7 +651,7 @@ export class StockLedgerService {
         closingQty,
         remarks:
           params.remarks || `Consumption from batch ${batch.batchNumber}`,
-        createdBy: params.userId,
+        createdById: params.userId,
       },
     });
 
@@ -898,7 +898,7 @@ export class StockLedgerService {
         remarks:
           params.remarks ||
           `${params.movementType} - ${params.referenceType}:${params.referenceId}`,
-        createdBy: params.userId,
+        createdById: params.userId,
       },
     });
 
@@ -1439,187 +1439,69 @@ export class StockLedgerService {
     allowExpired = false,
     checkPhysical = false,
   ): Promise<boolean> {
-    // For warehouse-based stock, always check batches first (source of truth)
+    // Use warehouse_stock_balances table as source of truth
     if (warehouseId) {
-      // Check batches (source of truth for available stock)
-      // IMPORTANT: When zoneId is undefined, we should sum ALL batches in the warehouse (all zones)
       const where: any = {
         productId,
         warehouseId,
-        status: BatchStatus.ACTIVE,
-        deletedAt: null,
       };
 
-      if (!checkPhysical) {
-        where.availableQty = { gt: 0 };
-      } else {
-        where.quantity = { gt: 0 };
-      }
-
       // Only filter by zoneId if explicitly provided
-      // If zoneId is undefined, we want ALL batches in the warehouse (regardless of zone)
+      // If zoneId is undefined, we want ALL stock in the warehouse (all zones)
       if (zoneId !== undefined && zoneId !== null) {
         where.zoneId = zoneId;
-      }
-
-      // Block expired batches unless explicitly allowed
-      if (!allowExpired) {
+      } else {
+        // When zoneId is undefined, include both NULL zoneId and any zoneId
         where.OR = [
-          { expiryDate: null },
-          { expiryDate: { gt: new Date() } }, // expiryDate > NOW()
+          { zoneId: null },
+          { zoneId: { not: null } },
         ];
       }
 
-      let batches = await prisma.batch.findMany({
+      // Get stock balances from warehouse_stock_balances table
+      const stockBalances = await prisma.warehouseStockBalance.findMany({
         where,
         select: {
-          id: true,
-          batchNumber: true,
-          availableQty: true,
           quantity: true,
-          status: true,
-          expiryDate: true,
-          deletedAt: true,
-          zoneId: true, // Include zoneId for debugging
+          reservedQuantity: true,
+          availableQuantity: true,
+          zoneId: true,
         },
       });
 
-      let totalAvailable = batches.reduce(
+      // Sum available or physical quantity based on checkPhysical flag
+      const totalAvailable = stockBalances.reduce(
         (sum, b) =>
           sum +
-          Number(checkPhysical ? (b as any).quantity : b.availableQty || 0),
+          Number(checkPhysical ? b.quantity : (b.availableQuantity ?? 0)),
         0,
       );
 
-      // Enhanced logging for debugging
+      // Debug logging
       this.logger.debug(
         `[STOCK-AVAILABILITY-CHECK] Product: ${productId}, Warehouse: ${warehouseId}, Zone: ${zoneId || "ALL"}, ` +
-          `Required: ${requiredQuantity}, Found ${batches.length} batch(es), Total Available: ${totalAvailable}`,
+          `Required: ${requiredQuantity}, Available (from warehouse_stock_balances): ${totalAvailable}, ` +
+          `Stock balance records: ${stockBalances.length}`,
       );
 
-      if (batches.length > 0) {
+      if (stockBalances.length > 0) {
         this.logger.debug(
-          `[STOCK-AVAILABILITY-CHECK] Batch details: ` +
-            batches
+          `[STOCK-AVAILABILITY-CHECK] Stock balance details: ` +
+            stockBalances
               .map(
                 (b) =>
-                  `Batch ${b.batchNumber}: Qty=${b.availableQty}, Zone=${b.zoneId || "NULL"}, ` +
-                  `Status=${b.status}, Expired=${b.expiryDate && new Date(b.expiryDate) <= new Date() ? "YES" : "NO"}`,
+                  `Zone=${b.zoneId || "NULL"}, Qty=${b.quantity}, ` +
+                  `Reserved=${b.reservedQuantity}, Available=${b.availableQuantity}`,
               )
               .join("; "),
         );
       }
 
-      // AUTO-FIX: If no batches found but stock exists in warehouse_stock_balances, create batches automatically
-      if (batches.length === 0) {
-        this.logger.warn(
-          `[STOCK-AVAILABILITY] No batches found for product ${productId} in warehouse ${warehouseId}. ` +
-            `Checking for orphan stock and auto-creating batches...`,
-        );
-
-        const createdBatches = await this.autoCreateBatchesFromOrphanStock(
-          prisma,
-          productId,
-          warehouseId,
-          zoneId,
-        );
-
-        if (createdBatches.length > 0) {
-          this.logger.log(
-            `[STOCK-AVAILABILITY] Auto-created ${createdBatches.length} batch(es) from orphan stock. ` +
-              `Total balance: ${createdBatches.reduce((sum, b) => sum + Number(checkPhysical ? b.quantity : b.availableQty || 0), 0)}`,
-          );
-
-          // Re-check batches after creation
-          batches = await prisma.batch.findMany({
-            where,
-            select: {
-              id: true,
-              zoneId: true,
-              batchNumber: true,
-              availableQty: true,
-              quantity: true,
-              status: true,
-              expiryDate: true,
-              deletedAt: true,
-            },
-          });
-
-          totalAvailable = batches.reduce(
-            (sum, b) =>
-              sum +
-              Number(checkPhysical ? (b as any).quantity : b.availableQty || 0),
-            0,
-          );
-        }
-      }
-
-      // Enhanced logging for debugging
-      this.logger.debug(
-        `[STOCK-AVAILABILITY] Product: ${productId}, Warehouse: ${warehouseId}, ` +
-          `Required: ${requiredQuantity}, Available (from batches): ${totalAvailable}, ` +
-          `Batches found: ${batches.length}`,
-      );
-
-      // If still insufficient, or even if sufficient, double check aggregate balance
-      // Aggregate balance is the ultimate truth for unreserved stock across all batches
-      const aggBalance = await this.getWarehouseStockBalance(
-        prisma,
-        productId,
-        warehouseId,
-        zoneId,
-      );
-
-      const aggregateAvailable = aggBalance
-        ? Number(
-            checkPhysical
-              ? (aggBalance as any).quantity
-              : ((aggBalance as any).availableQuantity ?? 0),
-          )
-        : 0;
-
-      if (aggregateAvailable < totalAvailable) {
-        this.logger.warn(
-          `[STOCK-AVAILABILITY] Aggregate ${checkPhysical ? "physical" : "unreserved"} balance (${aggregateAvailable}) is LOWER than batch sum (${totalAvailable}). ` +
-            `Using the more restrictive aggregate balance.`,
-        );
-        totalAvailable = aggregateAvailable;
-      }
-
-      // If still insufficient, log detailed batch information
       if (totalAvailable < requiredQuantity) {
-        // Get ALL batches (including expired/deleted) for diagnostic purposes
-        const allBatches = await prisma.batch.findMany({
-          where: {
-            productId,
-            warehouseId,
-          },
-          select: {
-            id: true,
-            batchNumber: true,
-            availableQty: true,
-            quantity: true,
-            consumedQuantity: true,
-            status: true,
-            expiryDate: true,
-            deletedAt: true,
-          },
-        });
-
         this.logger.warn(
           `[STOCK-AVAILABILITY] INSUFFICIENT STOCK - Product: ${productId}, Warehouse: ${warehouseId}\n` +
             `  Required: ${requiredQuantity}, Available: ${totalAvailable}\n` +
-            `  Active batches found: ${batches.length}\n` +
-            `  Total batches (all statuses): ${allBatches.length}\n` +
-            `  Batch details:\n` +
-            allBatches
-              .map(
-                (b) =>
-                  `    - ${b.batchNumber || "N/A"}: Qty=${b.quantity}, Available=${b.availableQty}, ` +
-                  `Status=${b.status}, Expired=${b.expiryDate && new Date(b.expiryDate) <= new Date() ? "YES" : "NO"}, ` +
-                  `Deleted=${b.deletedAt ? "YES" : "NO"}`,
-              )
-              .join("\n"),
+            `  Stock balance records: ${stockBalances.length}`,
         );
       }
 

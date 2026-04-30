@@ -22,12 +22,8 @@ export interface User {
   emailVerified: boolean
   createdAt: string
   updatedAt: string
-  createdBy?: string
-  createdByUser?: {
-    id: string
-    name: string
-    email: string
-  }
+  createdById?: string
+  updatedById?: string
 }
 
 export interface UserFilters {

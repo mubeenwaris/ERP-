@@ -24,6 +24,7 @@ import { format } from 'date-fns'
 import { toast } from 'react-hot-toast'
 import { useState } from 'react'
 import Link from 'next/link'
+import { userResolver } from '@/lib/user-resolver'
 import {
   Dialog,
   DialogContent,
@@ -364,7 +365,7 @@ export default function PurchaseOrderDetailPage() {
             <Card className="bg-white border border-gray-200 shadow-sm">
               <CardContent className="pt-6">
                 <div className="text-sm text-gray-500">
-                  Created by {purchaseOrder.creator.name} on {format(new Date(purchaseOrder.createdAt), 'MMM dd, yyyy hh:mm a')}
+                  Created by {userResolver.getUserName(purchaseOrder.createdById || '')} on {format(new Date(purchaseOrder.createdAt), 'MMM dd, yyyy hh:mm a')}
                 </div>
               </CardContent>
             </Card>

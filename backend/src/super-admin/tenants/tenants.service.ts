@@ -283,7 +283,6 @@ export class TenantsService {
       where: { id: user.id },
       data: {
         password: hashedPassword,
-        passwordChangedAt: new Date(),
       },
     });
 

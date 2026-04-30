@@ -5,6 +5,7 @@ import jsPDF from 'jspdf'
 import html2canvas from 'html2canvas'
 import { Chart as ChartJS, ArcElement, Tooltip, Legend, CategoryScale, LinearScale, BarElement, Title } from 'chart.js'
 import { Pie, Bar } from 'react-chartjs-2'
+import { userResolver } from '@/lib/user-resolver'
 
 // Register Chart.js components
 ChartJS.register(ArcElement, Tooltip, Legend, CategoryScale, LinearScale, BarElement, Title)
@@ -21,10 +22,6 @@ interface BulkImportRecord {
   createdAt: string
   completedAt?: string
   userId: string
-  user: {
-    name: string
-    email: string
-  }
   summary?: {
     productsCreated: number
     productsUpdated: number
@@ -222,7 +219,7 @@ export default function PDFReportGenerator({ record, onGenerateComplete }: PDFRe
               )}
               <div>
                 <span className="font-medium text-gray-700">Imported By:</span>
-                <p className="text-gray-900">{record.user.name} ({record.user.email})</p>
+                <p className="text-gray-900">{userResolver.getUserName(record.userId)} ({userResolver.getUserEmail(record.userId)})</p>
               </div>
             </div>
           </div>

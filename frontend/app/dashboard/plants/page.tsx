@@ -15,6 +15,7 @@ import {
   type PlantFilters,
 } from '@/hooks/usePlants'
 import { apiClient } from '@/lib/api-client'
+import { userResolver } from '@/lib/user-resolver'
 import { ProtectedRoute } from '@/components/auth/ProtectedRoute'
 import { PermissionGuard } from '@/components/auth/PermissionGuard'
 import {
@@ -312,7 +313,7 @@ export default function PlantsPage() {
                               {plant.status}
                             </Badge>
                           </TableCell>
-                          <TableCell className="text-gray-600">{plant.manager?.name || '-'}</TableCell>
+                          <TableCell className="text-gray-600">{plant.managerId ? userResolver.getUserName(plant.managerId) : '-'}</TableCell>
                           <TableCell className="text-gray-600">{plant.productionLinesCount}</TableCell>
                           <TableCell className="text-gray-600">{plant.machinesCount}</TableCell>
                           <TableCell className="text-right">

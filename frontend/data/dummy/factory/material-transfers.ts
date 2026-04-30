@@ -59,16 +59,8 @@ export interface MaterialTransfer {
   itemsCount: number
   totalQuantity: number
   notes?: string
-  createdBy: {
-    id: string
-    name: string
-    email: string
-  }
-  receivedBy?: {
-    id: string
-    name: string
-    email: string
-  }
+  createdById: string
+  receivedById?: string
   createdAt: string
   updatedAt: string
 }
@@ -173,9 +165,9 @@ export function generateDummyMaterialTransfers(count: number = 25): MaterialTran
       ? new Date(transferDate.getTime() + Math.random() * (expectedDeliveryDate.getTime() - transferDate.getTime()))
       : undefined
 
-    const createdBy = dummyUsers[Math.floor(Math.random() * dummyUsers.length)]
-    const receivedBy = status === 'RECEIVED' || status === 'COMPLETED'
-      ? dummyUsers[Math.floor(Math.random() * dummyUsers.length)]
+    const createdById = dummyUsers[Math.floor(Math.random() * dummyUsers.length)].id
+    const receivedById = status === 'RECEIVED' || status === 'COMPLETED'
+      ? dummyUsers[Math.floor(Math.random() * dummyUsers.length)].id
       : undefined
 
     const transfer: MaterialTransfer = {
@@ -197,8 +189,8 @@ export function generateDummyMaterialTransfers(count: number = 25): MaterialTran
       itemsCount: items.length,
       totalQuantity,
       notes: Math.random() > 0.5 ? 'Transfer notes and special instructions' : undefined,
-      createdBy,
-      receivedBy,
+      createdById,
+      receivedById,
       createdAt: transferDate.toISOString(),
       updatedAt: new Date().toISOString(),
     }

@@ -213,12 +213,6 @@ export class FactoryReportsService {
             batchNumber: true,
           },
         },
-        inspectedBy: {
-          select: {
-            name: true,
-            email: true,
-          },
-        },
       },
       orderBy: {
         inspectedDate: "desc",
@@ -229,15 +223,13 @@ export class FactoryReportsService {
       id: inspection.id,
       date: inspection.inspectedDate,
       inspectionNumber: inspection.inspectionNumber,
-      batchNumber: inspection.batch?.batchNumber || "N/A",
-      productName: inspection.product?.name || "N/A",
-      productSku: inspection.product?.sku || "N/A",
+      batchId: inspection.batchId,
+      productId: inspection.productId,
       inspectionType: inspection.inspectionType,
       qualityStatus: inspection.qualityStatus,
       results: inspection.results,
       observations: inspection.observations || [],
-      inspectedBy:
-        inspection.inspectedBy?.name || inspection.inspectedBy?.email || "N/A",
+      inspectedById: inspection.inspectedById,
       passRate:
         inspection.qualityStatus === "PASSED"
           ? 100
@@ -804,8 +796,8 @@ export class FactoryReportsService {
         }
         const date = row.date ? new Date(row.date).toLocaleDateString() : "N/A";
         doc.text(date, 50, y);
-        doc.text(row.productName.substring(0, 15), 130, y);
-        doc.text(row.batchNumber.substring(0, 15), 230, y);
+        doc.text(row.productId.substring(0, 15), 130, y);
+        doc.text(row.batchId.substring(0, 15), 230, y);
         doc.text(row.inspectionType, 330, y);
         doc.text(row.qualityStatus, 410, y);
         doc.text(`${row.passRate}%`, 490, y);

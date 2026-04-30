@@ -8,6 +8,7 @@ import { useRouter } from 'next/navigation'
 import { Badge } from '@/components/ui/badge'
 import { Button } from '@/components/ui/button'
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card'
+import { userResolver } from '@/lib/user-resolver'
 import {
   Dialog,
   DialogContent,
@@ -416,7 +417,7 @@ export default function SaleReturnsPage() {
                         <RefundStatusBadge status={saleReturn.refundStatus} />
                       </TableCell>
                       <TableCell>
-                        <div className="text-sm text-white">{saleReturn.processor?.name ?? 'N/A'}</div>
+                        <div className="text-sm text-white">{saleReturn.processorId ? userResolver.getUserName(saleReturn.processorId) : 'N/A'}</div>
                         <div className="text-xs text-gray-400">
                           {saleReturn.processedBy ? 'Initiated' : 'Pending'}
                         </div>

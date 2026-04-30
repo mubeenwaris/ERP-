@@ -295,7 +295,7 @@ export class PosService {
                 changeGiven: 0,
                 paymentStatus: PaymentStatus.PENDING,
                 status: SaleStatus.DRAFT,
-                createdBy: userId,
+                createdById: userId,
               },
             });
 
@@ -591,7 +591,7 @@ export class PosService {
 
     if (filterParams.locationId) where.locationId = filterParams.locationId;
     if (filterParams.customerId) where.customerId = filterParams.customerId;
-    if (filterParams.createdBy) where.createdBy = filterParams.createdBy;
+    if (filterParams.createdById) where.createdById = filterParams.createdById;
 
     // Handle single status or multiple statuses
     if (filterParams.status) {
@@ -622,7 +622,6 @@ export class PosService {
           },
           broker: { select: { id: true, name: true, brokerCode: true } },
           location: { select: { id: true, name: true } },
-          creator: { select: { id: true, name: true, email: true } },
           payments: {
             select: {
               id: true,
@@ -666,7 +665,7 @@ export class PosService {
 
     if (filters.locationId) where.locationId = filters.locationId;
     if (filters.customerId) where.customerId = filters.customerId;
-    if (filters.createdBy) where.createdBy = filters.createdBy;
+    if (filters.createdById) where.createdById = filters.createdById;
     if (filters.status) where.status = filters.status;
     if (filters.paymentStatus) where.paymentStatus = filters.paymentStatus;
     if (filters.saleType) where.saleType = filters.saleType;
@@ -701,30 +700,21 @@ export class PosService {
     const sale = await prisma.sale.findUnique({
       where: { id },
       include: {
-        customer: true,
-        broker: true,
-        location: true,
-        creator: { select: { id: true, name: true, email: true } },
-        canceller: { select: { id: true, name: true, email: true } },
-        saleItems: {
-          include: { product: true },
+        customer: {
+          select: { id: true, name: true, email: true, balance: true },
         },
+        broker: { select: { id: true, name: true, brokerCode: true } },
+        location: { select: { id: true, name: true } },
         payments: {
-          include: {
-            processor: { select: { id: true, name: true, email: true } },
+          select: {
+            id: true,
+            amount: true,
+            paymentMethod: true,
+            referenceNumber: true,
+            paymentDate: true,
+            notes: true,
           },
-        },
-        receipts: {
-          include: {
-            generator: { select: { id: true, name: true, email: true } },
-          },
-        },
-        stockTransactions: true,
-        refunds: {
-          include: {
-            processor: { select: { id: true, name: true, email: true } },
-            approver: { select: { id: true, name: true, email: true } },
-          },
+          orderBy: { paymentDate: "desc" },
         },
         returns: {
           select: {
@@ -784,8 +774,7 @@ export class PosService {
           include: {
             customer: true,
             location: true,
-            creator: { select: { id: true, name: true, email: true } },
-            saleItems: { include: { product: true } },
+              saleItems: { include: { product: true } },
             payments: true,
           },
         });
@@ -1845,8 +1834,7 @@ export class PosService {
             include: {
               customer: true,
               location: true,
-              creator: { select: { id: true, name: true, email: true } },
-              saleItems: { include: { product: true } },
+                  saleItems: { include: { product: true } },
               payments: true,
             },
           });
@@ -2123,8 +2111,7 @@ export class PosService {
             include: {
               customer: true,
               location: true,
-              creator: { select: { id: true, name: true, email: true } },
-              saleItems: { include: { product: true } },
+                  saleItems: { include: { product: true } },
               payments: true,
             },
           });
@@ -2360,7 +2347,6 @@ export class PosService {
         include: {
           customer: true,
           location: true,
-          creator: { select: { id: true, name: true, email: true } },
           saleItems: { include: { product: true } },
           payments: true,
         },
@@ -2544,8 +2530,7 @@ export class PosService {
           include: {
             customer: true,
             location: true,
-            creator: { select: { id: true, name: true, email: true } },
-            saleItems: { include: { product: true } },
+              saleItems: { include: { product: true } },
             payments: true,
           },
         });
@@ -3144,18 +3129,6 @@ export class PosService {
               name: true,
             },
           },
-          processor: {
-            select: {
-              id: true,
-              name: true,
-            },
-          },
-          approver: {
-            select: {
-              id: true,
-              name: true,
-            },
-          },
         },
       }),
       tenantClient.saleReturn.count({ where }),
@@ -3197,20 +3170,6 @@ export class PosService {
                 sku: true,
               },
             },
-          },
-        },
-        processor: {
-          select: {
-            id: true,
-            name: true,
-            email: true,
-          },
-        },
-        approver: {
-          select: {
-            id: true,
-            name: true,
-            email: true,
           },
         },
       },
@@ -3708,7 +3667,7 @@ export class PosService {
         take: 10,
       }),
       prisma.sale.groupBy({
-        by: ["createdBy"],
+        by: ["createdById"],
         where,
         _sum: { totalAmount: true },
         _count: { id: true },
@@ -3918,7 +3877,7 @@ export class PosService {
         salesCount: product._count.id,
       })),
       salesByUser: salesByUser.map((user) => ({
-        userId: user.createdBy,
+        userId: user.createdById,
         totalSales: Number(user._sum.totalAmount || 0),
         transactionCount: user._count.id,
         averageValue: Number(user._avg.totalAmount || 0),
@@ -4025,7 +3984,7 @@ export class PosService {
 
     // Group sales by user
     const salesByUser = await prisma.sale.groupBy({
-      by: ["createdBy"],
+      by: ["createdById"],
       where,
       _sum: { totalAmount: true, subtotal: true },
       _count: { id: true },
@@ -4033,7 +3992,7 @@ export class PosService {
     });
 
     // Get user details
-    const userIds = salesByUser.map((s) => s.createdBy);
+    const userIds = salesByUser.map((s) => s.createdById);
     const users = await prisma.user.findMany({
       where: { id: { in: userIds } },
       select: { id: true, name: true, email: true },
@@ -4042,9 +4001,9 @@ export class PosService {
     // Combine user data with sales data
     return salesByUser
       .map((sale) => {
-        const user = users.find((u) => u.id === sale.createdBy);
+        const user = users.find((u) => u.id === sale.createdById);
         return {
-          userId: sale.createdBy,
+          userId: sale.createdById,
           userName: user?.name || "Unknown",
           userEmail: user?.email || "",
           totalSales: Number(sale._sum.totalAmount || 0),
@@ -4143,7 +4102,7 @@ export class PosService {
     return prisma.sale.findMany({
       where: {
         status: SaleStatus.DRAFT,
-        createdBy: userId,
+        createdById: userId,
       },
       include: {
         customer: { select: { id: true, name: true } },
@@ -4158,7 +4117,7 @@ export class PosService {
     const prisma = this.getPrisma(tenantClient);
     const sale = await this.getSaleById(tenantClient, saleId);
 
-    if (sale.createdBy !== userId) {
+    if (sale.createdById !== userId) {
       throw new ForbiddenException("You can only park your own sales");
     }
 
@@ -4175,7 +4134,7 @@ export class PosService {
   async resumeSale(tenantClient: PrismaClient, saleId: string, userId: string) {
     const sale = await this.getSaleById(tenantClient, saleId);
 
-    if (sale.createdBy !== userId) {
+    if (sale.createdById !== userId) {
       throw new ForbiddenException("You can only resume your own sales");
     }
 

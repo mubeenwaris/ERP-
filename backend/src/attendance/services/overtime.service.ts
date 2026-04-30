@@ -21,7 +21,7 @@ export class OvertimeService {
       overtimeMinutes: dto.overtimeMinutes,
       approvalStatus: "PENDING",
       approvedBy: null,
-      createdBy: userId,
+      createdById: userId,
     });
   }
 
